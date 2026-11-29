@@ -222,9 +222,10 @@ const App = (() => {
 
   // ---------- retour visible des boutons ----------
 
-  // Message flottant en bas de l'écran (un seul, réutilisé) ; « erreur » reste plus longtemps.
-  let minuterieMessage = 0;
-  function messageFlottant(texte, niveau = "succes") {
+  // Message flottant en bas de l'écran (un seul, réutilisé) ; « erreur » reste plus longtemps. action (facultative) :
+  // { libelle, agir } pose un bouton dans le message, qui reste alors 6 s. Rend une fonction qui referme ce message-là.
+  let minuterieMessage = 0, numeroMessage = 0;
+  function messageFlottant(texte, niveau = "succes", action) {
     let t = $("message-flottant");
     if (!t) {
       t = Object.assign(document.createElement("div"), { id: "message-flottant", className: "message-flottant" });
@@ -233,11 +234,25 @@ const App = (() => {
       document.body.append(t);
     }
     clearTimeout(minuterieMessage);
+    const numero = ++numeroMessage;
+    const fermer = () => {
+      if (numero !== numeroMessage) return; // un autre message a pris la place
+      clearTimeout(minuterieMessage);
+      t.classList.remove("visible");
+      t.inert = true; // le bouton d'un message effacé ne se clique plus et ne prend plus le focus
+    };
     t.textContent = texte;
-    t.className = "message-flottant " + niveau;
+    if (action) {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: action.libelle });
+      b.addEventListener("click", () => { fermer(); action.agir(); });
+      t.append(b);
+    }
+    t.inert = false;
+    t.className = "message-flottant " + niveau + (action ? " avec-action" : "");
     void t.offsetWidth; // relance l'animation si un message était déjà affiché
     t.classList.add("visible");
-    minuterieMessage = setTimeout(() => t.classList.remove("visible"), niveau === "erreur" ? 3500 : 2200);
+    minuterieMessage = setTimeout(fermer, action ? 6000 : niveau === "erreur" ? 3500 : 2200);
+    return fermer;
   }
 
   // Le bouton devient vert avec une coche (rouge avec une croix si ko) pendant 2 s, puis reprend son texte.
@@ -391,24 +406,48 @@ const App = (() => {
   }
 
   // Une seule bulle pour toute la page, montrée au survol ou au focus d'un élément [data-aide].
-  // En position fixe : elle n'est pas rognée par les tableaux qui défilent.
+  // En position fixe : elle n'est pas rognée par les tableaux qui défilent. À la souris, la première attend 300 ms ; les
+  // suivantes viennent aussitôt tant qu'une bulle a été visible il y a moins de 500 ms. Au clavier : aussitôt.
   function bulles() {
     const b = Object.assign(document.createElement("div"), { id: "bulle", hidden: true });
     b.setAttribute("role", "tooltip");
     document.body.append(b);
-    const cacher = () => { b.hidden = true; };
-    const montrer = (e) => {
-      const el = e.target.closest ? e.target.closest("[data-aide]") : null;
-      if (!el) return cacher();
+    const DELAI = 300, ENCHAINEMENT = 500; // ms
+    let attente = 0, cible = null, cacheeA = -Infinity;
+    const effacer = () => {
+      clearTimeout(attente);
+      if (!b.hidden) { b.hidden = true; cacheeA = performance.now(); }
+    };
+    const congedier = () => { effacer(); cacheeA = -Infinity; }; // clic, défilement, touche : la suivante attend de nouveau
+    const aidee = (e) => (e.target.closest ? e.target.closest("[data-aide]") : null);
+    const montrer = (el, enchainee) => {
+      if (!el.isConnected || !el.getClientRects().length) return; // disparu pendant l'attente
       b.textContent = el.dataset.aide;
+      b.classList.toggle("enchainee", enchainee);
       b.hidden = false;
       const r = el.getBoundingClientRect();
       b.style.left = Math.max(8, Math.min(r.left, innerWidth - b.offsetWidth - 8)) + "px";
       b.style.top = (r.bottom + 6 + b.offsetHeight > innerHeight ? Math.max(8, r.top - b.offsetHeight - 6) : r.bottom + 6) + "px";
     };
-    document.addEventListener("mouseover", montrer);
-    document.addEventListener("focusin", montrer);
-    for (const ev of ["focusout", "keydown", "scroll", "mouseleave", "click"]) document.addEventListener(ev, cacher, true); // Échap ou saisie : la bulle s'efface
+    document.addEventListener("mouseover", (e) => {
+      const el = aidee(e);
+      if (el === cible) return; // toujours le même élément : ni nouvelle attente, ni retour après un clic
+      const enchainee = !b.hidden || performance.now() - cacheeA < ENCHAINEMENT;
+      cible = el;
+      effacer();
+      if (!el) return;
+      if (enchainee) montrer(el, true);
+      else attente = setTimeout(() => montrer(el, false), DELAI);
+    });
+    document.addEventListener("focusin", (e) => {
+      if (!e.target.matches(":focus-visible")) return; // focus pris à la souris : le survol s'en charge
+      effacer();
+      cible = aidee(e);
+      if (cible) montrer(cible, false);
+    });
+    document.documentElement.addEventListener("mouseleave", () => { cible = null; effacer(); }); // la souris quitte la page
+    document.addEventListener("focusout", effacer, true);
+    for (const ev of ["keydown", "scroll", "click"]) document.addEventListener(ev, congedier, true); // Échap ou saisie : la bulle s'efface
     for (const el of document.querySelectorAll("th")) if (!el.dataset.aide) aide(el);
   }
 
@@ -510,7 +549,7 @@ const App = (() => {
     }
     const [donnees, miseEnPage] = figureALaTaille(f.data, layout);
     // responsive: false : la largeur et la hauteur sont suivies par js/poignees.js
-    Plotly.react(div, donnees, Poignees.preparerFigure(div, miseEnPage), { responsive: false, displaylogo: false, displayModeBar: !matchMedia("(pointer: coarse)").matches }); // au doigt : pas de barre d'outils minuscule
+    Plotly.react(div, donnees, Poignees.preparerFigure(div, miseEnPage), { responsive: false, displaylogo: false, displayModeBar: matchMedia("(pointer: coarse)").matches ? false : "hover" }); // barre d'outils au survol ; au doigt : aucune
     if (!div.getAttribute("role")) { // figure = image pour un lecteur d'écran, avec son titre comme nom
       div.setAttribute("role", "img");
       const titre = (f.layout && f.layout.title && (f.layout.title.text || f.layout.title)) || "";
@@ -841,6 +880,13 @@ const App = (() => {
     }
   }
 
+  // Ouverture et fermeture glissées d'un bloc repliable (style.css) : seulement le temps d'un geste de l'utilisateur.
+  function glisser(d) {
+    clearTimeout(d.finGlisse);
+    d.classList.add("glissant");
+    d.finGlisse = setTimeout(() => d.classList.remove("glissant"), 300);
+  }
+
   // Blocs repliables, à la souris : un titre survolé un instant déplie son bloc. Il se replie quand la souris repart par le
   // haut ou le côté (jamais vers le bas : la page sauterait sous le pointeur) ; un clic le garde ouvert. Au doigt : inchangé.
   function depliageAuSurvol() {
@@ -850,7 +896,7 @@ const App = (() => {
     const quitter = (e) => {
       const d = e.currentTarget;
       if (!d.dataset.survol || e.clientY >= d.getBoundingClientRect().bottom - 1) return;
-      d.repli = setTimeout(() => { if (d.dataset.survol) { delete d.dataset.survol; d.open = false; } }, 400);
+      d.repli = setTimeout(() => { if (d.dataset.survol) { delete d.dataset.survol; glisser(d); d.open = false; } }, 400);
     };
     const garder = (d) => {
       clearTimeout(d.repli);
@@ -868,6 +914,7 @@ const App = (() => {
       attente = setTimeout(() => {
         if (!s.matches(":hover")) return;
         d.dataset.survol = "1";
+        glisser(d);
         d.open = true;
         d.addEventListener("pointerleave", quitter);
         d.addEventListener("pointerenter", revenir);
@@ -879,6 +926,7 @@ const App = (() => {
       clearTimeout(attente);
       const s = e.target.closest("summary");
       if (s && s.parentElement.dataset.survol) { e.preventDefault(); garder(s.parentElement); }
+      else if (s) glisser(s.parentElement); // clic ou touche sur un titre
     }, true);
     // Cliquer ou saisir dans le contenu : le bloc ne doit plus se refermer.
     for (const ev of ["pointerdown", "focusin"]) document.addEventListener(ev, (e) => {
@@ -1064,7 +1112,7 @@ const App = (() => {
   function avancement(pas) {
     if (panneMoteur || calculPret) return;
     if (pas === 2) etat("Préparation 2/3 : graphiques (plotly)…", 2);
-    if (pas === 3) etat("Préparation 3/3 : tables ISO 286, matériaux et exemples…", 3);
+    if (pas === 3) etat("Préparation 3/3 : tables et exemples…", 3);
   }
 
   // Chargement impossible ou moteur arrêté : message et « Réessayer » (la saisie est gardée dans ce navigateur).

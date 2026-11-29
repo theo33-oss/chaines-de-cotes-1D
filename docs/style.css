@@ -179,8 +179,19 @@ footer { margin-top: 2.5rem; border-top: 1px solid var(--bord); padding-top: .5r
 #as-contacts td { min-width: 11.25rem; }
 #as-cotes, #as-contacts { min-width: 0; }
 
-/* accueil, état du chargement */
-#etat progress { display: block; width: 100%; height: .625rem; margin-top: .5rem; accent-color: #5C4B99; }
+/* état du chargement : une fine barre sous le menu et un court texte, posés par-dessus la page (hors du flux : rien ne saute
+   quand ils disparaissent, et les clics les traversent). En cas d'erreur (.erreur), un message ordinaire dans la page. */
+#etat { max-width: 120ch; }
+#etat progress { display: block; width: 100%; height: .625rem; margin-top: .5rem; accent-color: var(--accent); }
+#etat.info { position: absolute; left: 16px; right: 16px; max-width: none; z-index: 5; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; background: none; pointer-events: none; }
+#etat.info progress { order: -1; -webkit-appearance: none; appearance: none; height: 3px; margin: 0; border: 0; background: var(--bord); }
+#etat.info progress::-webkit-progress-bar { background: var(--bord); }
+#etat.info progress::-webkit-progress-value { background: var(--accent); }
+#etat.info progress::-moz-progress-bar { background: var(--accent); }
+#etat.info .etat-ligne { max-width: 100%; padding: 0 .625rem; border-radius: 0 0 6px 6px; background: var(--info-fond); color: var(--info-texte); font-size: .75rem; line-height: 1.35; text-align: center; }
+#etat.info #etat-temps { margin: 0; font-size: inherit; color: inherit; }
+#etude-cours { margin-top: 1.25rem; } /* son bouton reste sous le texte du chargement */
+/* accueil */
 button.petit { min-height: 0; padding: .125rem .625rem; font-size: inherit; }
 .vedette { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21.25rem), 1fr)); gap: .75rem 2rem; align-items: center; margin: 1.25rem 0 .25rem; }
 .vedette h2 { font-size: clamp(1.5rem, 1rem + 1.5vw, 2rem); line-height: 1.25; margin: 0 0 .625rem; }
@@ -215,7 +226,6 @@ kbd { font: inherit; font-size: .85em; padding: 0 .3125rem; border: 1px solid va
 #menu .sous { padding-top: 0; }
 /* entrées à plat : sans cadre, le contour apparaît au survol ; l'entrée courante est remplie */
 #menu button { min-width: 0; min-height: 2.375rem; padding: .25rem .875rem; border-radius: 6px; background: transparent; border-color: transparent; }
-#menu button:hover:not(:disabled) { border-color: var(--bord-fort); }
 #menu .principal button { font-weight: 600; }
 #menu .sous button { min-height: 2.125rem; padding: .125rem .75rem; font-size: .9rem; }
 #menu button[aria-current="true"] { background: var(--accent); color: var(--sur-accent); }
@@ -225,7 +235,6 @@ kbd { font: inherit; font-size: .85em; padding: 0 .3125rem; border: 1px solid va
 #menu .modes { display: inline-flex; flex: 0 0 auto; margin-right: .625rem; border: 1px solid var(--bord-fort); border-radius: 8px; overflow: hidden; }
 #menu .sous .modes button { border: 0; border-radius: 0; font-weight: 600; }
 #menu .sous .modes button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); }
-#menu .sous .modes button:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--alt); }
 #menu .sous .modes button:focus-visible { outline-offset: -3px; }
 @media (min-width: 641px) and (max-width: 960px) { /* le sommaire et l'interrupteur tiennent sur une ligne */
   #menu .sous { column-gap: .0625rem; }
@@ -294,7 +303,9 @@ label[data-aide]:not(.case) > * { grid-column: 1 / -1; }
 label[data-aide]:not(button)::after { width: .9375rem; height: .9375rem; padding: 0; line-height: .8125rem; text-align: center; }
 label.case[data-aide]::after { flex: 0 0 auto; margin-left: 0; }
 #bulle { position: fixed; z-index: 50; max-width: min(21.25rem, calc(100vw - 1rem)); padding: .5rem .75rem; border-radius: 6px; pointer-events: none;
-  background: var(--encre); color: var(--fond); font-size: .85rem; font-weight: 400; line-height: 1.4; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+  background: var(--encre); color: var(--fond); font-size: .85rem; font-weight: 400; line-height: 1.4; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); animation: fondu .125s ease-out; }
+#bulle.enchainee { animation: none; } /* d'une bulle à sa voisine : sans fondu */
+@keyframes fondu { from { opacity: 0; } }
 
 /* deuxième cote condition : colonne « Sens CF2 » */
 .th-cf2, .td-cf2 { display: none; }
@@ -322,6 +333,10 @@ button.retour-ko { background: var(--err-fond) !important; color: var(--err-text
 .message-flottant.visible { opacity: 1; transform: translate(-50%, 0); }
 .message-flottant.succes { background: var(--ok-fond); color: var(--ok-texte); border-color: var(--ok-texte); }
 .message-flottant.erreur { background: var(--err-fond); color: var(--err-texte); border-color: var(--err-texte); }
+/* message avec un bouton (« Annuler ») : sur une ligne tant que la place le permet ; seul le message affiché se clique */
+.message-flottant.avec-action { display: flex; align-items: center; gap: .875rem; width: max-content; max-width: min(92vw, 28.75rem); overflow-wrap: anywhere; }
+.message-flottant.avec-action button { flex: 0 0 auto; min-height: 2.5rem; }
+.message-flottant.avec-action.visible { pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) {
   button.retour-ok, button.retour-ko { animation: none; }
   .message-flottant { transition: none; }
@@ -608,7 +623,6 @@ body.glisse-haut, body.glisse-haut * { cursor: row-resize !important; user-selec
 .taille button { min-height: 2.25rem; min-width: 2.25rem; padding: 0 .5rem; border: 0; border-radius: 0; background: var(--carte); font-weight: 700; line-height: 1; }
 .taille button + button { border-left: 1px solid var(--bord-fort); }
 .taille button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); }
-.taille button:hover:not([aria-pressed="true"]) { background: var(--alt); }
 .taille button:focus-visible { outline-offset: -3px; }
 .taille [data-taille="normale"] { font-size: .8rem; }
 .taille [data-taille="grande"] { font-size: 1rem; }
@@ -644,4 +658,30 @@ body.glisse-haut, body.glisse-haut * { cursor: row-resize !important; user-selec
   .vedette > svg { max-width: 34rem; }
   .vedette h2 { font-size: 2.25rem; }
   .vedette .chapeau { font-size: 1.15rem; }
+}
+/* boutons : léger survol à la souris, léger enfoncement à l'appui ; rien sur un bouton désactivé ni sur un choix actif
+   (:where garde ces règles faibles : le vert et le rouge du retour d'action, en !important, passent toujours devant) */
+:root { --survol: color-mix(in srgb, var(--accent) 14%, var(--carte)); --survol-plein: color-mix(in srgb, var(--accent) 82%, #000); }
+button, .telecharger { transition: transform .15s ease-out, background-color .15s ease-out, border-color .15s ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  button:where(:not(:disabled, .poignee, .lien-bouton)):active, .telecharger:active { transform: scale(.97); }
+}
+@media (hover: hover) and (pointer: fine) {
+  button:where(:not(:disabled, .primaire, .ia-bouton, .poignee, .lien-bouton, [aria-pressed="true"], [aria-selected="true"], [aria-current="true"], [aria-current="step"])):hover { background-color: var(--survol); }
+  #menu button:where(:not(:disabled, .primaire, [aria-pressed="true"], [aria-current="true"])):hover { background-color: var(--survol); }
+  #menu button:where(:not(:disabled)):hover { border-color: var(--bord-fort); }
+  button.primaire:hover:not(:disabled), button.ia-bouton:hover:not(:disabled), .telecharger:hover,
+  #menu .sous button.calculer-barre:hover:not(:disabled) { background-color: var(--survol-plein); border-color: var(--survol-plein); }
+}
+/* blocs repliables : ouverture et fermeture glissées, là où le navigateur le permet. La classe .glissant est posée par app.js
+   le temps d'un geste (clic, clavier, survol) : une ouverture demandée par le programme reste immédiate, le défilement qui
+   la suit vise juste. Le contenu n'est rogné que pendant le glissement (contours de focus et blocs collants intacts). */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports selector(::details-content) and (interpolate-size: allow-keywords) {
+    :root { interpolate-size: allow-keywords; }
+    details::details-content { block-size: 0; overflow: clip; padding-bottom: .02px; } /* la marge du dernier bloc compte dans la hauteur : pas de saut à la fin */
+    details[open]::details-content { block-size: auto; overflow: visible; }
+    details.glissant::details-content { transition: block-size .2s ease-out, content-visibility .2s allow-discrete, overflow 0s allow-discrete; }
+    details.glissant[open]::details-content { transition: block-size .2s ease-out, content-visibility .2s allow-discrete, overflow 0s .2s allow-discrete; }
+  }
 }

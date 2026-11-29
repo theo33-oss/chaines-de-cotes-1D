@@ -5,6 +5,15 @@ l'installateur Windows de chaque version est dans les [Releases](https://github.
 
 ## Non publié
 
+Site : finitions
+- Boutons : léger survol à la souris et léger enfoncement à l'appui (rien sur un bouton désactivé, pas d'enfoncement si les animations sont réduites).
+- Bulles d'aide : à la souris, la première attend un court instant, les voisines viennent aussitôt ; au clavier, aussitôt ; elles apparaissent en fondu.
+- Blocs repliables : ouverture et fermeture glissées quand le navigateur le permet (pas à l'impression ni avec les animations réduites).
+- Chargement : une fine barre sous le menu, avec un court texte, remplace le bandeau qui poussait la page.
+- Graphiques : la barre d'outils n'apparaît qu'au survol à la souris.
+- Supprimer un maillon affiche un message avec « Annuler ».
+- Étude : mention « Enregistré dans ce navigateur » ; l'état retrouvé par Annuler ou Rétablir est maintenant lui aussi gardé pour la prochaine visite.
+
 Site : dossier de validation au choix
 - Page « Dossier de validation » : contenu « Résumé court » (par défaut) ou « Dossier complet », aperçu à l'écran, téléchargement en Word, Excel, texte ou HTML, copie en image, impression en PDF ; Word et Excel se préparent à la première utilisation.
 - Un dossier généré avant un changement de l'étude est grisé et signalé comme ancien.

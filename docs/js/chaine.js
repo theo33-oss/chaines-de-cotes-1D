@@ -216,10 +216,11 @@
     tdImage.append(haut, bas);
     tr.append(tdImage);
     const td = Object.assign(document.createElement("td"), { className: "actions" });
-    const agir = (libelle, contenu, action) => { // dupliquer, monter, descendre, supprimer : un bouton par action sur la ligne
+    const agir = (libelle, contenu, action) => { // dupliquer, monter, descendre, supprimer (sans action) : un bouton par geste sur la ligne
       const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire", title: libelle, innerHTML: contenu });
       b.setAttribute("aria-label", `${libelle}, maillon ${numero}`);
       b.addEventListener("click", () => {
+        if (!action) return supprimerMaillon(numero);
         const lignes = lireMaillons();
         action(lignes);
         afficherMaillons(lignes);
@@ -231,7 +232,7 @@
       agir("Dupliquer", icone("dupliquer"), (l) => l.splice(numero, 0, { ...l[numero - 1], nom: l[numero - 1].nom + " (copie)", extra: { ...l[numero - 1].extra } })),
       agir("Monter", icone("monter"), (l) => { if (numero > 1) l.splice(numero - 2, 0, ...l.splice(numero - 1, 1)); }),
       agir("Descendre", icone("descendre"), (l) => { if (numero < l.length) l.splice(numero, 0, ...l.splice(numero - 1, 1)); }),
-      agir("Supprimer", "✕", (l) => l.splice(numero - 1, 1)),
+      agir("Supprimer", "✕"),
     );
     tr.append(td);
     return tr;
@@ -492,7 +493,33 @@
   let restauration = false;
   const MAX_HISTORIQUE = 100;
 
+  // Garde l'étude dans ce navigateur ; la mention de la page ne s'affiche que si l'écriture a réussi.
+  function garderEtude(instantane) {
+    let garde = true;
+    try { localStorage.setItem(CLE_ETUDE, instantane); } catch (e) { garde = false; } // sans mémoire : l'étude n'est pas reprise à la prochaine visite
+    $("etude-gardee").hidden = !garde;
+  }
+
+  // Suppression d'un maillon : un message propose « Annuler » (l'annulation de l'historique) tant que l'étude n'a pas changé.
+  let suppression = null; // { etat : étude juste après la suppression, fermer : referme le message }
+  function supprimerMaillon(numero) {
+    clearTimeout(minuterie);
+    memoriser(); // une saisie en cours est d'abord gardée : « Annuler » revient juste avant la suppression
+    const lignes = lireMaillons();
+    const [retiree] = lignes.splice(numero - 1, 1);
+    afficherMaillons(lignes);
+    memoriser();
+    apercuDiffere();
+    const etat = pile[position], nom = retiree.nom.trim();
+    const agir = () => {
+      if (JSON.stringify(lireCommun()) === etat) aller(-1); // jamais une autre action faite entre-temps
+      else App.messageFlottant("L'étude a changé depuis : utilisez « ↶ Annuler ».", "erreur");
+    };
+    suppression = { etat, fermer: App.messageFlottant(nom ? `Ligne « ${nom} » supprimée` : `Ligne ${numero} supprimée`, "info", { libelle: "Annuler", agir }) };
+  }
+
   function majHistorique() {
+    if (suppression && pile[position] !== suppression.etat) { suppression.fermer(); suppression = null; } // l'étude a changé
     $("annuler").disabled = position <= 0;
     $("retablir").disabled = position >= pile.length - 1;
   }
@@ -513,7 +540,7 @@
     pile.splice(position + 1);
     pile.push(instantane);
     if (pile.length > MAX_HISTORIQUE) pile.shift();
-    try { localStorage.setItem(CLE_ETUDE, instantane); } catch (e) { /* sans mémoire : l'étude n'est pas reprise à la prochaine visite */ }
+    garderEtude(instantane);
     position = pile.length - 1;
     majHistorique();
   }
@@ -535,6 +562,7 @@
     } finally {
       restauration = false;
     }
+    garderEtude(JSON.stringify(lireCommun())); // l'état retrouvé est celui à reprendre à la prochaine visite
     majHistorique();
   }
 

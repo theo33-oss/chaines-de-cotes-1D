@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="78b11cd9">
+<meta name="build" content="92f2b08f">
 <meta name="zip" content="049b93a7">
 <meta name="pont" content="7900aa13">
 <meta name="moteur" content="3a280341">
@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=947c3afc">
+<link rel="stylesheet" href="style.css?v=0c625bba">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -36,12 +36,13 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 </header>
 <div id="barre"><nav id="menu" aria-label="Pages" hidden></nav></div>
 
+<!-- état du chargement : hors de <main>, pour que la barre colle au bas du menu (style.css) -->
+<div id="etat" class="message info" role="status">
+  <span class="etat-ligne"><span id="etat-texte">Préparation 1/3 : moteur Python…</span><span id="etat-temps" class="legende" aria-hidden="true"></span></span>
+  <progress id="avance" max="3" value="1"></progress>
+</div>
+
 <main id="contenu" tabindex="-1">
-  <div id="etat" class="message info" role="status">
-    <span id="etat-texte">Préparation 1/3 : moteur Python… quelques secondes la première fois, plus sur une connexion lente. Vous pouvez lire la page en attendant.</span>
-    <span id="etat-temps" class="legende" aria-hidden="true"></span>
-    <progress id="avance" max="3" value="1"></progress>
-  </div>
   <p id="etude-cours" class="legende" hidden><span id="etude-texte"></span> <button id="etude-modifier" type="button" class="secondaire petit">Voir ou modifier</button></p>
 
   <!-- ===== Page « Analyser » (js/chaine.js) ===== -->
@@ -74,7 +75,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <!-- sur grand écran, en mode expert : saisie à gauche, résultat à droite (séparateur et bouton posés par app.js) -->
     <div id="etude">
     <div id="etude-saisie">
-    <details class="bandeau" id="b-depart" open data-etape="1"><summary><h2 id="t-depart">1. Partir d'un exemple ou d'une étude</h2><span class="resume" id="resume-depart"></span></summary>
+    <details class="bandeau" id="b-depart" open data-etape="1"><summary><h2 id="t-depart">1. Partir d'un exemple ou d'une étude</h2><span class="resume" id="resume-depart"><span id="etude-gardee" hidden>Enregistré dans ce navigateur</span></span></summary>
       <div class="ligne">
         <label for="exemple" class="cache">Exemple</label>
         <select id="exemple"></select>
@@ -654,9 +655,9 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 </footer>
 
 <script src="js/poignees.js?v=88dd2b19"></script>
-<script src="app.js?v=9b5be094"></script>
+<script src="app.js?v=4afb4dce"></script>
 <script src="js/accueil.js?v=c48ebf78"></script>
-<script src="js/chaine.js?v=3a6a1a4b"></script>
+<script src="js/chaine.js?v=8bfe7f86"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
 <script src="js/mecanisme.js?v=c1c752ff"></script>
