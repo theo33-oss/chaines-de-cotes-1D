@@ -516,7 +516,18 @@ const App = (() => {
     });
     document.documentElement.addEventListener("mouseleave", () => { cible = null; effacer(); }); // la souris quitte la page
     document.addEventListener("focusout", effacer, true);
-    for (const ev of ["keydown", "scroll", "click"]) document.addEventListener(ev, congedier, true); // Échap ou saisie : la bulle s'efface
+    for (const ev of ["keydown", "scroll"]) document.addEventListener(ev, congedier, true); // Échap ou saisie : la bulle s'efface
+    // au doigt, toucher un titre de colonne ou un libellé marqué « ? » montre son explication (pas les boutons ni les champs)
+    let touchee = null;
+    document.addEventListener("pointerdown", (e) => {
+      touchee = e.pointerType === "touch" && !e.target.closest("input, select, textarea, button, a, summary, label.case") ? aidee(e) : null;
+    }, true);
+    document.addEventListener("click", (e) => {
+      if (!touchee || touchee !== aidee(e)) return congedier(); // un clic l'efface
+      clearTimeout(attente);
+      cible = touchee;
+      montrer(touchee, false);
+    }, true);
     for (const el of document.querySelectorAll("th")) if (!el.dataset.aide) aide(el);
   }
 
@@ -609,7 +620,8 @@ const App = (() => {
     const layout = { ...f.layout, autosize: true };
     delete layout.width;
     if (layout.title && layout.title.text) {
-      layout.title = { ...layout.title, text: layout.title.text.replaceAll(" | ", "<br>"), x: 0.01, xanchor: "left" };
+      // sur un téléphone à l'horizontale, les précisions restent sur la même ligne
+      layout.title = { ...layout.title, text: layout.title.text.replaceAll(" | ", Poignees.couche.matches ? " · " : "<br>"), x: 0.01, xanchor: "left" };
       if (layout.title.text.includes("<br>")) layout.margin = { ...layout.margin, t: Math.max((layout.margin || {}).t || 0, 90) };
     }
     if (layout.showlegend !== false) {
@@ -639,6 +651,11 @@ const App = (() => {
     }
     Poignees.suivreFigure(div);
   }
+
+  // Téléphone tourné pendant l'utilisation : les figures reprennent la mise en page de la nouvelle orientation.
+  Poignees.couche.addEventListener("change", () => {
+    for (const d of document.querySelectorAll(".js-plotly-plot")) if (d._figure) tracer(d, d._figure);
+  });
 
   // Onglets : onglets = [{ id, titre, rendu(panneau) }] ; le rendu se fait à l'ouverture (Plotly a besoin d'un panneau visible).
   function onglets(barre, panneau, liste, actif) {
@@ -943,7 +960,8 @@ const App = (() => {
     };
     if (!barre._indice) { barre._indice = true; barre.addEventListener("scroll", maj, { passive: true }); window.addEventListener("resize", maj); }
     const a = barre.querySelector('[aria-current="true"]');
-    if (a && barre.scrollWidth > barre.clientWidth) barre.scrollLeft = Math.max(0, a.offsetLeft - (barre.clientWidth - a.offsetWidth) / 2);
+    // positions comptées depuis la rangée elle-même : sur une ligne partagée (téléphone tourné), elle ne part pas du bord
+    if (a && barre.scrollWidth > barre.clientWidth) barre.scrollLeft = Math.max(0, a.offsetLeft - barre.offsetLeft - (barre.clientWidth - a.offsetWidth) / 2);
     maj();
   }
 
@@ -959,6 +977,7 @@ const App = (() => {
       return b;
     };
     sous.hidden = h !== "analyser" && h !== "aides";
+    if (sous.dataset.pour !== h) { sous.dataset.pour = h; sous.scrollLeft = 0; } // autre liste : « Calculer » reste en vue
     if (h === "analyser") {
       const calculer = bouton("Calculer", () => exposition.analyser.calculer(), false); // toujours sous la main, où que l'on soit dans la page
       calculer.classList.add("primaire", "calculer-barre");
@@ -1299,6 +1318,47 @@ const App = (() => {
     }).observe(barre);
   }
 
+  // Téléphone tourné : ce que l'on lisait reste à l'écran. Le premier élément visible sous la barre est noté après
+  // chaque défilement ou geste, puis replacé quand la fenêtre change d'orientation (et encore après le redessin des figures).
+  function suivreRotation() {
+    const barre = $("barre"), auDoigt = matchMedia("(pointer: coarse)");
+    const couchee = () => innerWidth > innerHeight;
+    let orientation = couchee(), repere = null, attenteNote = 0, attentePose = 0, enRotation = false;
+    const noter = () => {
+      if (enRotation || !auDoigt.matches || couchee() !== orientation) return;
+      repere = null;
+      if (scrollY < 10) return; // tout en haut : on y reste
+      const haut = barre.getBoundingClientRect().bottom;
+      const boites = ".defile, .cmp-region, .dos-zone"; // une boîte qui défile compte en entier, pas ses lignes
+      for (const el of document.querySelectorAll(`main :is(h2, h3, h4, p, li, label, summary, button, .figure, .jauge, ${boites})`)) {
+        const r = el.getBoundingClientRect();
+        if (!r.height || r.bottom <= haut + 8 || r.top >= innerHeight || el.closest(".ia-flottant, #guide-bas") || el.parentElement.closest(boites)) continue;
+        if (el.checkVisibility && !el.checkVisibility()) continue; // contenu d'un bloc replié
+        repere = { el, ecart: r.top - haut, part: (r.top - haut) / r.height };
+        return;
+      }
+    };
+    const noterBientot = () => { clearTimeout(attenteNote); attenteNote = setTimeout(noter, 200); };
+    for (const ev of ["scroll", "click", "touchend"]) document.addEventListener(ev, noterBientot, { capture: true, passive: true });
+    const replacer = () => {
+      if (!repere || !repere.el.isConnected || !repere.el.getClientRects().length) return;
+      const r = repere.el.getBoundingClientRect();
+      // un élément en partie passé sous la barre garde la même part cachée
+      const voulu = repere.ecart >= 0 ? Math.min(repere.ecart, innerHeight / 4) : repere.part * r.height;
+      scrollBy({ top: r.top - barre.getBoundingClientRect().bottom - voulu, behavior: "instant" });
+    };
+    window.addEventListener("resize", () => {
+      if (couchee() === orientation) return;
+      orientation = couchee();
+      if (!auDoigt.matches) return;
+      enRotation = true;
+      clearTimeout(attenteNote);
+      clearTimeout(attentePose);
+      requestAnimationFrame(replacer);
+      attentePose = setTimeout(() => { replacer(); enRotation = false; }, 500);
+    });
+  }
+
   // Durées du démarrage (ms), lisibles dans la console : App.mesures
   const mesures = {};
   async function chronometre(nom, travail) {
@@ -1350,6 +1410,7 @@ const App = (() => {
     if (/[?&]maj=/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
     menu();
     suivreBarre();
+    suivreRotation();
     etudeDivisee();
     bandeaux();
     depliageAuSurvol();

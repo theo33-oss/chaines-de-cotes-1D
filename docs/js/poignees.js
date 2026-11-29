@@ -67,6 +67,12 @@ const Poignees = (() => {
   // ---------- graphiques Plotly ----------
 
   const FIG_MINI = 200, FIG_MAXI = 1400;
+  // téléphone à l'horizontale (même règle que style.css) : une figure ne dépasse pas la place entre les deux barres
+  const COUCHE = matchMedia("(pointer: coarse) and (orientation: landscape) and (max-height: 500px)");
+  const hauteurAffichee = (div) => {
+    const h = div._choisie || div._naturelle;
+    return COUCHE.matches ? Math.min(h, Math.max(FIG_MINI, innerHeight - 100)) : h; // 100 px : les deux barres
+  };
   // Graphiques d'une même clé (attribut data-cle, sinon l'identifiant) : une seule hauteur pour eux tous.
   const cleFigure = (div) => div.dataset.cle || div.id || "figure";
   const memoire = (cle) => (cle === "schema" ? "chainecotes.schemaHauteur" : "chainecotes.hauteur." + cle);
@@ -74,12 +80,37 @@ const Poignees = (() => {
   // La légende, placée sous le tracé en proportion de sa hauteur, garde ainsi la même distance en pixels.
   const yLegende = (div, h) => (-0.28 * zone(div, div._naturelle)) / zone(div, h);
 
+  // Titre d'axe vertical coupé en deux lignes quand il est trop long pour une figure basse.
+  const enDeuxLignes = (texte) => {
+    const i = texte.indexOf(" ", Math.floor(texte.length / 2));
+    return texte.length > 22 && i > 0 ? texte.slice(0, i) + "<br>" + texte.slice(i + 1) : texte;
+  };
+  // Téléphone à l'horizontale, large et bas : marges et titres resserrés, légende à droite, et pas de zoom au doigt
+  // (le geste fait défiler la page).
+  function resserrer(layout) {
+    const marge = layout.margin || {}, titre = layout.title?.text;
+    const o = { ...layout, dragmode: false, margin: { ...marge, t: Math.min(marge.t ?? 100, titre?.includes("<br>") ? 60 : 56), b: Math.min(marge.b ?? 80, 50) } };
+    // de l'air près du jeu, que des rangées resserrées colleraient au bord : sous sa ligne sur le schéma de la chaîne,
+    // au-dessus sur le plan de l'assistant (axe inversé)
+    const r = layout.yaxis?.range;
+    const air = !r || r[0] >= r[1] ? 0 : layout.annotations?.some((a) => String(a.name).startsWith("libelle:")) ? 0.35
+      : layout.yaxis.autorange === "reversed" && r[0] < -1 ? 0.6 : 0;
+    if (air) o.yaxis = { ...layout.yaxis, range: [r[0] - air, r[1]] };
+    if (titre) o.title = { ...layout.title, font: { ...layout.title.font, size: 13 } };
+    if (layout.showlegend !== false) o.legend = { ...layout.legend, orientation: "v", x: 1.01, xanchor: "left", y: 1, yanchor: "top" };
+    for (const [cle, axe] of Object.entries(layout)) {
+      if (cle.startsWith("yaxis") && axe?.title?.text) o[cle] = { ...(o[cle] || axe), title: { ...axe.title, text: enDeuxLignes(axe.title.text) } };
+    }
+    return o;
+  }
+
   // Mise en page prête à dessiner : hauteur choisie, sinon celle prévue par le calcul. La largeur suit le cadre.
   function preparerFigure(div, layout) {
+    if (COUCHE.matches) layout = resserrer(layout);
     div._naturelle = layout.height || 450;
-    div._marges = layout.showlegend !== false ? { t: layout.margin?.t ?? 100, b: layout.margin?.b ?? 80 } : null;
+    div._marges = layout.showlegend !== false && !COUCHE.matches ? { t: layout.margin?.t ?? 100, b: layout.margin?.b ?? 80 } : null;
     div._choisie = lire(memoire(cleFigure(div)));
-    const h = div._choisie || div._naturelle;
+    const h = hauteurAffichee(div);
     const legende = div._marges ? { legend: { ...layout.legend, y: yLegende(div, h) } } : {};
     // largeur du cadre sans ses bords (Plotly les compterait) ; figure cachée : ajustée quand elle apparaît
     return { ...layout, ...legende, height: h, ...(div.clientWidth ? { width: div.clientWidth } : {}) };
@@ -87,7 +118,7 @@ const Poignees = (() => {
 
   function ajuster(div) {
     if (!div._fullLayout || !div.clientWidth) return; // pas encore dessiné, ou caché : fait quand il apparaît
-    const largeur = div.clientWidth, hauteur = div._choisie || div._naturelle;
+    const largeur = div.clientWidth, hauteur = hauteurAffichee(div);
     if (Math.abs(div._fullLayout.width - largeur) < 1 && Math.abs(div._fullLayout.height - hauteur) < 1) return;
     const maj = { width: largeur, height: hauteur };
     if (div._marges) maj["legend.y"] = yLegende(div, hauteur);
@@ -174,5 +205,5 @@ const Poignees = (() => {
     appliquer();
   }
 
-  return { brancher, preparerFigure, suivreFigure, ajuster, tableau };
+  return { brancher, preparerFigure, suivreFigure, ajuster, tableau, couche: COUCHE };
 })();

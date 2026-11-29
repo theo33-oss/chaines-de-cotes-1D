@@ -283,7 +283,15 @@
   }
 
   // Une désignation saisie ou choisie remplit ES et EI d'après la cote de la ligne ; une désignation fausse est signalée sur la case.
-  async function appliquerIso(tr) {
+  const ecartsAttendus = new Set(); // remplissages en cours : « Calculer » les attend, sinon la saisie changerait juste après
+  function appliquerIso(tr) {
+    const remplissage = remplirEcarts(tr), fini = () => ecartsAttendus.delete(remplissage);
+    ecartsAttendus.add(remplissage);
+    remplissage.then(fini, fini);
+    return remplissage;
+  }
+
+  async function remplirEcarts(tr) {
     const iso = tr.querySelector(".m-iso"), champCote = tr.querySelector(".m-cote"), c = nombre(champCote.value), d = iso.value.trim();
     iso.classList.remove("invalide");
     iso.title = "";
@@ -802,6 +810,8 @@
   }
 
   async function calculer() {
+    // les ES et EI d'après les désignations ISO font partie de la saisie : sans eux, le résultat s'afficherait « ancien »
+    if (ecartsAttendus.size) await Promise.allSettled(ecartsAttendus);
     const commun = lireCommun(), k = cfActive(), probleme = chaineCF(commun, k); // la saisie au moment du clic
     const demande = k + JSON.stringify(commun);
     if (enCalcul === demande) return;
@@ -1338,9 +1348,15 @@
       $("ia-ranger").hidden = oui;
       if (garder) { try { localStorage.setItem("chainecotes.iaRange", oui ? "1" : "0"); } catch (e) { /* sans mémoire */ } }
     };
-    let rangeAuDepart = false;
-    try { rangeAuDepart = localStorage.getItem("chainecotes.iaRange") === "1"; } catch (e) { /* sans mémoire */ }
-    ranger(rangeAuDepart, false);
+    // sur téléphone, en languette tant que l'utilisateur n'a rien choisi ; son choix passe toujours devant
+    const telephone = matchMedia("(max-width: 640px), (pointer: coarse) and (max-height: 500px)");
+    const rangeParDefaut = () => {
+      let choix = null;
+      try { choix = localStorage.getItem("chainecotes.iaRange"); } catch (e) { /* sans mémoire */ }
+      ranger(choix === null ? telephone.matches : choix === "1", false);
+    };
+    rangeParDefaut();
+    telephone.addEventListener("change", rangeParDefaut);
     $("ia-ranger").addEventListener("click", () => ranger(true));
     iaConteneur.addEventListener("mouseenter", () => iaConteneur.classList.add("survol"));
     iaConteneur.addEventListener("mouseleave", () => iaConteneur.classList.remove("survol"));

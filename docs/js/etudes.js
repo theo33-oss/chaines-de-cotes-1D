@@ -279,7 +279,7 @@
     const section = el("details", { class: "mes-etudes", id: "mes-etudes", "aria-labelledby": "mes-etudes-titre" },
       el("summary", {}, el("h3", { id: "mes-etudes-titre", texte: "Mes études" }), zoneNombre),
       el("p", { class: "legende", texte: "Vos études, gardées dans ce navigateur (rien n'est envoyé sur Internet). Rouvrez-les, ou mettez-les côte à côte dans « Comparer »." }),
-      el("div", { class: "ligne" }, bEnregistrer,
+      el("div", { class: "ligne boutons" }, bEnregistrer,
         el("button", { type: "button", class: "secondaire", texte: "Exporter Mes études (.json)", onclick: exporter }),
         el("button", { type: "button", class: "secondaire", texte: "Importer…", onclick: () => fichier.click() }), fichier),
       zoneMessage, zoneListe);

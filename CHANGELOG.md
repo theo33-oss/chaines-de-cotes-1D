@@ -28,6 +28,14 @@ Site : finitions
 - Supprimer un maillon affiche un message avec « Annuler ».
 - Étude : mention « Enregistré dans ce navigateur » ; l'état retrouvé par Annuler ou Rétablir est maintenant lui aussi gardé pour la prochaine visite.
 
+Site : téléphone
+- Téléphone tourné à l'horizontale : en-tête et barre de menu sur une ligne, barre « Précédent / Suivant » basse (au moins 75 % de la hauteur pour le contenu, hors encoche du bas) ; jauge à côté des chiffres clés, cartes en deux ou trois colonnes, graphiques, schéma, tableaux et recherche tenant dans l'écran ; le doigt posé sur un graphique fait défiler la page. Marges autour des encoches ; l'application installée suit l'orientation.
+- Tourner le téléphone garde la saisie, la page et l'endroit lu.
+- Téléphone droit : les longues piles de boutons passent sur deux colonnes.
+- « Demander à une IA » : rangé par défaut en languette étroite sur le bord (un choix déjà fait reste respecté).
+- Toucher un titre de colonne ou un libellé marqué « ? » montre son explication.
+- Correction : un exemple à désignations ISO 286 ne s'affiche plus « Résultat ancien » dès son ouverture.
+
 Site : dossier de validation au choix
 - Page « Dossier de validation » : contenu « Résumé court » (par défaut) ou « Dossier complet », aperçu à l'écran, téléchargement en Word, Excel, texte ou HTML, copie en image, impression en PDF ; Word et Excel se préparent à la première utilisation.
 - Un dossier généré avant un changement de l'étude est grisé et signalé comme ancien.

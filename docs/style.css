@@ -51,6 +51,8 @@
    sont en rem, elles suivent la police de base ; « normale » garde le rendu d'origine (16 px). --haut-barre : hauteur de
    la barre collante, mesurée par app.js (sert aux blocs collants et au défilement vers un bandeau). */
 :root { font-size: 16px; --haut-barre: 100px; }
+/* marges de gauche et de droite : 16 px, ou plus à côté d'une encoche (viewport-fit=cover) ; --bas-sur : zone réservée en bas */
+:root { --marge-g: max(16px, env(safe-area-inset-left, 0px)); --marge-d: max(16px, env(safe-area-inset-right, 0px)); --bas-sur: env(safe-area-inset-bottom, 0px); }
 :root[data-taille="grande"] { font-size: 18px; }
 :root[data-taille="tres-grande"] { font-size: 20px; }
 @media print { :root[data-taille] { font-size: 16px; } }
@@ -58,7 +60,7 @@
 body {
   margin: 0;
   /* de la place sous le pied de page pour le bouton flottant « Demander à une IA » ; --bas-guide : barre du parcours guidé */
-  padding: 0 16px calc(5.5rem + var(--bas-guide, 0px));
+  padding: 0 var(--marge-d) calc(5.5rem + max(var(--bas-guide, 0px), var(--bas-sur))) var(--marge-g);
   background: var(--fond);
   color: var(--encre);
   font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
@@ -210,12 +212,12 @@ main .etapes li { position: relative; max-width: none; }
 .etapes li.faite .num { border-color: var(--accent); font-size: 0; }
 .etapes li.faite .num::after { content: ""; width: .4rem; height: .8rem; margin-top: -.2rem; border: solid var(--encre); border-width: 0 .1875rem .1875rem 0; transform: rotate(45deg); }
 /* « Précédent », « Étape n sur 5 », « Suivant » : une seule barre, fixée en bas de la fenêtre */
-#guide-bas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: center; justify-content: center; gap: 1.25rem; padding: .5rem 16px calc(.5rem + env(safe-area-inset-bottom, 0px)); background: var(--carte); border-top: 1px solid var(--contour); box-shadow: 0 -2px 8px rgba(0, 0, 0, .08); }
+#guide-bas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: center; justify-content: center; gap: 1.25rem; padding: .5rem var(--marge-d) calc(.5rem + var(--bas-sur)) var(--marge-g); background: var(--carte); border-top: 1px solid var(--contour); box-shadow: 0 -2px 8px rgba(0, 0, 0, .08); }
 #guide-bas button { min-width: 8rem; }
 #guide-position { min-width: 7.5rem; text-align: center; font-size: .9rem; white-space: nowrap; }
 @media (max-width: 640px) {
   .etapes button { font-size: .72rem; }
-  #guide-bas { justify-content: space-between; gap: .5rem; padding-left: 10px; padding-right: 10px; }
+  #guide-bas { justify-content: space-between; gap: .5rem; padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px)); }
   #guide-bas button { flex: 0 1 7.5rem; min-width: 0; padding-left: .25rem; padding-right: .25rem; }
   #guide-position { min-width: 0; font-size: .8rem; }
 }
@@ -232,7 +234,7 @@ html { scroll-padding-bottom: var(--bas-guide, 0px); } /* un élément atteint a
    quand ils disparaissent, et les clics les traversent). En cas d'erreur (.erreur), un message ordinaire dans la page. */
 #etat { max-width: 120ch; }
 #etat progress { display: block; width: 100%; height: .625rem; margin-top: .5rem; accent-color: var(--accent); }
-#etat.info { position: absolute; left: 16px; right: 16px; max-width: none; z-index: 5; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; background: none; pointer-events: none; }
+#etat.info { position: absolute; left: var(--marge-g); right: var(--marge-d); max-width: none; z-index: 5; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; background: none; pointer-events: none; }
 #etat.info progress { order: -1; -webkit-appearance: none; appearance: none; height: 3px; margin: 0; border: 0; background: var(--bord); }
 #etat.info progress::-webkit-progress-bar { background: var(--bord); }
 #etat.info progress::-webkit-progress-value { background: var(--accent); }
@@ -270,7 +272,7 @@ button.petit { min-height: 0; padding: .125rem .625rem; font-size: inherit; }
 kbd { font: inherit; font-size: .85em; padding: 0 .3125rem; border: 1px solid var(--bord); border-bottom-width: 2px; border-radius: 4px; background: var(--carte); }
 
 /* barre de menu fixe en haut : Accueil, Étude, Mécanisme, Aides, puis le sommaire de la page */
-#barre { position: sticky; top: 0; z-index: 30; background: var(--fond); margin: 0 -16px; padding: 0 16px; border-bottom: 2px solid var(--contour); }
+#barre { position: sticky; top: 0; z-index: 30; background: var(--fond); margin: 0 calc(-1 * var(--marge-d)) 0 calc(-1 * var(--marge-g)); padding: 0 var(--marge-d) 0 var(--marge-g); border-bottom: 2px solid var(--contour); }
 #menu .principal, #menu .sous { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; padding: .375rem 0; }
 #menu .sous { padding-top: 0; }
 /* entrées à plat : sans cadre, le contour apparaît au survol ; l'entrée courante est remplie */
@@ -411,7 +413,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 #depot-schema { position: fixed; z-index: 80; pointer-events: none; border: 3px dashed var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, transparent); display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; color: var(--encre); }
 #depot-schema::after { content: attr(data-texte); background: var(--carte); padding: .25rem .75rem; border-radius: 6px; border: 1px solid var(--accent); }
 /* bouton flottant « Demander à une IA » (en bas à gauche, page Étude) */
-.ia-flottant { position: fixed; left: 16px; bottom: calc(16px + var(--bas-guide, 0px)); z-index: 80; display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+.ia-flottant { position: fixed; left: var(--marge-g); bottom: calc(16px + max(var(--bas-guide, 0px), var(--bas-sur))); z-index: 80; display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
 .ia-bouton { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 600; padding: .5rem 1rem; border-radius: 999px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
 .ia-panneau { max-width: min(86vw, 21.25rem); padding: .75rem .875rem; background: var(--carte); color: var(--encre); border: 1px solid var(--bord-fort); border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
 .ia-panneau p { margin: 0 0 .5rem; font-size: .9rem; }
@@ -419,7 +421,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 .ia-panneau a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .375rem .75rem; border: 1px solid var(--contour); border-radius: 4px; text-decoration: none; color: var(--encre); background: var(--carte); }
 .ia-panneau[hidden] { display: none; }
 @media print { .ia-flottant { display: none !important; } }
-/* téléphone : en-tête compact, menus qui défilent sur une ligne, boutons flottants plus petits */
+/* téléphone : en-tête compact, boutons flottants plus petits */
 @media (max-width: 640px) {
   body > header { gap: .125rem .75rem; padding: .5rem 0 .25rem; }
   .marque { font-size: 1.15rem; }
@@ -430,6 +432,15 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
   body > header .telecharger { display: none; } /* le lien reste dans le pied de page */
   .vedette { margin-top: .75rem; }
   .vedette h2 { font-size: 1.45rem; }
+  .ia-flottant { left: max(10px, env(safe-area-inset-left, 0px)); bottom: calc(10px + max(var(--bas-guide, 0px), var(--bas-sur))); }
+  .ia-bouton { min-height: 2.125rem; padding: .25rem .75rem; font-size: .85rem; }
+  .message-flottant { bottom: calc(58px + var(--bas-guide, 0px)); } /* au-dessus du bouton « Demander à une IA » */
+  details.bandeau > summary { flex-wrap: wrap; }
+  details.bandeau > summary h2 { display: block; flex: 1 1 8rem; min-width: 0; font-size: 1.05rem; }
+  details.bandeau > summary .resume { flex: 1 1 100%; font-size: .78rem; overflow-wrap: anywhere; }
+}
+/* téléphone, droit ou tourné : menus qui défilent sur une ligne */
+@media (max-width: 640px), screen and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
   /* menu sur une ligne : sans icônes, la recherche réduite à sa loupe (son nom reste lu) */
   #menu .principal { gap: .125rem; }
   #menu .principal button { padding: .25rem .5rem; font-size: .95rem; }
@@ -437,18 +448,12 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
   #menu .principal .recherche-bouton { position: relative; min-width: 2.5rem; padding: .25rem; } /* son nom caché reste dans le bouton : la page ne s'élargit pas */
   #menu .principal .recherche-bouton .ico { display: block; margin: 0; }
   #menu .principal .recherche-bouton span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ia-flottant { left: 10px; bottom: calc(10px + var(--bas-guide, 0px)); }
-  .ia-bouton { min-height: 2.125rem; padding: .25rem .75rem; font-size: .85rem; }
-  .message-flottant { bottom: calc(58px + var(--bas-guide, 0px)); } /* au-dessus du bouton « Demander à une IA » */
   html { scroll-padding-top: var(--haut-barre); }
   #menu .principal, #menu .sous { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: .25rem; }
   #menu .principal button, #menu .sous button { white-space: nowrap; flex: 0 0 auto; }
   #menu .principal.fondu-droite, #menu .sous.fondu-droite { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
   #menu .principal.fondu-gauche, #menu .sous.fondu-gauche { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
   #menu .principal.fondu-gauche.fondu-droite, #menu .sous.fondu-gauche.fondu-droite { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
-  details.bandeau > summary { flex-wrap: wrap; }
-  details.bandeau > summary h2 { display: block; flex: 1 1 8rem; min-width: 0; font-size: 1.05rem; }
-  details.bandeau > summary .resume { flex: 1 1 100%; font-size: .78rem; overflow-wrap: anywhere; }
   button.poignee { display: none; } /* le schéma reste dessus ou dessous : le bouton « Schéma » suffit */
 }
 /* au doigt : zones tactiles d'au moins 40 px */
@@ -613,7 +618,7 @@ label.case input, input[type="checkbox"], input[type="radio"] { flex: 0 0 auto; 
 .ia-ranger { min-height: 0; padding: .125rem .5625rem; border-radius: 999px; font-size: 1.1rem; line-height: 1.3; opacity: .85; }
 .ia-bouton .ia-court { display: none; }
 .ia-flottant { transition: left .2s ease; }
-.ia-flottant.range { left: 0; }
+.ia-flottant.range { left: env(safe-area-inset-left, 0px); }
 .ia-flottant.range:not(.survol) .ia-bouton { border-radius: 0 999px 999px 0; padding: .625rem .5rem .625rem .375rem; min-width: 0; }
 .ia-flottant.range:not(.survol) .ia-bouton .ia-long { display: none; }
 .ia-flottant.range:not(.survol) .ia-bouton .ia-court { display: inline; }
@@ -804,3 +809,81 @@ main .jauge-legende li { max-width: none; overflow-wrap: anywhere; font-variant-
   .menu-deroulant:popover-open { animation: deroule .15s ease-out; }
 }
 @keyframes deroule { from { opacity: 0; transform: scale(.95); } }
+/* téléphone droit : les longues piles de boutons (classe .boutons) passent sur deux colonnes ; le reste prend toute la ligne */
+@media screen and (max-width: 640px) {
+  .ligne.boutons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ligne.boutons > * { grid-column: 1 / -1; }
+  .ligne.boutons > button { grid-column: auto; min-width: 0; min-height: max(40px, 2.5rem); padding: .25rem .5rem; line-height: 1.25; }
+  .ligne.boutons > button:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; }
+}
+/* téléphone, droit ou tourné : « Demander à une IA » rangé en languette étroite, dans la marge (aucun texte dessous) ;
+   sa zone tactile, invisible, fait 40 px de large */
+@media screen and (max-width: 640px), screen and (pointer: coarse) and (max-height: 500px) {
+  .ia-flottant.range { left: env(safe-area-inset-left, 0px); }
+  .ia-flottant.range:not(.survol) .ia-bouton { position: relative; width: 15px; min-height: 56px; padding: 0; font-size: 12px; line-height: 1; border-radius: 0 8px 8px 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+  .ia-flottant.range:not(.survol) .ia-bouton::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40px; }
+  .ia-panneau { max-height: calc(100vh - 9rem); max-height: calc(100dvh - 9rem); overflow: auto; }
+}
+/* téléphone à l'horizontale (écran tactile large et très bas) : en-tête sur une ligne, barres basses, contenu côte à côte.
+   Les hauteurs des barres sont en px : elles ne grandissent pas avec la taille d'affichage, leur texte si. */
+@media screen and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  body > header { flex-wrap: nowrap; gap: 8px; padding: 4px 0; }
+  body > header .marque { flex: 0 0 auto; gap: 6px; font-size: 16px; }
+  body > header .marque img { width: 28px; height: 28px; }
+  body > header .intro { flex: 1 1 0; min-width: 0; order: 0; font-size: 11.5px; line-height: 1.25; }
+  body > header .telecharger { display: none; } /* le lien reste dans le pied de page */
+  body > header .taille button { min-width: 30px; min-height: 40px; padding: 0 3px; }
+  body > header .taille [data-taille="normale"] { font-size: 11px; }
+  body > header .taille [data-taille="grande"] { font-size: 13.5px; }
+  body > header .taille [data-taille="tres-grande"] { font-size: 16px; }
+  body > header .theme { order: 0; min-width: 40px; min-height: 40px; margin: 0; padding: 4px; font-size: 0; }
+  body > header .theme .ico { width: 20px; height: 20px; margin: 0; vertical-align: middle; }
+
+  /* barre collante sur une seule ligne : le menu, puis le sommaire qui défile */
+  #barre { border-bottom-width: 1px; }
+  #menu { display: flex; align-items: center; }
+  #menu .principal { flex: 0 0 auto; }
+  #menu .principal, #menu .sous { padding: 2px 0; scrollbar-width: none; }
+  #menu .sous { flex: 1 1 0; min-width: 0; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--contour); }
+  #menu button, #menu .sous button { min-height: 40px; }
+  #menu .principal button { min-width: 40px; padding: 0 .4375rem; font-size: .875rem; }
+  #menu .sous button { padding: 0 .5rem; font-size: .85rem; }
+  #menu .modes { margin-right: .25rem; }
+
+  /* barre « Précédent / Suivant » basse */
+  #guide-bas { gap: 1rem; padding-top: 2px; padding-bottom: calc(2px + var(--bas-sur)); }
+  #guide-bas button { min-height: 40px; padding-top: 0; padding-bottom: 0; }
+
+  h2 { margin: .75rem 0 .375rem; }
+  h3 { margin-top: .875rem; }
+  details.bandeau { margin: .5rem 0; }
+  details.bandeau > summary { margin-top: .25rem; margin-bottom: .25rem; }
+  .etapes { margin: .25rem 0 .5rem; }
+  .etapes li + li::before { top: .9375rem; left: calc(-50% + 1.125rem); right: calc(50% + 1.125rem); }
+  .etapes button { gap: .125rem; min-height: 40px; padding-top: .125rem; padding-bottom: .125rem; font-size: .75rem; }
+  .etapes .num { width: 1.625rem; height: 1.625rem; font-size: .85rem; }
+
+  /* deux ou trois colonnes là où la largeur le permet */
+  .vedette { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: .5rem 1rem; margin-top: .5rem; }
+  .vedette h2 { margin-top: 0; font-size: 1.35rem; }
+  .vedette > svg { justify-self: end; max-height: calc(100vh - 112px); padding: .5rem; }
+  .trois { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
+  .trois .carte { padding: .5rem .625rem .625rem; }
+  .trois .carte h4 { font-size: 1rem; }
+  .trois .carte button { padding: .25rem .375rem; font-size: .9rem; line-height: 1.25; }
+  .cartes, #exemples-liste { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+  #exemples-liste .exemple:has(> details:last-child[open] > .figure) { grid-column: 1 / -1; } /* schéma ouvert : toute la largeur */
+  #resultats .duo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 .75rem; align-items: start; }
+  #resultats .duo:has(> #jauge-zone:empty), #resultats .duo:has(> #decision[hidden]) { display: block; }
+  #resultats .duo .metriques { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); margin-top: .75rem; }
+  #resultats .duo .metrique { padding: .375rem .5rem; }
+  #resultats .duo .metrique strong { font-size: 1.15rem; }
+
+  /* rien de plus haut que la place entre les barres : tableaux et aperçus défilent sur place */
+  .defile.hauteur-reglable, #iso-it .defile, #iso-delta .defile, #mat-tableau .defile, .cmp-region, .dos-zone { max-height: calc(100vh - 100px) !important; max-height: calc(100dvh - 100px) !important; overflow: auto; }
+  dialog#recherche { width: min(92vw, 35rem); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); margin-top: 8px; padding: .5rem .75rem; }
+  dialog#recherche[open] { display: flex; flex-direction: column; }
+  dialog#recherche > * { flex: 0 0 auto; }
+  dialog#recherche ul { flex: 0 1 auto; min-height: 0; max-height: none; }
+  #bulle { max-width: min(30rem, calc(100vw - 1rem)); }
+}

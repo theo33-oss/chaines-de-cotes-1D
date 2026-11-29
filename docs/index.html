@@ -2,14 +2,14 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Chaînes de cotes 1D</title>
 <meta name="description" content="Calcul d'une chaîne de cotes à une dimension : pire des cas, statistique et Monte-Carlo, dans le navigateur.">
 <meta name="theme-color" content="#5C4B99" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="39639a52">
+<meta name="build" content="34912bd9">
 <meta name="zip" content="049b93a7">
 <meta name="pont" content="e875a4c1">
 <meta name="moteur" content="3a280341">
@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=5320e47d">
+<link rel="stylesheet" href="style.css?v=6f5567e1">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -78,7 +78,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <button data-aide="Remplace l'étude en cours par l'exemple choisi." id="charger" type="button">Charger cet exemple</button>
       </div>
       <p id="description" class="legende"></p>
-      <div class="ligne">
+      <div class="ligne boutons">
         <button data-aide="Reprend une étude .json, faite ici ou dans l'application de bureau (Ctrl+O)." id="ouvrir" type="button" class="secondaire">Ouvrir une étude (.json)</button>
         <button data-aide="Télécharge l'étude dans un fichier .json, à rouvrir plus tard (Ctrl+S)." id="enregistrer" type="button" class="secondaire">Enregistrer l'étude</button>
         <button data-aide="Garde une copie nommée de l'étude dans ce navigateur (Mes études, sur l'accueil) : à rouvrir ou à comparer avec d'autres." id="mes-etudes-enregistrer" type="button" class="secondaire">Enregistrer dans Mes études</button>
@@ -128,7 +128,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         </table>
       </div>
       <p id="coller-message" class="message" role="status" hidden></p>
-      <div class="ligne">
+      <div class="ligne boutons">
         <button data-aide="Ajoute une ligne. Des cellules Excel se collent aussi dans le tableau." id="ajouter" type="button" class="secondaire">Ajouter un maillon</button>
         <button id="annuler" type="button" class="secondaire" disabled title="Ctrl+Z">↶ Annuler</button>
         <button id="retablir" type="button" class="secondaire" disabled title="Ctrl+Y">↷ Rétablir</button>
@@ -136,7 +136,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <button id="disposition" type="button" class="secondaire" title="Place le schéma à droite, à gauche, au-dessus ou en dessous du tableau (ou tirez la poignée ⠿ de son titre)">Schéma : à droite</button>
       </div>
       <label data-aide="Dessine une silhouette de pièce (arbre, roulement, carter…) sur chaque flèche du schéma." class="case"><input id="representation" type="checkbox"> Représentation : afficher une image de pièce sur chaque flèche</label>
-      <div id="perso-zone" class="ligne" hidden>
+      <div id="perso-zone" class="ligne boutons" hidden>
         <button id="perso-ajouter" type="button" class="secondaire">Ajouter mes images</button>
         <button id="perso-effacer" type="button" class="secondaire">Effacer mes images</button>
         <input id="perso-fichier" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
@@ -175,10 +175,12 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <summary><h2 id="t-resultats">Résultats</h2></summary>
       <p id="resultat-ancien" class="message avertissement" role="status" hidden>Résultat ancien : l'étude a changé depuis le dernier calcul. <button id="recalculer" type="button" class="secondaire petit">Recalculer</button></p>
       <p id="verdict" class="message" role="status"></p>
-      <div id="jauge-zone"></div>
-      <div id="decision" class="decision" hidden>
-        <div id="decision-chiffres" class="metriques" aria-label="Chiffres clés du résultat"></div>
-        <p id="decision-cause" class="expert-seul"><strong>Cause principale :</strong> <span id="decision-cause-texte"></span> <button id="decision-aller" type="button" class="secondaire petit" data-aide="Ouvre le tableau des maillons sur la cote qui pèse le plus dans la dispersion du jeu.">Aller à la cause</button></p>
+      <div class="duo"><!-- côte à côte sur un téléphone à l'horizontale -->
+        <div id="jauge-zone"></div>
+        <div id="decision" class="decision" hidden>
+          <div id="decision-chiffres" class="metriques" aria-label="Chiffres clés du résultat"></div>
+          <p id="decision-cause" class="expert-seul"><strong>Cause principale :</strong> <span id="decision-cause-texte"></span> <button id="decision-aller" type="button" class="secondaire petit" data-aide="Ouvre le tableau des maillons sur la cote qui pèse le plus dans la dispersion du jeu.">Aller à la cause</button></p>
+        </div>
       </div>
       <p id="conseil" class="expert-seul"></p>
       <p id="opt-invite" class="message avertissement expert-seul" hidden>Le jeu n'est pas tenu. <button id="opt-aller" type="button" class="primaire">Optimiser les tolérances</button></p>
@@ -237,7 +239,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <details>
           <summary data-aide="Votre coût relatif, exposant et qualités IT par procédé.">Mes valeurs d'atelier (remplacent les valeurs indicatives)</summary>
           <div id="rp-atelier"></div>
-          <div class="ligne">
+          <div class="ligne boutons">
             <button id="rp-at-garder" type="button" class="secondaire">Garder dans ce navigateur</button>
             <button id="rp-at-exporter" type="button" class="secondaire">Exporter (.json)</button>
             <button id="rp-at-importer" type="button" class="secondaire">Importer (.json)</button>
@@ -285,7 +287,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         </div>
         <p id="cmp-message" class="message" role="status" aria-live="polite" hidden></p>
         <ul id="cmp-colonnes" class="cmp-colonnes" aria-label="Chaînes à comparer"></ul>
-        <div class="ligne" id="cmp-actions" hidden>
+        <div class="ligne boutons" id="cmp-actions" hidden>
           <button id="cmp-lancer" type="button" class="primaire">Comparer</button>
           <button id="cmp-vider" type="button" class="secondaire">Tout retirer</button>
           <button id="cmp-exporter-json" type="button" class="secondaire" data-aide="Enregistre la liste des chaînes comparées dans un fichier .json, à rouvrir plus tard.">Enregistrer la comparaison (.json)</button>
@@ -347,7 +349,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <p id="dos-bilan" class="message"></p>
         <div id="dos-ecarts"></div>
         <div class="dos-formats">
-          <fieldset class="familles"><legend>Télécharger</legend><div class="ligne">
+          <fieldset class="familles"><legend>Télécharger</legend><div class="ligne boutons">
             <button data-aide="Document modifiable, au format A4." id="dos-word" type="button" class="secondaire">Word (.docx)</button>
             <button data-aide="Une feuille par section, nombres exploitables dans le tableur." id="dos-excel" type="button" class="secondaire">Excel (.xlsx)</button>
             <button data-aide="Texte simple, pour le bloc-notes." id="dos-texte" type="button" class="secondaire">Texte (.txt)</button>
@@ -457,7 +459,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
   <!-- ===== Page « Assistant de chaîne » (js/assistant.js) ===== -->
   <div id="page-assistant" hidden>
     <h2 data-aide="Décrivez cotes et contacts : l'assistant trouve la chaîne la plus courte.">Assistant de construction de chaîne</h2>
-    <div class="ligne">
+    <div class="ligne boutons">
       <button id="as-exemple" type="button" class="secondaire">Charger l'exemple (arbre dans un carter)</button>
       <button id="as-vider" type="button" class="secondaire">Tout effacer</button>
     </div>
@@ -495,7 +497,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <label>Nom du mécanisme<input id="mc-nom" type="text" value="Mécanisme"></label>
       <label>Exemple à ajouter<select id="mc-exemple"></select></label>
     </div>
-    <div class="ligne">
+    <div class="ligne boutons">
       <button id="mc-ajout-exemple" type="button" class="secondaire">Ajouter l'exemple</button>
       <button data-aide="Ajoute au mécanisme la chaîne de la page Étude." id="mc-ajout-etude" type="button" class="secondaire">Ajouter l'étude en cours</button>
       <button data-aide="Une étude ajoute une chaîne ; un mécanisme ajoute toutes les siennes." id="mc-ajout-fichiers" type="button" class="secondaire">Ajouter des fichiers (.json)</button>
@@ -504,7 +506,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <p id="mc-message" class="message" role="status" hidden></p>
     <h3 id="mc-titre-liste">Chaînes (0)</h3>
     <div id="mc-liste" class="cartes"></div>
-    <div class="ligne">
+    <div class="ligne boutons">
       <button id="mc-enregistrer" type="button" class="secondaire">Enregistrer le mécanisme (.json)</button>
       <button data-aide="Remplace toutes les chaînes en cours." id="mc-ouvrir" type="button" class="secondaire">Ouvrir un mécanisme (.json)</button>
       <input id="mc-fichier" type="file" accept=".json,application/json" hidden>
@@ -670,11 +672,11 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
   <p class="legende">Outil pédagogique et d'aide à la cotation, fourni sans garantie. Les résultats ne remplacent ni une note de calcul certifiée ni les normes en vigueur et doivent être vérifiés avant tout usage réel. Aucun cookie, aucune mesure d'audience.</p>
 </footer>
 
-<script src="js/poignees.js?v=88dd2b19"></script>
-<script src="app.js?v=fd301dea"></script>
+<script src="js/poignees.js?v=db1edd5c"></script>
+<script src="app.js?v=2180388e"></script>
 <script src="js/jauge.js?v=c069328a"></script>
 <script src="js/accueil.js?v=c48ebf78"></script>
-<script src="js/chaine.js?v=b4d07db1"></script>
+<script src="js/chaine.js?v=c348de58"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
 <script src="js/mecanisme.js?v=c1c752ff"></script>
@@ -684,7 +686,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/ajustement.js?v=399f3691"></script>
 <script src="js/iso286.js?v=475f5b01"></script>
 <script src="js/materiaux.js?v=fe3e8335"></script>
-<script src="js/etudes.js?v=16fd01a9"></script>
+<script src="js/etudes.js?v=63f7bc6e"></script>
 <script src="js/comparatif.js?v=9769dd2f"></script>
 <script src="js/recherche.js?v=915c8cd4"></script>
 <script>App.demarrer();</script>
