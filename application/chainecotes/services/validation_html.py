@@ -138,29 +138,34 @@ def saisieHTML(probleme: dict) -> str:
             ("Tolérance générale", f"ISO 2768-{r['tolGenerale']}" if r.get("tolGenerale") else "aucune"),
         ]
     )
-    cols = ("nom", "sens", "cote", "iso", "es", "ei", "loi", "materiau", "alpha", "tservice", "derive")
-    tete = (
-        "Nom",
-        "Sens",
-        "Cote (mm)",
-        "ISO",
-        "es (mm)",
-        "ei (mm)",
-        "Loi",
-        "Matériau",
-        "α (1e-6/K)",
-        "T service (°C)",
-        "Dérive (µm/1000)",
-    )
     maillons = probleme.get("maillons") or []
-    if any(not estVide(m.get(k)) for m in maillons for k in ("facteur", "angle")):  # coefficients libres saisis
-        cols, tete = cols + ("facteur", "angle"), tete + ("Facteur", "Angle (°)")
-    if any(not estVide(m.get(k)) for m in maillons for k in ("sigma_reel", "moyenne_reelle")):  # mesures de l'atelier
-        cols, tete = cols + ("sigma_reel", "moyenne_reelle"), tete + ("σ mesuré (mm)", "Moyenne mesurée (mm)")
-    h += "<h3>Maillons</h3><table><tr>" + "".join(f"<th>{x}</th>" for x in tete) + "</tr>"
+    colonnes = colonnesSaisie(maillons)
+    h += "<h3>Maillons</h3><table><tr>" + "".join(f"<th>{x}</th>" for _, x in colonnes) + "</tr>"
     for m in maillons:
-        h += "<tr>" + "".join(f"<td>{'' if estVide(m.get(k)) else esc(m.get(k))}</td>" for k in cols) + "</tr>"
+        h += "<tr>" + "".join(f"<td>{'' if estVide(m.get(k)) else esc(m.get(k))}</td>" for k, _ in colonnes) + "</tr>"
     return h + "</table>"
+
+
+def colonnesSaisie(maillons: list[dict]) -> list[tuple[str, str]]:
+    """Colonnes (clé, titre) du tableau de saisie des maillons ; les facultatives seulement si elles sont remplies."""
+    colonnes = [
+        ("nom", "Nom"),
+        ("sens", "Sens"),
+        ("cote", "Cote (mm)"),
+        ("iso", "ISO"),
+        ("es", "es (mm)"),
+        ("ei", "ei (mm)"),
+        ("loi", "Loi"),
+        ("materiau", "Matériau"),
+        ("alpha", "α (1e-6/K)"),
+        ("tservice", "T service (°C)"),
+        ("derive", "Dérive (µm/1000)"),
+    ]
+    if any(not estVide(m.get(k)) for m in maillons for k in ("facteur", "angle")):  # coefficients libres saisis
+        colonnes += [("facteur", "Facteur"), ("angle", "Angle (°)")]
+    if any(not estVide(m.get(k)) for m in maillons for k in ("sigma_reel", "moyenne_reelle")):  # mesures de l'atelier
+        colonnes += [("sigma_reel", "σ mesuré (mm)"), ("moyenne_reelle", "Moyenne mesurée (mm)")]
+    return colonnes
 
 
 def hypothesesHTML(bundle: dict) -> str:

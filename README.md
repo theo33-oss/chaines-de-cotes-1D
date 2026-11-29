@@ -61,7 +61,7 @@ et un dossier qui **refait le calcul à la main**. Tout est calculé sur votre o
 | **Étude** | **Étude** : saisie (ISO 286, matériaux, effet thermique, décentrage), schéma et contrôles en direct, verdicts, Pareto, Monte-Carlo, sensibilité, explications, mode guidé |
 | | **Optimiser** : tolérances qui tiennent [Jmin ; Jmax] (égale, proportionnelle, qualité ISO la plus proche ou coût minimal par procédé), maillons figés, maillon de réglage, valeurs d'atelier gardées dans le navigateur |
 | | **Comparer** : jusqu'à 12 chaînes ou cotes condition côte à côte (écart à la référence, plages de jeu, Cpk, distributions, copie vers Excel, CSV, enregistrement), et deux scénarios A/B |
-| | **Dossier** : dossier de validation HTML, chaque grandeur refaite à la main puis comparée au solveur (32 contrôles sur le réducteur, références MATLAB comprises) |
+| | **Dossier** : dossier de validation, résumé court ou complet (Word, Excel, texte, HTML, image), chaque grandeur refaite à la main puis comparée au solveur (32 contrôles sur le réducteur, références MATLAB comprises) |
 | **Mécanisme** | Plusieurs chaînes d'un même assemblage : tableau de bord des Cpk, chaîne la plus fragile, export CSV |
 | **Aides** | **Assistant de chaîne** (des pièces et de leurs contacts à la chaîne minimale, avec le plan), **Exemples** (9, avec leur méthodologie), **Ajustements** (ISO 286 classés selon la fonction, avec jeux et schéma), **Tables ISO 286** (écarts, IT, écarts fondamentaux), **Matériaux** (93 : α, domaine d'emploi, courbes de dilatation) |
 

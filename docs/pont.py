@@ -8,6 +8,7 @@ import functools
 import json
 import math
 import re
+from datetime import datetime
 
 from chainecotes.core import ajustement as ajust
 from chainecotes.core import cout as cout_mod
@@ -1036,12 +1037,18 @@ def empreinteProbleme(texte: str) -> str:
     return empreinte(_nettoyer(json.loads(texte), controler=False))
 
 
+_dossierGarde: dict = {"cle": None, "structures": None}  # dernier dossier : Word et Excel le reprennent, même date
+
+
 @_traduireArithmetique
 def dossier(texte: str) -> str:
-    """Dossier de validation HTML : contrôles refaits sans le solveur, bilan et graphiques (JSON, voir validation.py).
+    """Dossier de validation : contrôles refaits sans le solveur et bilan (JSON, voir validation.py).
 
-    Les graphiques sont interactifs (Plotly) : le navigateur n'a pas de moteur d'images pour les PNG du bureau.
+    « contenus » donne pour « resume » et « complet » (services/dossier_formats.py) l'aperçu (fragment HTML), la page
+    HTML à télécharger et le texte. La page HTML complète est celle de validation.py, avec ses graphiques interactifs
+    (Plotly) : le navigateur n'a pas de moteur d'images pour les PNG du bureau.
     """
+    from chainecotes.services import dossier_formats as formats
     from chainecotes.services.graphiques_dossier import graphiquesDossier  # kaleido n'est pas demandé (avecImages=False)
     from chainecotes.services.validation import dossierValidation
 
@@ -1049,12 +1056,39 @@ def dossier(texte: str) -> str:
         probleme = _nettoyer(json.loads(texte), garderCartouche=True)
         bundle = calculerChaine(probleme)
         d = dossierValidation(probleme, bundle, graphiquesDossier(bundle, avecImages=False))
+        date = datetime.now().strftime("%d/%m/%Y %H:%M")
+        structures = {c: formats.structureDossier(probleme, bundle, c, d, date) for c, _ in formats.CONTENUS}
+        contenus = {
+            c: {"apercu": formats.enHtml(s), "texte": formats.enTexte(s), "html": d["html"] if c == "complet" else formats.pageHtml(s)}
+            for c, s in structures.items()
+        }
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
     except (ValueError, TypeError, KeyError) as e:
         return json.dumps({"erreur": _messageSaisie(e)})
+    _dossierGarde.update(cle=texte, structures=structures)
     ecarts = [{"nom": c["nom"], "attendu": fr(c["attendu"], ".6g"), "obtenu": fr(c["obtenu"], ".6g")} for c in d["controles"] if c["statut"] != "OK"]
-    return json.dumps({"html": d["html"], "nOk": d["nOk"], "nTotal": d["nTotal"], "bilan": d["bilan"], "ecarts": ecarts}, allow_nan=False)
+    return json.dumps({"contenus": contenus, "nOk": d["nOk"], "nTotal": d["nTotal"], "bilan": d["bilan"], "ecarts": ecarts}, allow_nan=False)
+
+
+@_traduireArithmetique
+def dossierFichier(texte: str, contenu: str, genre: str) -> str:
+    """Dossier Word (genre « docx ») ou Excel (« xlsx ») en JSON {"base64"} ou {"erreur"}.
+
+    texte : le problème donné à dossier() ; son résultat est repris s'il est encore là, sinon refait. La page charge
+    python-docx ou openpyxl avant le premier appel.
+    """
+    import base64
+
+    from chainecotes.services import dossier_formats as formats
+
+    if _dossierGarde["cle"] != texte:
+        refait = json.loads(dossier(texte))
+        if "erreur" in refait:
+            return json.dumps(refait)
+    ecrire = {"docx": formats.enWord, "xlsx": formats.enExcel}[genre]
+    octets = ecrire(_dossierGarde["structures"][contenu])
+    return json.dumps({"base64": base64.b64encode(octets).decode("ascii")})
 
 
 @_traduireArithmetique

@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="47bc4b64">
-<meta name="zip" content="f4dce215">
-<meta name="pont" content="f8707b8f">
+<meta name="build" content="78b11cd9">
+<meta name="zip" content="049b93a7">
+<meta name="pont" content="7900aa13">
 <meta name="moteur" content="3a280341">
 <meta name="plotly" content="paquets/plotly-6.9.0-4970b096.zip">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=2f29c5e5">
+<link rel="stylesheet" href="style.css?v=947c3afc">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -329,15 +329,30 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <summary><h2>Dossier de validation</h2></summary>
       <h3 data-aide="Enregistré avec l'étude. Statut « Validé » : le bureau signale toute modification.">Cartouche du dossier</h3>
       <div id="dos-champs" class="grille"></div>
+      <fieldset class="familles"><legend>Contenu</legend><div>
+        <label class="case" data-aide="Environ une page : cartouche, maillons, résultats, conclusion et bilan des contrôles."><input type="radio" name="dos-contenu" value="resume" checked> Résumé court</label>
+        <label class="case" data-aide="Saisie, résultats, conclusion, hypothèses, tous les contrôles et les avertissements."><input type="radio" name="dos-contenu" value="complet"> Dossier complet</label>
+      </div></fieldset>
       <p><button data-aide="Refait tous les calculs à la main et les compare au solveur." id="dos-generer" type="button" class="primaire">Générer le dossier de validation</button></p>
       <p id="dos-erreur" class="message erreur" role="alert" hidden></p>
       <section id="dos-resultat" hidden>
+        <p id="dos-ancien" class="message avertissement" role="status" hidden>Dossier ancien : l'étude a changé depuis sa génération. <button id="dos-regenerer" type="button" class="primaire petit">Régénérer</button></p>
         <p id="dos-bilan" class="message"></p>
         <div id="dos-ecarts"></div>
-        <div class="ligne">
-          <button data-aide="Graphiques interactifs (Internet requis). PDF et Word : application de bureau." id="dos-telecharger" type="button" class="primaire">Télécharger le dossier (.html)</button>
-          <button data-aide="Puis Ctrl+P et « Enregistrer au format PDF »." id="dos-imprimer" type="button" class="secondaire">Ouvrir pour imprimer en PDF</button>
+        <div class="dos-formats">
+          <fieldset class="familles"><legend>Télécharger</legend><div class="ligne">
+            <button data-aide="Document modifiable, au format A4." id="dos-word" type="button" class="secondaire">Word (.docx)</button>
+            <button data-aide="Une feuille par section, nombres exploitables dans le tableur." id="dos-excel" type="button" class="secondaire">Excel (.xlsx)</button>
+            <button data-aide="Texte simple, pour le bloc-notes." id="dos-texte" type="button" class="secondaire">Texte (.txt)</button>
+            <button data-aide="Page web. Dossier complet : avec les graphiques interactifs (Internet requis)." id="dos-telecharger" type="button" class="secondaire">HTML (.html)</button>
+            <button data-aide="Puis Ctrl+P et « Enregistrer au format PDF »." id="dos-imprimer" type="button" class="secondaire">Ouvrir pour imprimer en PDF</button>
+          </div></fieldset>
+          <fieldset class="familles"><legend>Copier</legend><div class="ligne">
+            <button data-aide="Met l'aperçu entier en image dans le presse-papiers : à coller dans un mail ou un compte rendu." id="dos-image" type="button" class="secondaire">Copier en image</button>
+          </div></fieldset>
         </div>
+        <p id="dos-etat" class="legende" role="status"></p>
+        <div class="dos-zone" role="region" aria-label="Aperçu du dossier" tabindex="0"><div id="dos-apercu" class="dos-feuille"></div></div>
       </section>
   </details>
 
@@ -641,11 +656,11 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/poignees.js?v=88dd2b19"></script>
 <script src="app.js?v=9b5be094"></script>
 <script src="js/accueil.js?v=c48ebf78"></script>
-<script src="js/chaine.js?v=f4027a30"></script>
+<script src="js/chaine.js?v=3a6a1a4b"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
 <script src="js/mecanisme.js?v=c1c752ff"></script>
-<script src="js/dossier.js?v=0efe3ed1"></script>
+<script src="js/dossier.js?v=865635e3"></script>
 <script src="js/assistant.js?v=fe496bc3"></script>
 <script src="js/exemples.js?v=d3b47ac5"></script>
 <script src="js/ajustement.js?v=399f3691"></script>
@@ -653,7 +668,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/materiaux.js?v=fe3e8335"></script>
 <script src="js/etudes.js?v=16fd01a9"></script>
 <script src="js/comparatif.js?v=9769dd2f"></script>
-<script src="js/recherche.js?v=f7f52de5"></script>
+<script src="js/recherche.js?v=80510a44"></script>
 <script>App.demarrer();</script>
 </body>
 </html>

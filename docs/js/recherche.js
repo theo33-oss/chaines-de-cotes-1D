@@ -27,7 +27,7 @@
     ["Étude : résultats et verdict", "calculer verdict pire des cas statistique rss monte-carlo cp cpk ppm pareto excel", etape("resultats")],
     ["Optimiser les tolérances", "repartir repartition cout budget procedes atelier resserrer", page("repartir")],
     ["Comparer des chaînes et des cotes condition", "comparatif plusieurs chaines colonnes scenarios ab cf nouvelle cote condition tableau cote a cote", page("comparer")],
-    ["Dossier de validation", "dossier validation cartouche note de calcul html pdf controles", page("dossier")],
+    ["Dossier de validation", "dossier validation cartouche note de calcul html pdf word excel texte image resume controles", page("dossier")],
     ["Mécanisme (plusieurs chaînes)", "mecanisme assemblage chaines jeux fonctionnels", page("mecanisme")],
     ["Assistant de chaîne", "assistant construire pieces contacts surfaces", page("assistant")],
     ["Bibliothèque d'exemples", "exemples reducteur roulement bibliotheque cas", page("exemples")],

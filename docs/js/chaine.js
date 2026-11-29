@@ -570,6 +570,7 @@
   let apercuEnCours = null, apercuARefaire = false;
   function apercu() {
     memoriser();
+    document.dispatchEvent(new Event("etudechange")); // le dossier de validation déjà généré se signale comme ancien
     majResumes();
     if (apercuEnCours) {
       apercuARefaire = true;

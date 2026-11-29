@@ -5,6 +5,10 @@ l'installateur Windows de chaque version est dans les [Releases](https://github.
 
 ## Non publié
 
+Site : dossier de validation au choix
+- Page « Dossier de validation » : contenu « Résumé court » (par défaut) ou « Dossier complet », aperçu à l'écran, téléchargement en Word, Excel, texte ou HTML, copie en image, impression en PDF ; Word et Excel se préparent à la première utilisation.
+- Un dossier généré avant un changement de l'étude est grisé et signalé comme ancien.
+
 Bureau : grands écrans et taille d'affichage
 - Réglage « Taille d'affichage » en haut de la fenêtre et dans le menu Affichage (Normale, Grande, Très grande) : texte, boutons, champs, tableaux, schéma et graphiques s'agrandissent sans redémarrer, en plus de la mise à l'échelle de Windows ; choix gardé et appliqué dès l'ouverture.
 - Étude sur fenêtre large (1 600 px et plus en taille normale) : saisie à gauche (55 %), résultat à droite. Séparateur à glisser (souris ou flèches, double-clic pour moitié-moitié) et bouton « Empiler » / « Côte à côte » ; choix gardés. Fenêtre plus étroite et mode guidé : inchangés.
