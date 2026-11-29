@@ -304,8 +304,11 @@
     if (r.erreur) return signaler(r.erreur);
     const es = tr.querySelector(".m-es"), ei = tr.querySelector(".m-ei");
     if (es.value === String(r.es) && ei.value === String(r.ei)) return;
+    // écarts ajoutés à l'état affiché de l'historique, sans nouvelle entrée : sinon « Annuler » reviendrait sans cesse ici
+    const complete = JSON.stringify(lireCommun()) === pile[position];
     es.value = String(r.es);
     ei.value = String(r.ei);
+    if (complete) { pile[position] = JSON.stringify(lireCommun()); garderEtude(pile[position]); }
     apercuDiffere(); // un aperçu déjà lancé avait les anciens écarts
   }
 

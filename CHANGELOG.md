@@ -34,7 +34,7 @@ Site : téléphone
 - Téléphone droit : les longues piles de boutons passent sur deux colonnes.
 - « Demander à une IA » : rangé par défaut en languette étroite sur le bord (un choix déjà fait reste respecté).
 - Toucher un titre de colonne ou un libellé marqué « ? » montre son explication.
-- Correction : un exemple à désignations ISO 286 ne s'affiche plus « Résultat ancien » dès son ouverture.
+- Correction : un exemple à désignations ISO 286 ne s'affiche plus « Résultat ancien » dès son ouverture, et « Annuler » revient bien à l'étude d'avant.
 
 Site : dossier de validation au choix
 - Page « Dossier de validation » : contenu « Résumé court » (par défaut) ou « Dossier complet », aperçu à l'écran, téléchargement en Word, Excel, texte ou HTML, copie en image, impression en PDF ; Word et Excel se préparent à la première utilisation.
