@@ -31,6 +31,7 @@ Site : nouvelle présentation
 - Pied de page : plus de défilement horizontal sur téléphone.
 - Accueil : nouveau schéma de la chaîne de cotes (coupe hachurée, cotes en vecteurs de l'origine à l'extrémité du jeu).
 - « Mes études » : toute la ligne de titre se clique, avec le nombre d'études gardées et un bouton « Ouvrir » / « Fermer ».
+- Accueil : une bulle au survol du bouton « Mode expert » dit ce que ce mode apporte.
 - Mode expert : bouton sur l'accueil, et interrupteur « Guidé / Expert » toujours visible à côté de « Calculer » (il garde l'étape en cours) ; il remplace les deux boutons de la page Étude.
 
 Site : mise en page de l'étude
