@@ -682,7 +682,22 @@ const App = (() => {
       const calculer = bouton("Calculer", () => exposition.analyser.calculer(), false); // toujours sous la main, où que l'on soit dans la page
       calculer.classList.add("primaire", "calculer-barre");
       calculer.title = "Calcule l'étude (Ctrl+Entrée)";
-      sous.replaceChildren(calculer, ...SOMMAIRE.map(([cible, titre]) => bouton(titre, () => {
+      // interrupteur « Guidé / Expert », à côté de « Calculer » (visible aussi sur téléphone)
+      const guidee = $("page-analyser").classList.contains("guidee");
+      const modes = Object.assign(document.createElement("div"), { className: "modes" });
+      modes.setAttribute("role", "group");
+      modes.setAttribute("aria-label", "Mode d'affichage de l'étude");
+      modes.append(...[["guide", "Guidé", "Une étape à la fois, avec des explications."], ["expert", "Expert", "Toute l'étude sur une seule page."]].map(([mode, titre, bulle]) => {
+        const b = Object.assign(document.createElement("button"), { type: "button", textContent: titre, title: bulle, disabled: !actif });
+        b.dataset.mode = mode;
+        b.setAttribute("aria-pressed", String((mode === "guide") === guidee));
+        b.addEventListener("click", () => {
+          if (courante !== "analyser") afficherPage("analyser"); // depuis Optimiser, Comparer ou Dossier
+          exposition.analyser.basculerMode(mode === "guide");
+        });
+        return b;
+      }));
+      sous.replaceChildren(calculer, modes, ...SOMMAIRE.map(([cible, titre]) => bouton(titre, () => {
         const page = pages.find((p) => "page-" + p.id === cible);
         if (page) afficherPage(page.id);
         else allerBandeau($(cible));

@@ -152,7 +152,7 @@
     return `${jeux}, ${n} maillon${n > 1 ? "s" : ""} · ${new Date(e.modif).toLocaleDateString("fr-FR")}`;
   };
 
-  let zoneMessage = null, zoneListe = null, ouverte = null; // ouverte : id de la ligne en cours de renommage
+  let zoneMessage = null, zoneListe = null, zoneNombre = null, ouverte = null; // ouverte : id de la ligne en cours de renommage
 
   const dire = (niveau, texte) => { if (zoneMessage) App.message(zoneMessage, niveau, texte); };
 
@@ -199,7 +199,7 @@
       el("button", { type: "button", class: "secondaire petit", texte: "Annuler", onclick: () => { ouverte = null; rendre(); } }));
     } else tete = el("strong", { texte: e.nom });
     const actions = el("div", { class: "etude-actions" },
-      el("button", { type: "button", class: "secondaire petit", texte: "Ouvrir", "aria-label": "Ouvrir " + e.nom, onclick: () => {
+      el("button", { type: "button", class: "primaire petit", texte: "Ouvrir", "aria-label": "Ouvrir " + e.nom, onclick: () => {
         App.afficherPage("analyser");
         App.analyser.guide(false);
         App.analyser.ouvrirEtude(e.probleme);
@@ -228,6 +228,7 @@
     if (!zoneListe) return;
     const liste = lire().sort((a, b) => Number(b.favori) - Number(a.favori) || b.modif - a.modif);
     if (abime && zoneMessage && zoneMessage.hidden) dire("avertissement", "Les études gardées dans ce navigateur sont illisibles (données abîmées) : une copie brute est conservée, et le prochain enregistrement repart de zéro.");
+    zoneNombre.textContent = liste.length ? `${liste.length} étude${liste.length > 1 ? "s" : ""} gardée${liste.length > 1 ? "s" : ""}` : "aucune étude gardée";
     if (!liste.length) {
       zoneListe.replaceChildren(el("p", { class: "legende", texte: "Aucune étude gardée pour l'instant. « Enregistrer l'étude en cours » la garde ici, dans ce navigateur, pour la rouvrir ou la comparer à d'autres." }));
       return;
@@ -273,9 +274,10 @@
     fichier.addEventListener("change", async (e) => { await importer(e.target.files[0]); e.target.value = ""; });
     zoneMessage = el("p", { class: "message", role: "status", "aria-live": "polite", hidden: true });
     zoneListe = el("div", { class: "etudes-corps" });
+    zoneNombre = el("span", { class: "legende" });
     const bEnregistrer = el("button", { type: "button", class: "secondaire", texte: "Enregistrer dans Mes études", onclick: () => enregistrerEnCours(bEnregistrer) });
     const section = el("details", { class: "mes-etudes", id: "mes-etudes", "aria-labelledby": "mes-etudes-titre" },
-      el("summary", {}, el("h3", { id: "mes-etudes-titre", texte: "Mes études" })),
+      el("summary", {}, el("h3", { id: "mes-etudes-titre", texte: "Mes études" }), zoneNombre),
       el("p", { class: "legende", texte: "Vos études, gardées dans ce navigateur (rien n'est envoyé sur Internet). Rouvrez-les, ou mettez-les côte à côte dans « Comparer »." }),
       el("div", { class: "ligne" }, bEnregistrer,
         el("button", { type: "button", class: "secondaire", texte: "Exporter Mes études (.json)", onclick: exporter }),

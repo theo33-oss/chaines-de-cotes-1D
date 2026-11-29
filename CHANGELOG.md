@@ -17,6 +17,9 @@ Site : nouvelle présentation
 - En-tête sur une ligne (logo, téléchargement, thème) et menu à plat ; cartes claires à liseré violet à la place des bandes pleines ; accueil recentré, « Mes études » repliable.
 - Les libellés avec une bulle d'aide portent un petit « ? » au lieu d'un soulignement pointillé.
 - Pied de page : plus de défilement horizontal sur téléphone.
+- Accueil : nouveau schéma de la chaîne de cotes (coupe hachurée, cotes en vecteurs de l'origine à l'extrémité du jeu).
+- « Mes études » : toute la ligne de titre se clique, avec le nombre d'études gardées et un bouton « Ouvrir » / « Fermer ».
+- Mode expert : bouton sur l'accueil, et interrupteur « Guidé / Expert » toujours visible à côté de « Calculer » (il garde l'étape en cours) ; il remplace les deux boutons de la page Étude.
 
 Site : mise en page de l'étude
 - Poignée « ⋯ » sous chaque graphique (toutes les pages) pour régler sa hauteur, et sous les tableaux longs (maillons, résultats, comparatif, ISO 286, matériaux…), qui défilent alors avec leurs titres fixes. Même geste partout : souris, doigt, flèches haut / bas, double-clic ou touche Début pour revenir ; le choix est gardé.

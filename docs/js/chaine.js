@@ -792,6 +792,8 @@
     $("guide-texte").innerHTML = ETAPES[guide.etape][1]; // textes écrits ici, sans donnée de l'utilisateur
     for (const b of page.querySelectorAll(".js-precedent")) b.disabled = guide.etape === 0;
     for (const b of page.querySelectorAll(".js-suivant")) b.disabled = guide.etape === ETAPES.length - 1;
+    // l'interrupteur « Guidé / Expert » de la barre collante suit le mode
+    for (const b of document.querySelectorAll("#menu .modes button")) b.setAttribute("aria-pressed", String((b.dataset.mode === "guide") === guide.actif));
   }
 
   function allerEtape(i) {
@@ -805,6 +807,14 @@
     guide.actif = actif;
     guide.etape = etape;
     majGuide();
+  }
+
+  // Interrupteur de la barre collante : change de mode sans revenir à la première étape.
+  function basculerMode(actif) {
+    if (guide.actif === actif) return;
+    guide.actif = actif;
+    if (actif) allerEtape(guide.etape);
+    else { majGuide(); window.scrollTo(0, 0); }
   }
 
   async function ouvrirFichier(fichier) {
@@ -1117,8 +1127,6 @@
       r.addEventListener("change", () => { $("resultats").hidden = true; App.majBlocs(); });
     }
     $("opt-aller").addEventListener("click", () => App.afficherPage("repartir"));
-    $("guide-ouvrir").addEventListener("click", () => modeGuide(true, 0));
-    $("guide-quitter").addEventListener("click", () => modeGuide(false));
     for (const b of document.querySelectorAll("#page-analyser .js-precedent")) b.addEventListener("click", () => allerEtape(guide.etape - 1));
     for (const b of document.querySelectorAll("#page-analyser .js-suivant")) b.addEventListener("click", () => allerEtape(guide.etape + 1));
     $("guide-vers-dossier").addEventListener("click", () => App.afficherPage("dossier"));
@@ -1234,6 +1242,7 @@
   App.analyser = {
     calculer, // le bouton « Calculer » de la barre collante
     guide: modeGuide, // modeGuide(true, 0) : parcours guidé à l'étape 1 ; modeGuide(false) : mode expert
+    basculerMode,
     ouvrirFichier: () => $("fichier").click(),
     // Remplace l'étude par un problème (dict du pont) et lance le calcul.
     charger(probleme) {

@@ -159,7 +159,7 @@ footer { margin-top: 40px; border-top: 1px solid var(--bord); padding-top: 8px; 
 /* parcours guidé : les mêmes sections de la page Analyser, une étape à la fois */
 #page-analyser:not(.guidee) .guide-seul { display: none !important; }
 #page-analyser.guidee [data-etape]:not(.etape-courante) { display: none !important; }
-#page-analyser.guidee #guide-ouvrir-bloc, #page-analyser.guidee .expert-seul { display: none !important; }
+#page-analyser.guidee .expert-seul { display: none !important; }
 #page-analyser.guidee #b-maillons:not(.etape-courante) ~ #separateur { display: none !important; } /* pas de séparateur sans ses deux volets */
 .etapes { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 12px 0; }
 .etapes button[aria-current="step"] { background: var(--accent); color: var(--sur-accent); }
@@ -176,12 +176,13 @@ button.petit { min-height: 0; padding: 2px 10px; font-size: inherit; }
 .vedette { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px 32px; align-items: center; margin: 20px 0 4px; }
 .vedette h2 { font-size: clamp(1.5rem, 1rem + 1.5vw, 2rem); line-height: 1.25; margin: 0 0 10px; }
 .vedette .chapeau { margin: 0; max-width: 60ch; color: var(--discret); }
-.vedette svg { width: 100%; max-width: 440px; height: auto; justify-self: center; padding: 12px 16px; background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; box-shadow: var(--ombre); }
+.vedette svg { width: 100%; max-width: 480px; height: auto; justify-self: center; padding: 12px 16px; background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; box-shadow: var(--ombre); }
 @media (min-width: 745px) { .vedette > svg { justify-self: end; } }
 .trois .carte { display: flex; flex-direction: column; padding: 14px 18px 18px; }
 .trois .carte h4 { margin: 0 0 8px; padding: 1px 0 3px 10px; font-size: 1.15rem; border-left: 4px solid var(--accent); border-bottom: 2px solid var(--bord-fort); }
 .trois .carte p { margin: 0 0 14px; font-size: .9rem; flex: 1; }
 .trois .carte button { min-height: 44px; padding: 8px 12px; font-size: 1rem; }
+.trois .carte button + button { margin-top: 8px; }
 
 /* silhouettes des pièces : colonne « Image » visible seulement si « Représentation » est cochée */
 .pi-s { stroke: var(--encre); stroke-width: 1.6; fill: var(--pi-fond); stroke-linejoin: round; }
@@ -211,6 +212,18 @@ kbd { font: inherit; font-size: .85em; padding: 0 5px; border: 1px solid var(--b
 #menu .sous button { min-height: 34px; padding: 2px 12px; font-size: .9rem; }
 #menu button[aria-current="true"] { background: var(--accent); color: var(--sur-accent); }
 #menu .principal .recherche-bouton { display: inline-flex; align-items: center; justify-content: center; margin-left: auto; border-color: var(--bord-fort); }
+
+/* interrupteur « Guidé / Expert » : deux choix dans un même cadre, le choix actif rempli */
+#menu .modes { display: inline-flex; flex: 0 0 auto; margin-right: 10px; border: 1px solid var(--bord-fort); border-radius: 8px; overflow: hidden; }
+#menu .sous .modes button { border: 0; border-radius: 0; font-weight: 600; }
+#menu .sous .modes button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); }
+#menu .sous .modes button:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--alt); }
+#menu .sous .modes button:focus-visible { outline-offset: -3px; }
+@media (min-width: 641px) and (max-width: 960px) { /* le sommaire et l'interrupteur tiennent sur une ligne */
+  #menu .sous { column-gap: 1px; }
+  #menu .sous button { padding-left: 7px; padding-right: 7px; }
+  #menu .modes { margin-right: 0; }
+}
 
 /* bandeaux repliables de la page Étude : cartes claires, liseré violet à gauche du titre */
 details.bandeau { border: 1px solid var(--bord); border-radius: 10px; margin: 14px 0; background: var(--carte); scroll-margin-top: 110px; box-shadow: var(--ombre); }
@@ -404,8 +417,17 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 main:focus { outline: none; }
 @media print { .evitement { display: none !important; } }
 /* Mes études (accueil) */
-.mes-etudes { margin: 16px 0; }
-.mes-etudes h3 { margin: 0 0 4px; }
+/* une carte à ouvrir : toute la ligne de titre se clique, avec le nombre d'études et « Ouvrir » / « Fermer » à droite
+   (#mes-etudes : plus fort que la règle générale des blocs repliables) */
+#mes-etudes { margin: 16px 0; }
+#mes-etudes:hover { border-color: var(--bord-fort); }
+#mes-etudes > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 12px 16px; border: 0; border-radius: 10px; font-weight: 400; cursor: pointer; list-style: none; }
+#mes-etudes > summary::-webkit-details-marker { display: none; }
+#mes-etudes > summary:hover { background: var(--alt); }
+#mes-etudes > summary .legende { margin: 0; }
+#mes-etudes h3 { margin: 0; padding-left: 10px; border-left: 4px solid var(--accent); font-weight: 700; }
+#mes-etudes > summary::after { content: "Ouvrir ▾"; margin-left: auto; padding: 6px 16px; border-radius: 6px; font-weight: 600; background: var(--accent); color: var(--sur-accent); }
+#mes-etudes[open] > summary::after { content: "Fermer ▴"; background: transparent; color: var(--encre); box-shadow: inset 0 0 0 1px var(--bord-fort); }
 .etudes-liste { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
 li.etude { background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; padding: 8px 12px; box-shadow: var(--ombre); }
 .etude-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

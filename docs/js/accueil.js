@@ -11,6 +11,11 @@
       App.analyser.guide(true, 0);
       window.scrollTo(0, 0);
     });
+    $("ac-expert").addEventListener("click", () => {
+      App.afficherPage("analyser");
+      App.analyser.guide(false);
+      window.scrollTo(0, 0);
+    });
     $("ac-ouvrir").addEventListener("click", () => {
       App.afficherPage("analyser");
       App.analyser.guide(false);

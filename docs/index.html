@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="f31ebae9">
+<meta name="build" content="4566b1f0">
 <meta name="zip" content="f4dce215">
 <meta name="pont" content="f8707b8f">
 <meta name="moteur" content="3a280341">
@@ -23,7 +23,7 @@
 // thème posé avant l'affichage (pas de flash) : choix gardé, sinon réglage de Windows
 try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.dataset.theme = t; } catch (e) { document.documentElement.dataset.theme = "light"; }
 </script>
-<link rel="stylesheet" href="style.css?v=e596f0c6">
+<link rel="stylesheet" href="style.css?v=d191452b">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -67,9 +67,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
         <button type="button" class="secondaire js-precedent">Précédent</button>
         <button type="button" class="primaire js-suivant">Suivant</button>
       </div>
-      <p><button data-aide="Affiche toutes les rubriques sur une seule page, avec l'optimisation, la comparaison et le dossier." id="guide-quitter" type="button" class="secondaire">Tout voir d'un coup (mode expert)</button></p>
     </div>
-    <p id="guide-ouvrir-bloc"><button data-aide="Affiche une seule étape à la fois, avec des explications." id="guide-ouvrir" type="button" class="secondaire">Passer en mode guidé (5 étapes)</button></p>
 
     <details class="bandeau" id="b-depart" open data-etape="1"><summary><h2 id="t-depart">1. Partir d'un exemple ou d'une étude</h2><span class="resume" id="resume-depart"></span></summary>
       <div class="ligne">
@@ -358,19 +356,33 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
         <h2>Le jeu entre deux pièces reste-t-il dans ses limites ?</h2>
         <p class="chapeau">Calcul de tolérances d'un assemblage : pire des cas, statistique et Monte-Carlo, avec un verdict en une phrase.</p>
       </div>
-      <svg viewBox="0 0 340 170" role="img" aria-label="Schéma : une pièce de longueur B logée dans un carter d'ouverture A ; le jeu J est l'espace qui reste, J = A − B.">
-        <path d="M20 30 V140 H320 V30 H290 V110 H50 V30 Z" fill="currentColor" opacity=".25" stroke="currentColor" stroke-width="2"/>
-        <rect x="50" y="50" width="205" height="60" fill="var(--accent)" stroke="currentColor" stroke-width="2"/>
-        <rect x="255" y="50" width="35" height="60" fill="#E8590C" opacity=".35"/>
-        <g stroke="currentColor" stroke-width="2" fill="none">
-          <path d="M50 22 H290 M50 16 V28 M290 16 V28 M56 18 L50 22 L56 26 M284 18 L290 22 L284 26"/>
-          <path d="M50 80 H255 M56 76 L50 80 L56 84 M249 76 L255 80 L249 84" stroke="#fff"/>
+      <!-- chaîne de cotes dessinée comme en cotation fonctionnelle : coupe hachurée, cotes en vecteurs (rond à l'origine,
+           flèche au bout), de l'origine de J à son extrémité en passant par la surface d'appui -->
+      <svg viewBox="0 0 380 242" role="img" aria-label="Chaîne de cotes : une pièce de longueur B est en appui dans un carter d'ouverture A. En partant de l'origine du jeu J, on recule de B (sens −) puis on avance de A (sens +) : J = A − B.">
+        <defs>
+          <pattern id="hach-carter" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line y2="7" stroke="currentColor" stroke-width="1" opacity=".45"/></pattern>
+          <pattern id="hach-piece" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line y2="9" stroke="currentColor" stroke-width="1" opacity=".4"/></pattern>
+        </defs>
+        <!-- pièces : jeu, carter, pièce -->
+        <rect x="270" y="132" width="50" height="46" fill="#E8590C" opacity=".18"/>
+        <path d="M40 108 H70 V178 H320 V108 H350 V204 H40 Z" fill="url(#hach-carter)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="70" y="132" width="200" height="46" fill="var(--accent)" opacity=".4"/>
+        <rect x="70" y="132" width="200" height="46" fill="url(#hach-piece)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <!-- lignes d'attache depuis les faces -->
+        <path d="M70 22 V108 M270 52 V132 M320 22 V108" stroke="currentColor" stroke-width="1" opacity=".55" fill="none"/>
+        <!-- vecteurs : A (+), B (−), puis le jeu J -->
+        <g stroke="currentColor" fill="currentColor" stroke-width="2">
+          <path d="M70 28 H311"/><circle cx="70" cy="28" r="3.5" stroke="none"/><path d="M320 28 l-11 -4.5 v9 Z" stroke="none"/>
+          <path d="M270 60 H79"/><circle cx="270" cy="60" r="3.5" stroke="none"/><path d="M70 60 l11 -4.5 v9 Z" stroke="none"/>
         </g>
-        <g fill="currentColor" font-size="15" font-weight="600" text-anchor="middle">
-          <text x="170" y="14">A : ouverture du carter (+)</text>
-          <text x="152" y="72" fill="#fff">B : pièce (−)</text>
-          <text x="272" y="85" fill="#E8590C">J</text>
-          <text x="170" y="162">Jeu J = A − B</text>
+        <g stroke="#E8590C" fill="#E8590C" stroke-width="4">
+          <path d="M270 94 H309"/><circle cx="270" cy="94" r="5" stroke="none"/><path d="M320 94 l-13 -7 v14 Z" stroke="none"/>
+        </g>
+        <g fill="currentColor" font-size="14" font-weight="600" text-anchor="middle">
+          <text x="195" y="19">A : ouverture du carter (+)</text>
+          <text x="170" y="51">B : longueur de la pièce (−)</text>
+          <text x="258" y="99" text-anchor="end" fill="#E8590C">J : jeu à garantir</text>
+          <text x="195" y="231" font-size="19"><tspan fill="#E8590C">J</tspan> = A − B</text>
         </g>
       </svg>
     </div>
@@ -378,8 +390,9 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
     <div class="trois">
       <div class="carte"><h4>Découvrir</h4><p>Un exemple déjà rempli (réducteur, roulement…) avec son verdict. Le plus rapide pour comprendre.</p>
         <button id="ac-exemple" type="button" class="primaire" disabled>Partir d'un exemple</button></div>
-      <div class="carte"><h4>Créer ma chaîne</h4><p>Cinq étapes expliquées : le jeu, les cotes, le calcul, le verdict, le dossier.</p>
-        <button id="ac-guide" type="button" class="primaire" disabled>Créer une étude guidée</button></div>
+      <div class="carte"><h4>Créer ma chaîne</h4><p>En cinq étapes expliquées, ou en mode expert : toute l'étude sur une seule page.</p>
+        <button id="ac-guide" type="button" class="primaire" disabled>Créer une étude guidée</button>
+        <button id="ac-expert" type="button" class="secondaire" disabled>Mode expert</button></div>
       <div class="carte"><h4>Reprendre</h4><p>Une étude enregistrée (fichier .json), faite ici ou dans l'application de bureau.</p>
         <button id="ac-ouvrir" type="button" class="secondaire" disabled>Ouvrir une étude</button></div>
     </div>
@@ -642,9 +655,9 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 </footer>
 
 <script src="js/poignees.js?v=88dd2b19"></script>
-<script src="app.js?v=98bed215"></script>
-<script src="js/accueil.js?v=48b9df2b"></script>
-<script src="js/chaine.js?v=164b0c0d"></script>
+<script src="app.js?v=58839057"></script>
+<script src="js/accueil.js?v=c48ebf78"></script>
+<script src="js/chaine.js?v=39a061e7"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
 <script src="js/mecanisme.js?v=c1c752ff"></script>
@@ -654,7 +667,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 <script src="js/ajustement.js?v=399f3691"></script>
 <script src="js/iso286.js?v=475f5b01"></script>
 <script src="js/materiaux.js?v=fe3e8335"></script>
-<script src="js/etudes.js?v=fe9c7327"></script>
+<script src="js/etudes.js?v=16fd01a9"></script>
 <script src="js/comparatif.js?v=9769dd2f"></script>
 <script src="js/recherche.js?v=f7f52de5"></script>
 <script>App.demarrer();</script>
