@@ -5,6 +5,12 @@ l'installateur Windows de chaque version est dans les [Releases](https://github.
 
 ## Non publié
 
+Site : grands écrans et taille d'affichage
+- Toute la largeur de l'écran est utilisée (plus de limite à 1 500 px) ; les paragraphes gardent une longueur de ligne lisible et l'accueil reste groupé au centre (120 rem au plus) sur les très grands écrans.
+- Étude en mode expert, sur grand écran (1 600 px et plus en taille normale) : saisie à gauche, résultat à droite dans une colonne qui reste visible pendant la saisie. Séparateur à glisser (souris, doigt, flèches, double-clic pour moitié-moitié) et bouton « Empiler » / « Côte à côte », choix gardés. Avant le premier calcul, la colonne de droite dit ce qu'elle va montrer. Dans une colonne étroite, le schéma passe sous le tableau des maillons. Mode guidé, tablette, téléphone et impression : inchangés.
+- Réglage « Taille d'affichage » dans l'en-tête (Normale, Grande, Très grande) : texte, boutons, champs, tableaux, schéma et graphiques s'agrandissent ; choix gardé et appliqué dès l'ouverture. Les seuils de mise en page suivent la taille choisie.
+- Les blocs collants (schéma, résultats) se placent sous la barre de menu quelle que soit sa hauteur.
+
 Site : ouverture plus rapide
 - Environ 7 Mo en moins à la première visite : graphiques dessinés par la version « basic » de Plotly ; paquet Python plotly allégé de son JavaScript pour Jupyter, fabriqué par `construire_web.py` et hébergé avec le site (`docs/paquets/`).
 - numpy et les dépendances de plotly se téléchargent pendant que Python s'ouvre ; l'installateur de paquets (micropip) ne se charge plus qu'au premier export Excel.

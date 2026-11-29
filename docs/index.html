@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="4566b1f0">
+<meta name="build" content="2353c59c">
 <meta name="zip" content="f4dce215">
 <meta name="pont" content="f8707b8f">
 <meta name="moteur" content="3a280341">
@@ -22,8 +22,10 @@
 <script>
 // thème posé avant l'affichage (pas de flash) : choix gardé, sinon réglage de Windows
 try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.dataset.theme = t; } catch (e) { document.documentElement.dataset.theme = "light"; }
+// taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
+try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=d191452b">
+<link rel="stylesheet" href="style.css?v=326aea08">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -69,6 +71,9 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
       </div>
     </div>
 
+    <!-- sur grand écran, en mode expert : saisie à gauche, résultat à droite (séparateur et bouton posés par app.js) -->
+    <div id="etude">
+    <div id="etude-saisie">
     <details class="bandeau" id="b-depart" open data-etape="1"><summary><h2 id="t-depart">1. Partir d'un exemple ou d'une étude</h2><span class="resume" id="resume-depart"></span></summary>
       <div class="ligne">
         <label for="exemple" class="cache">Exemple</label>
@@ -163,6 +168,10 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
       <ul id="controles" class="controles" aria-label="Contrôles de cohérence"></ul>
     </details>
     </div>
+    </div>
+
+    <div id="etude-sep" class="zone-sep" role="separator" aria-orientation="vertical" aria-label="Largeur de la saisie et du résultat de l'étude : glisser, flèches gauche et droite, double-clic pour moitié-moitié" aria-valuemin="25" aria-valuemax="75" tabindex="0" title="Glisser pour changer la largeur (double-clic : moitié-moitié)"><span aria-hidden="true">⋮</span></div>
+    <div id="etude-resultat">
 
     <p id="cf-choix" class="ligne expert-seul" hidden><strong>Résultats, optimisation, comparaison et dossier pour :</strong>
       <label class="case"><input type="radio" name="cf-actif" value="1" checked> <span id="cf-nom1">CF1</span></label>
@@ -187,6 +196,8 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
       <div id="onglets" role="tablist" aria-label="Résultats"></div>
       <div id="panneau" role="tabpanel"></div>
     </details>
+    </div>
+    </div>
 
     <section id="guide-dossier" class="guide-seul" data-etape="5">
       <h2>Dossier</h2>
@@ -655,9 +666,9 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 </footer>
 
 <script src="js/poignees.js?v=88dd2b19"></script>
-<script src="app.js?v=58839057"></script>
+<script src="app.js?v=e5ec48f1"></script>
 <script src="js/accueil.js?v=c48ebf78"></script>
-<script src="js/chaine.js?v=39a061e7"></script>
+<script src="js/chaine.js?v=f4027a30"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
 <script src="js/mecanisme.js?v=c1c752ff"></script>

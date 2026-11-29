@@ -103,6 +103,64 @@ const App = (() => {
     document.dispatchEvent(new Event("themechange")); // les pages qui dessinent seules (silhouettes du schéma) se redessinent
   }
 
+  // ---------- taille d'affichage ----------
+
+  // Normale (16 px), grande (18 px) ou très grande (20 px) : police de base de la page, dont toutes les tailles du site
+  // dépendent (rem). Posée sur <html data-taille> par le script du <head> avant l'affichage ; choix gardé dans ce navigateur.
+  const TAILLES = [["normale", "Normale"], ["grande", "Grande"], ["tres-grande", "Très grande"]];
+  const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const tailleCourante = () => document.documentElement.dataset.taille || "normale";
+
+  // Fonctions rappelées quand la taille change : les seuils de largeur sont en rem (ils grandissent avec la police).
+  const suivisLargeur = [];
+  // poser(oui) est appelé quand l'élément atteint (ou perd) « seuil » rem de large (nombre, ou fonction qui le donne) ;
+  // rien n'est décidé tant qu'il est caché.
+  function suivreLargeur(el, seuil, poser) {
+    let avant = null;
+    const maj = () => {
+      if (!el.clientWidth) return;
+      const oui = el.clientWidth >= (typeof seuil === "function" ? seuil() : seuil) * rem();
+      if (oui !== avant) { avant = oui; poser(oui); }
+    };
+    new ResizeObserver(maj).observe(el);
+    suivisLargeur.push(maj);
+    maj();
+  }
+
+  function poserTaille(t) {
+    if (t === "normale") delete document.documentElement.dataset.taille;
+    else document.documentElement.dataset.taille = t;
+    try { localStorage.setItem("chainecotes.taille", t); } catch (e) { /* sans mémoire */ }
+    for (const maj of suivisLargeur) maj();
+    for (const d of document.querySelectorAll(".js-plotly-plot")) if (d._figure) tracer(d, d._figure); // polices des graphiques
+    document.dispatchEvent(new Event("taillechange")); // le schéma (silhouettes) et les tableaux suivent la nouvelle taille
+    document.dispatchEvent(new Event("affichagechange"));
+  }
+
+  // Figures : polices, marges et hauteur suivent la taille d'affichage (k = 1 en taille normale : figure inchangée).
+  function agrandir(x, k) {
+    if (Array.isArray(x)) return x.length && typeof x[0] === "object" ? x.map((v) => agrandir(v, k)) : x; // valeurs : inchangées
+    if (!x || typeof x !== "object" || ArrayBuffer.isView(x)) return x;
+    const o = {};
+    for (const [cle, v] of Object.entries(x)) {
+      o[cle] = agrandir(v, k);
+      if (/font$/i.test(cle) && o[cle] && typeof o[cle].size === "number") o[cle].size = v.size * k; // font, tickfont, textfont…
+    }
+    return o;
+  }
+  function figureALaTaille(data, layout) {
+    const k = rem() / 16;
+    if (k === 1) return [data, layout];
+    const l = agrandir(layout, k);
+    if (!(l.font && typeof l.font.size === "number")) l.font = { ...l.font, size: 12 * k }; // tailles par défaut de Plotly
+    const bulle = l.hoverlabel || {};
+    if (!(bulle.font && typeof bulle.font.size === "number")) l.hoverlabel = { ...bulle, font: { ...bulle.font, size: 13 * k } };
+    const m = { l: 80, r: 80, t: 100, b: 80, ...layout.margin };
+    l.margin = { ...m, l: m.l * k, r: m.r * k, t: m.t * k, b: m.b * k };
+    l.height = (layout.height || 450) * k;
+    return [agrandir(data, k), l];
+  }
+
   // Impression : le papier est blanc ; si le thème sombre est affiché, tout (figures comprises) est redessiné en clair le temps de l'impression.
   let themeAvantImpression = null;
   window.addEventListener("beforeprint", () => {
@@ -450,8 +508,9 @@ const App = (() => {
       layout.legend = { ...layout.legend, orientation: "h", x: 0, xanchor: "left", y: -0.28, yanchor: "top" };
       layout.margin = { ...layout.margin, b: Math.max((layout.margin || {}).b || 0, 130) };
     }
+    const [donnees, miseEnPage] = figureALaTaille(f.data, layout);
     // responsive: false : la largeur et la hauteur sont suivies par js/poignees.js
-    Plotly.react(div, f.data, Poignees.preparerFigure(div, layout), { responsive: false, displaylogo: false, displayModeBar: !matchMedia("(pointer: coarse)").matches }); // au doigt : pas de barre d'outils minuscule
+    Plotly.react(div, donnees, Poignees.preparerFigure(div, miseEnPage), { responsive: false, displaylogo: false, displayModeBar: !matchMedia("(pointer: coarse)").matches }); // au doigt : pas de barre d'outils minuscule
     if (!div.getAttribute("role")) { // figure = image pour un lecteur d'écran, avec son titre comme nom
       div.setAttribute("role", "img");
       const titre = (f.layout && f.layout.title && (f.layout.title.text || f.layout.title)) || "";
@@ -582,6 +641,17 @@ const App = (() => {
   function allerBandeau(el) {
     if (el.hidden) return;
     el.open = true;
+    const col = $("etude-resultat");
+    if (etudeCote() && col.contains(el)) {
+      // Étude côte à côte : le résultat est dans la colonne collante de droite, qui défile seule ; la page ne bouge
+      // que si l'étude est encore plus bas, ou si la colonne est remontée avec la fin de l'étude (depuis Optimiser, Comparer
+      // ou Dossier, plus bas) : juste assez pour que la colonne retrouve sa place sous la barre
+      const r = $("etude").getBoundingClientRect(), barre = $("barre").offsetHeight, place = barre + col.offsetHeight + 8;
+      if (r.top > innerHeight / 2) window.scrollTo({ top: scrollY + r.top - barre - 8, behavior: "smooth" });
+      else if (r.bottom < place) window.scrollTo({ top: scrollY + r.bottom - place, behavior: "smooth" });
+      col.scrollTo({ top: el.getBoundingClientRect().top - col.getBoundingClientRect().top + col.scrollTop - 8, behavior: "smooth" });
+      return;
+    }
     el.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -730,7 +800,22 @@ const App = (() => {
     theme.addEventListener("click", () => poserTheme(sombre() ? "light" : "dark"));
     document.addEventListener("themechange", majTheme);
     majTheme();
-    document.querySelector("body > header").append(theme); // dans l'en-tête, à côté du téléchargement
+    // taille d'affichage : trois « A » de plus en plus grands (le nom de chacun est lu par un lecteur d'écran)
+    const taille = Object.assign(document.createElement("div"), { className: "taille" });
+    taille.setAttribute("role", "group");
+    taille.setAttribute("aria-label", "Taille d'affichage");
+    taille.append(...TAILLES.map(([id, nom]) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "A" });
+      b.dataset.taille = id;
+      b.dataset.aide = `Taille d'affichage : ${nom.toLowerCase()} (texte, boutons, tableaux, schéma et graphiques). Gardée dans ce navigateur.`;
+      b.setAttribute("aria-label", nom);
+      b.addEventListener("click", () => poserTaille(id));
+      return b;
+    }));
+    const majTaille = () => { for (const b of taille.children) b.setAttribute("aria-pressed", String(b.dataset.taille === tailleCourante())); };
+    document.addEventListener("affichagechange", majTaille);
+    majTaille();
+    document.querySelector("body > header").append(taille, theme); // dans l'en-tête, à côté du téléchargement
     const sous = document.createElement("div");
     sous.className = "sous";
     sous.hidden = true;
@@ -821,6 +906,11 @@ const App = (() => {
     ["page-dossier", null, "dos-resultat", "dossier", "le dossier"],
   ];
 
+  // Seuils (en rem : ils suivent la taille d'affichage) : 73 rem = 1200 px d'écran en taille normale, 100 rem = 1600 px.
+  // Dans la colonne de gauche de l'étude côte à côte, le schéma ne passe à côté du tableau des maillons qu'à partir de
+  // 96 rem : en dessous, le tableau serait rogné (il défilerait de côté).
+  const SEUIL_VOLETS = 73, SEUIL_ETUDE = 100, SEUIL_SCHEMA_COTE = 96;
+
   function diviser([idPage, idHote, idResultat, cle, quoi]) {
     const page = $(idPage), resultat = $(idResultat);
     if (!page || !resultat) return;
@@ -843,18 +933,28 @@ const App = (() => {
     sep.tabIndex = 0;
     sep.title = "Glisser pour changer la largeur (double-clic : moitié-moitié)";
     sep.innerHTML = '<span aria-hidden="true">⋮</span>';
-    const bCote = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit" });
-    const bMoitie = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: "Moitié-moitié" });
-    barre.append(bCote, bMoitie);
     for (const e of enfants) zone.append(e);
     resultat.before(sep);
     zone.prepend(barre);
     hote.append(zone);
+    volets(zone, sep, barre, cle, 50);
+    // le résultat apparaît (hidden retiré) : la colonne de droite n'existe que s'il y a quelque chose à y mettre
+    const suivre = () => zone.classList.toggle("avec-resultat", !resultat.hidden);
+    new MutationObserver(suivre).observe(resultat, { attributes: true, attributeFilter: ["hidden"] });
+    suivre();
+    suivreLargeur(zone, SEUIL_VOLETS, (oui) => zone.classList.toggle("cote-possible", oui));
+  }
 
+  // Réglages communs des deux volets : bouton « Empiler / Côte à côte », « Moitié-moitié » et séparateur à glisser
+  // (souris, doigt, flèches ; double-clic ou touche Début : moitié-moitié). Choix gardés par page (clé).
+  function volets(zone, sep, barre, cle, partDefaut) {
+    const bCote = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit" });
+    const bMoitie = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: "Moitié-moitié" });
+    barre.append(bCote, bMoitie);
     const lire = (k, defaut) => { try { return localStorage.getItem("chainecotes." + k + "." + cle) ?? defaut; } catch (e) { return defaut; } };
     const garder = (k, v) => { try { localStorage.setItem("chainecotes." + k + "." + cle, String(v)); } catch (e) { /* sans mémoire */ } };
     let cote = lire("cote", "1") === "1";
-    let part = Number(lire("part", "50")) || 50;
+    let part = Number(lire("part", String(partDefaut))) || partDefaut;
     const appliquer = () => {
       zone.classList.toggle("cote", cote);
       zone.style.setProperty("--part", String(part));
@@ -863,10 +963,6 @@ const App = (() => {
       bMoitie.hidden = !cote;
     };
     const poser = (p, memoriser = true) => { part = Math.max(25, Math.min(75, Math.round(p))); appliquer(); if (memoriser) garder("part", part); };
-    // le résultat apparaît (hidden retiré) : la colonne de droite n'existe que s'il y a quelque chose à y mettre
-    const suivre = () => zone.classList.toggle("avec-resultat", !resultat.hidden);
-    new MutationObserver(suivre).observe(resultat, { attributes: true, attributeFilter: ["hidden"] });
-    suivre();
     bCote.addEventListener("click", () => { cote = !cote; garder("cote", cote ? "1" : "0"); appliquer(); });
     bMoitie.addEventListener("click", () => { poser(50); document.dispatchEvent(new Event("taillechange")); });
     Poignees.brancher(sep, {
@@ -879,6 +975,28 @@ const App = (() => {
       pas: (touche) => ({ ArrowLeft: -2, ArrowRight: 2 }[touche]),
     });
     appliquer();
+  }
+
+  // Page Étude, mode expert, grand écran : saisie (départ, condition, maillons et schéma) à gauche, résultat à droite,
+  // dans une colonne collante qui reste visible pendant la saisie. Mode guidé, tablette, téléphone : une seule colonne.
+  function etudeDivisee() {
+    const zone = $("etude"), sep = $("etude-sep");
+    const barre = Object.assign(document.createElement("div"), { className: "zone-barre ligne" });
+    zone.prepend(barre);
+    volets(zone, sep, barre, "etude", 55); // à 60, les annotations des graphiques sont rognées à 1920 px
+    suivreLargeur(zone, SEUIL_ETUDE, (oui) => zone.classList.toggle("cote-possible", oui));
+  }
+  // vrai quand la page Étude est affichée sur deux colonnes
+  const etudeCote = () => {
+    const zone = $("etude"), page = $("page-analyser");
+    return !!zone && !page.hidden && !page.classList.contains("guidee") && zone.classList.contains("cote-possible") && zone.classList.contains("cote");
+  };
+
+  // Hauteur de la barre collante (elle grandit avec la taille d'affichage et passe sur deux lignes sur un écran étroit) :
+  // les blocs collants se placent dessous et le défilement vers un bandeau s'arrête juste sous elle.
+  function suivreBarre() {
+    const barre = $("barre");
+    new ResizeObserver(() => document.documentElement.style.setProperty("--haut-barre", Math.ceil(barre.offsetHeight) + "px")).observe(barre);
   }
 
   // Durées du démarrage (ms), lisibles dans la console : App.mesures
@@ -931,6 +1049,8 @@ const App = (() => {
     // (sinon elle se retrouve dans les liens copiés)
     if (/[?&]maj=/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
     menu();
+    suivreBarre();
+    etudeDivisee();
     bandeaux();
     for (const id of ["maillons", "as-cotes", "as-contacts"]) Poignees.tableau($(id).parentElement, id);
     Poignees.tableau($("cmp-tableau"), "comparatif");
@@ -1001,6 +1121,6 @@ const App = (() => {
     })();
   }
 
-  const exposition = { $, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, majBlocs, demarrer };
+  const exposition = { $, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, majBlocs, demarrer, allerBandeau, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
   return exposition; // les pages ajoutent leurs propres points d'entrée (App.analyser)
 })();

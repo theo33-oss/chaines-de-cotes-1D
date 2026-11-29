@@ -742,8 +742,11 @@
         App.message($("erreur"), "erreur", r.erreur);
       } else {
         afficherResultats(r, { instantane: JSON.stringify(commun), deux: commun.condition2 !== undefined, k, nom: probleme.condition.nom });
-        // mode expert : le verdict est sous le tableau des maillons, on y amène l'utilisateur
-        if (!guide.actif && !$("page-analyser").hidden) $("resultats").scrollIntoView({ behavior: "smooth", block: "start" });
+        // mode expert : le verdict est sous le tableau des maillons (ou dans la colonne de droite, côte à côte), on y amène l'utilisateur
+        if (!guide.actif && !$("page-analyser").hidden) {
+          if (App.etudeCote()) App.allerBandeau($("resultats"));
+          else $("resultats").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       }
     } catch (e) {
       if (mien === jetonCalcul) App.message($("erreur"), "erreur", "Erreur inattendue : " + e);
@@ -953,14 +956,17 @@
       place = localStorage.getItem("chainecotes.schemaPlace") || (localStorage.getItem("chainecotes.schemaDessous") === "1" ? "dessous" : "droite");
     } catch (e) { /* sans mémoire */ }
     if (!PLACES[place]) place = "droite";
-    // sous 1200 px, « gauche » et « droite » n'existent pas : la page affiche le schéma dessous, et le bouton le dit
-    const permises = () => (window.innerWidth >= 1200 ? NOMS : ["dessus", "dessous"]);
+    // sans la place (saisie de moins de 73 rem : écran de moins de 1200 px en taille normale, ou colonne de gauche de l'étude
+    // côte à côte), « gauche » et « droite » n'existent pas : la page affiche le schéma dessous, et le bouton le dit
+    let lateral = false;
+    const permises = () => (lateral ? NOMS : ["dessus", "dessous"]);
     const courante = () => (permises().includes(place) ? place : "dessous");
     const dispo = () => {
+      $("zone-maillons").classList.toggle("lateral", lateral);
       for (const p of NOMS) $("zone-maillons").classList.toggle(p, p === place);
       $("disposition").textContent = "Schéma : " + PLACES[courante()];
     };
-    window.addEventListener("resize", dispo);
+    App.suivreLargeur($("etude-saisie"), () => (App.etudeCote() ? App.SEUIL_SCHEMA_COTE : App.SEUIL_VOLETS), (oui) => { lateral = oui; dispo(); });
     const poser = (p, annonce) => {
       place = p;
       try { localStorage.setItem("chainecotes.schemaPlace", place); } catch (e) { /* sans mémoire */ }
