@@ -305,7 +305,7 @@ const App = (() => {
     const h2i = await chargerHtmlToImage();
     const largeur = Math.max(cible.scrollWidth, cible.getBoundingClientRect().width);
     const copie = cible.cloneNode(true);
-    copie.querySelectorAll(".barre-image, .copier, .poignee, .poignee-hauteur").forEach((b) => b.remove());
+    copie.querySelectorAll(".barre-image, .barre-export, .copier, .poignee, .poignee-hauteur").forEach((b) => b.remove());
     copie.open = true; // un bloc replié (details) est copié ouvert
     const cadre = Object.assign(document.createElement("div"), { className: "cadre-image" });
     cadre.style.padding = "8px";
@@ -342,6 +342,77 @@ const App = (() => {
     } catch (e) { return "echec"; }
   }
 
+  // Dit ce qu'est devenue l'image demandée (résultat de copierImage), sur le bouton et par un message.
+  function retourImage(bouton, r) {
+    if (r === "copie") confirmer(bouton, true, "Image copiée", "", "Image copiée dans le presse-papiers : à coller dans Word, un mail…");
+    else if (r === "telechargee") confirmer(bouton, true, "Image téléchargée", "", "Copie refusée par le navigateur : l'image a été téléchargée à la place.");
+    else confirmer(bouton, false, "", "Copie impossible", "");
+  }
+
+  // ---------- menu déroulant ----------
+
+  // Menu ouvert depuis son bouton, en « popover » : au-dessus de tout, jamais rogné par une colonne qui défile, placé pour
+  // rester à l'écran. Flèches, Début, Fin ; Échap, Tab, un choix ou un clic dehors le ferment ; le focus revient au bouton.
+  function menuDeroulant(bouton, menu) {
+    const choix = () => [...menu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    const ouvert = () => bouton.getAttribute("aria-expanded") === "true";
+    const placer = () => {
+      const r = bouton.getBoundingClientRect(), m = 8, large = document.documentElement.clientWidth;
+      menu.style.maxHeight = innerHeight - 2 * m + "px";
+      const l = menu.offsetWidth, h = menu.offsetHeight;
+      const dessous = r.bottom + 4 + h <= innerHeight - m, dessus = !dessous && r.top - 4 - h >= m;
+      menu.style.left = Math.max(m, Math.min(r.left, large - l - m)) + "px";
+      menu.style.top = (dessous ? r.bottom + 4 : dessus ? r.top - 4 - h : Math.max(m, innerHeight - m - h)) + "px";
+      menu.style.transformOrigin = dessus ? "left bottom" : "left top";
+    };
+    const fermer = (rendre) => {
+      if (!ouvert()) return;
+      bouton.setAttribute("aria-expanded", "false");
+      if (rendre) bouton.focus({ preventScroll: true });
+      menu.hidePopover();
+    };
+    const ouvrir = (dernier) => {
+      bouton.setAttribute("aria-expanded", "true");
+      menu.showPopover();
+      placer();
+      const liste = choix();
+      liste[dernier ? liste.length - 1 : 0]?.focus({ preventScroll: true });
+    };
+    bouton.addEventListener("click", () => (ouvert() ? fermer(true) : ouvrir(false)));
+    bouton.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && !(e.key === "Escape" && ouvert())) return;
+      e.preventDefault();
+      if (e.key === "Escape") fermer(true);
+      else ouvrir(e.key === "ArrowUp");
+    });
+    menu.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") { fermer(true); return; } // le focus repart du bouton vers l'élément suivant
+      const liste = choix(), i = liste.indexOf(document.activeElement), n = liste.length;
+      const cible = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+      if (cible === undefined && e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") fermer(true);
+      else liste[cible]?.focus({ preventScroll: true });
+    });
+    // en capture : le menu se ferme et rend le focus avant l'action choisie, qui peut le déplacer à son tour
+    menu.addEventListener("click", (e) => { if (e.target.closest('[role="menuitem"]')) fermer(true); }, true);
+    document.addEventListener("click", (e) => {
+      if (!ouvert() || menu.contains(e.target) || bouton.contains(e.target)) return;
+      fermer(document.activeElement === document.body || menu.contains(document.activeElement));
+    }, true);
+    menu.addEventListener("focusout", (e) => { if (e.relatedTarget && e.relatedTarget !== bouton && !menu.contains(e.relatedTarget)) fermer(false); });
+    const suivre = (e) => { // la page défile ou change de taille : le menu suit son bouton, et se ferme s'il sort de l'écran
+      if (!ouvert() || menu.contains(e.target)) return;
+      const r = bouton.getBoundingClientRect();
+      if (!r.height || r.bottom < 0 || r.top > innerHeight) fermer(false);
+      else placer();
+    };
+    window.addEventListener("scroll", suivre, true);
+    window.addEventListener("resize", suivre);
+    window.addEventListener("beforeprint", () => fermer(false));
+  }
+
   // Petite barre « Copier l'image » ; cible : un élément ou une fonction qui le donne. Dans un <summary>, le clic ne replie rien.
   function boutonImage(cible, nom) {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit copie-image", textContent: "Copier l'image" });
@@ -352,9 +423,7 @@ const App = (() => {
       b.disabled = true;
       const r = await copierImage(typeof cible === "function" ? cible() : cible, nom);
       b.disabled = false;
-      if (r === "copie") confirmer(b, true, "Image copiée", "", "Image copiée dans le presse-papiers : à coller dans Word, un mail…");
-      else if (r === "telechargee") confirmer(b, true, "Image téléchargée", "", "Copie refusée par le navigateur : l'image a été téléchargée à la place.");
-      else confirmer(b, false, "", "Copie impossible", "");
+      retourImage(b, r);
     });
     const barre = Object.assign(document.createElement("div"), { className: "barre-image" });
     barre.append(b);
@@ -814,8 +883,33 @@ const App = (() => {
     } else if (h === "aides") {
       sous.replaceChildren(...AIDES.map((id) => bouton(pages.find((p) => p.id === id).titre, () => { afficherPage(id); window.scrollTo(0, 0); }, id === courante)));
     }
+    if (h === "analyser" && actif) exposition.analyser.majBoutonsCalcul();
+    majPrimaire();
     indiceDefilement(document.querySelector("#menu .principal"));
     if (!sous.hidden) indiceDefilement(sous);
+  }
+
+  // Un seul « Calculer » mis en avant : quand celui de la page (ou d'« Optimiser les tolérances ») est à l'écran, celui de
+  // la barre passe en secondaire.
+  const calculerEnVue = new Set();
+  function majPrimaire() {
+    const b = document.querySelector("#menu .calculer-barre");
+    if (!b) return;
+    b.classList.toggle("primaire", !calculerEnVue.size);
+    b.classList.toggle("secondaire", calculerEnVue.size > 0);
+  }
+  let observateurCalculer = null;
+  function suivreCalculer() { // refait quand la barre change de hauteur : un bouton caché dessous ne compte pas
+    observateurCalculer?.disconnect();
+    calculerEnVue.clear();
+    observateurCalculer = new IntersectionObserver((vus) => {
+      for (const v of vus) {
+        if (v.isIntersecting && v.intersectionRatio >= 0.5) calculerEnVue.add(v.target);
+        else calculerEnVue.delete(v.target);
+      }
+      majPrimaire();
+    }, { rootMargin: `-${$("barre").offsetHeight}px 0px 0px 0px`, threshold: [0, 0.5] });
+    for (const id of ["calculer", "rp-calculer"]) observateurCalculer.observe($(id));
   }
 
   function menu() {
@@ -1095,7 +1189,10 @@ const App = (() => {
   // les blocs collants se placent dessous et le défilement vers un bandeau s'arrête juste sous elle.
   function suivreBarre() {
     const barre = $("barre");
-    new ResizeObserver(() => document.documentElement.style.setProperty("--haut-barre", Math.ceil(barre.offsetHeight) + "px")).observe(barre);
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--haut-barre", Math.ceil(barre.offsetHeight) + "px");
+      suivreCalculer();
+    }).observe(barre);
   }
 
   // Durées du démarrage (ms), lisibles dans la console : App.mesures
@@ -1221,6 +1318,6 @@ const App = (() => {
     })();
   }
 
-  const exposition = { $, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, majBlocs, demarrer, allerBandeau, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
+  const exposition = { $, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, majBlocs, demarrer, allerBandeau, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
   return exposition; // les pages ajoutent leurs propres points d'entrée (App.analyser)
 })();

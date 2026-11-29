@@ -433,14 +433,57 @@ def _bundle(texte: str, garderCartouche: bool = False) -> dict:
     return bundle
 
 
+def _valeurJauge(v: float) -> str:
+    """Valeur écrite sur la jauge : 4 décimales comme ailleurs ; 4 chiffres significatifs quand elles ne diraient plus rien."""
+    return fr(v) if v == 0 or 1e-3 <= abs(v) < 1e6 else fr(v, ".4g")
+
+
+def _jauge(bundle: dict) -> dict | None:
+    """Jauge sous le verdict : limites (None si absente), plages du jeu et jeu moyen, en nombres et en texte.
+
+    Chaque plage dit si elle passe sous Jmin (« sous ») ou au-dessus de Jmax (« dessus »). None si un nombre n'est pas fini.
+    """
+    res, v = bundle["res"], bundle["verdicts"]
+    c, k = res["condition"], fr(res["k_sigma"], "g")
+    plages = [("pire", "Pire des cas", v["pireCas"]), ("stat", f"Statistique ± {k} σ", v["rssK"])]
+    if res["decalage"] != 0:
+        plages.append(("proc", f"± {k} σ, moyenne du procédé", v["rssProc"]))
+    moyen = float(res["CF_moy"])
+    if not all(math.isfinite(x) for x in [moyen, *(p[cote] for _, _, p in plages for cote in ("min", "max"))]):
+        return None
+    limites = {cle: float(c[cle]) if math.isfinite(c[cle]) else None for cle in ("jmin", "jmax")}
+    return {
+        "nom": c["nom"],
+        **limites,
+        **{f"{cle}Texte": None if x is None else _valeurJauge(x) for cle, x in limites.items()},
+        "plages": [
+            {
+                "cle": cle, "nom": nom, "min": float(p["min"]), "max": float(p["max"]),
+                "texte": f"{_valeurJauge(p['min'])} à {_valeurJauge(p['max'])} mm",
+                "sous": bool(p["min"] < c["jmin"] - TOL), "dessus": bool(p["max"] > c["jmax"] + TOL),
+            }
+            for cle, nom, p in plages
+        ],
+        "moyen": moyen,
+        "moyenTexte": f"{_valeurJauge(moyen)} mm",
+    }
+
+
 def _decision(bundle: dict, conclusion: dict) -> dict:
-    """Chiffres clés sous le verdict et cotes qui pèsent le plus (bloc « Décision » de la page)."""
+    """Chiffres clés sous le verdict, jauge et cotes qui pèsent le plus (bloc « Décision » de la page).
+
+    « repetes » : les grandeurs de l'onglet « Résultats » déjà montrées par ces chiffres, que la page n'écrit pas deux fois.
+    """
     v = bundle["verdicts"]
+    exact = bundle.get("ppmExact") is not None
     chiffres = [["Jeu mini (pire cas)", f"{fr(v['pireCas']['min'])} mm"], ["Jeu maxi (pire cas)", f"{fr(v['pireCas']['max'])} mm"]]
+    repetes = ["Jeu mini", "Jeu maxi"]
     if math.isfinite(v["cpk"]):
         chiffres.append(["Cpk", fr(v["cpk"], ".3g")])
-    chiffres.append(["Hors tolérance", ppmLisible(v["ppm"])])
-    return {"chiffres": chiffres, "principaux": conclusion["principaux"]}
+        repetes.append("Cpk")
+    chiffres.append(["Hors tolérance (loi normale)" if exact else "Hors tolérance", ppmLisible(v["ppm"])])
+    repetes.append("ppm (formule normale)" if exact else "ppm (formule)")
+    return {"chiffres": chiffres, "repetes": repetes, "jauge": _jauge(bundle), "principaux": conclusion["principaux"]}
 
 
 @_traduireArithmetique

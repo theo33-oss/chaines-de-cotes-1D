@@ -37,7 +37,7 @@
     ["Capabilité Cp et Cpk", "cp cpk capabilite ppm hors tolerance", etape("resultats")],
     ["Monte-Carlo", "simulation tirages aleatoires rebut", etape("resultats")],
     ["Pire des cas et statistique (RSS)", "pire des cas statistique rss somme quadratique", etape("resultats")],
-    ["Exporter en Excel", "excel xlsx formules classeur bloc-notes txt demander a une ia", etape("resultats")],
+    ["Exporter (Excel, Bloc-notes, image)", "exporter excel xlsx formules classeur bloc-notes txt copier image word demander a une ia", etape("resultats")],
   ];
 
   let dialogue = null, champ = null, liste = null, trouvees = [], actif = 0, ouvertPar = null;

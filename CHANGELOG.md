@@ -5,6 +5,13 @@ l'installateur Windows de chaque version est dans les [Releases](https://github.
 
 ## Non publié
 
+Site : résultats de l'étude
+- Jauge sous le verdict : limites Jmin et Jmax, zone conforme et hors limites, plage au pire des cas, plage statistique (et celle de la moyenne du procédé s'il est décentré), jeu moyen ; l'échelle est coupée et signalée quand une limite est très loin du jeu.
+- Verdict : une icône par niveau ; après un calcul demandé, apparition douce (pas avec les animations réduites).
+- « Calculer » : indicateur dans le bouton quand le calcul dure, pas de double lancement ; un seul bouton mis en avant à la fois.
+- « Exporter » réunit Bloc-notes, Excel, copie en image et l'accès au dossier de validation (Word, résumé).
+- Les chiffres déjà affichés sous le verdict ne sont plus répétés dans l'onglet « Résultats ».
+
 Site : finitions
 - Boutons : léger survol à la souris et léger enfoncement à l'appui (rien sur un bouton désactivé, pas d'enfoncement si les animations sont réduites).
 - Bulles d'aide : à la souris, la première attend un court instant, les voisines viennent aussitôt ; au clavier, aussitôt ; elles apparaissent en fondu.

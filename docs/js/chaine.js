@@ -650,7 +650,8 @@
       {
         id: "resultats", titre: "Résultats",
         rendu(p) {
-          p.append(App.metriques(res.metriques));
+          const repetes = r.decision?.repetes || []; // déjà sous le verdict : pas écrits deux fois
+          p.append(App.metriques(res.metriques.filter(([nom]) => !repetes.includes(nom))));
           if (r.details.length) {
             const ul = document.createElement("ul");
             ul.className = "details";
@@ -714,8 +715,12 @@
   // des maillons sur la cote qui pèse le plus.
   function afficherDecision(d) {
     $("decision").hidden = !d;
+    $("jauge-zone").replaceChildren(...(d?.jauge ? [Jauge.dessiner(d.jauge)] : []));
     if (!d) return;
     $("decision-chiffres").replaceChildren(...(d.chiffres?.length ? [App.metriques(d.chiffres)] : []));
+    for (const nom of $("decision-chiffres").querySelectorAll(".metrique span")) {
+      if (nom.textContent.startsWith("Hors tolérance")) nom.dataset.aide = "Parties par million (ppm) : nombre d'assemblages hors limites sur un million fabriqués.";
+    }
     const cause = d.principaux && d.principaux[0] && d.principaux[0].part > 0 ? d.principaux[0] : null; // sans dispersion, pas de cause
     $("decision-cause").hidden = !cause;
     if (cause) {
@@ -734,6 +739,18 @@
     }
   }
 
+  // Icône du verdict, d'une forme propre à chaque niveau (la couleur n'est pas le seul signal).
+  const DESSINS_VERDICT = {
+    succes: '<circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.5 3.5L17 9"/>',
+    avertissement: '<path d="M12 3L2 20.5h20z"/><path d="M12 10v4.5M12 17.5v.01"/>',
+    erreur: '<path d="M8 2.5h8L21.5 8v8L16 21.5H8L2.5 16V8z"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M7.5 12h9"/>',
+  };
+  function iconeVerdict(niveau) {
+    const connu = Object.hasOwn(DESSINS_VERDICT, niveau) ? niveau : "info";
+    return `<svg class="icone-verdict" data-niveau="${connu}" viewBox="0 0 24 24" aria-hidden="true">${DESSINS_VERDICT[connu]}</svg>`;
+  }
+
   // demande : l'état de la saisie au moment du calcul ; si elle a changé depuis, le résultat s'affiche « ancien ».
   function afficherResultats(r, demande) {
     $("resultats").hidden = false;
@@ -742,6 +759,7 @@
     afficherDecision(r.decision);
     $("t-resultats").textContent = demande.deux ? `Résultats : CF${demande.k} « ${demande.nom || "sans nom"} »` : "Résultats";
     App.message($("verdict"), r.niveau, r.titre);
+    $("verdict").insertAdjacentHTML("afterbegin", iconeVerdict(r.niveau)); // dessin écrit ici, sans donnée de l'utilisateur
     $("conseil").textContent = r.conseil ? "À faire : " + r.conseil : "";
     $("opt-invite").hidden = r.niveau !== "erreur"; // jeu non tenu : on propose d'optimiser les tolérances
     // mode guidé : le verdict en langage courant (chiffres, puis conseils)
@@ -755,14 +773,39 @@
     App.majBlocs();
   }
 
-  // Le calcul se fait dans le moteur (la page reste fluide) ; un nouveau « Calculer » remplace celui en cours.
-  let jetonCalcul = 0;
+  // Le calcul se fait dans le moteur (la page reste fluide) ; pendant ce temps les boutons « Calculer » sont désactivés et,
+  // s'il dure, montrent un indicateur. La même demande n'est jamais lancée deux fois ; une autre étude (exemple chargé)
+  // remplace le calcul en cours.
+  let jetonCalcul = 0, enCalcul = null, indicateur = false, attenteIndicateur = 0;
+  function majBoutonsCalcul() {
+    for (const b of document.querySelectorAll("#calculer, #recalculer, #menu .calculer-barre")) {
+      b.disabled = enCalcul !== null;
+      b.classList.toggle("occupe", indicateur);
+      if (enCalcul === null) b.removeAttribute("aria-busy");
+      else b.setAttribute("aria-busy", "true");
+    }
+  }
+
+  // Résultat d'un calcul demandé : le verdict apparaît en douceur et la jauge se déploie, une seule fois.
+  let finApparition = 0;
+  function apparaitre() {
+    const zone = $("resultats");
+    clearTimeout(finApparition);
+    zone.classList.remove("apparait");
+    void zone.offsetWidth; // relance l'animation d'un calcul à l'autre
+    zone.classList.add("apparait");
+    finApparition = setTimeout(() => zone.classList.remove("apparait"), 500);
+  }
+
   async function calculer() {
-    const mien = ++jetonCalcul;
-    App.message($("erreur"), "erreur", "");
-    $("calculer").disabled = true;
-    $("calculer").textContent = "Calcul en cours…";
     const commun = lireCommun(), k = cfActive(), probleme = chaineCF(commun, k); // la saisie au moment du clic
+    const demande = k + JSON.stringify(commun);
+    if (enCalcul === demande) return;
+    const mien = ++jetonCalcul;
+    if (enCalcul === null) attenteIndicateur = setTimeout(() => { indicateur = true; majBoutonsCalcul(); }, 150);
+    enCalcul = demande;
+    majBoutonsCalcul();
+    App.message($("erreur"), "erreur", "");
     try {
       const r = JSON.parse(await pont.calculer(JSON.stringify(probleme)));
       if (mien !== jetonCalcul) return; // un calcul plus récent a été demandé : sa réponse seule s'affiche
@@ -771,6 +814,7 @@
         App.message($("erreur"), "erreur", r.erreur);
       } else {
         afficherResultats(r, { instantane: JSON.stringify(commun), deux: commun.condition2 !== undefined, k, nom: probleme.condition.nom });
+        apparaitre();
         // mode expert : le verdict est sous le tableau des maillons (ou dans la colonne de droite, côte à côte), on y amène l'utilisateur
         if (!guide.actif && !$("page-analyser").hidden) {
           if (App.etudeCote()) App.allerBandeau($("resultats"));
@@ -781,8 +825,10 @@
       if (mien === jetonCalcul) App.message($("erreur"), "erreur", "Erreur inattendue : " + e);
     } finally {
       if (mien === jetonCalcul) {
-        $("calculer").disabled = false;
-        $("calculer").textContent = "Calculer";
+        enCalcul = null;
+        indicateur = false;
+        clearTimeout(attenteIndicateur);
+        majBoutonsCalcul();
       }
     }
   }
@@ -1090,9 +1136,17 @@
     let redessin = 0;
     const redessiner = () => { clearTimeout(redessin); redessin = setTimeout(() => { if (pont) apercu(); }, 0); };
     for (const id of ["apercu-fig", "apercu-fig2"]) $(id)._redessiner = redessiner;
-    // « Copier l'image » dans le titre des deux gros blocs (le schéma est copié avec son verdict et ses contrôles)
+    // « Copier l'image » dans le titre du schéma (copié avec son verdict et ses contrôles) ; les résultats : menu « Exporter »
     $("apercu-section").querySelector("summary").append(App.boutonImage($("apercu-section"), "schema-et-controles.png"));
-    $("resultats").querySelector("summary").append(App.boutonImage($("resultats"), "resultats.png"));
+    App.menuDeroulant($("exporter"), $("menu-export"));
+    $("export-image").addEventListener("click", async () => {
+      const b = $("export-image");
+      b.disabled = true;
+      const r = await App.copierImage($("resultats"), "resultats.png");
+      b.disabled = false;
+      App.retourImage($("exporter"), r);
+    });
+    $("export-word").addEventListener("click", () => App.afficherPage("dossier"));
     $("disposition").addEventListener("click", () => poser(suivante()));
     // images personnelles (restent dans ce navigateur)
     lirePerso();
@@ -1197,7 +1251,7 @@
       return r.texte;
     };
     $("export-txt").addEventListener("click", async () => {
-      const b = $("export-txt"), nom = nomFichier();
+      const b = $("exporter"), nom = nomFichier(); // le retour s'affiche sur le bouton du menu, refermé
       try {
         App.telecharger(nom + ".txt", await texteDeLEtude(false, lireProbleme()), "text/plain;charset=utf-8");
         App.retour(b, true, "Enregistré", "");
@@ -1276,6 +1330,7 @@
   // Points d'entrée pour les autres pages (exemples, assistant d'ajustement) : elles alimentent la chaîne de cette page.
   App.analyser = {
     calculer, // le bouton « Calculer » de la barre collante
+    majBoutonsCalcul, // ce bouton est refait avec la barre : il reprend l'état du calcul en cours
     guide: modeGuide, // modeGuide(true, 0) : parcours guidé à l'étape 1 ; modeGuide(false) : mode expert
     basculerMode,
     ouvrirFichier: () => $("fichier").click(),

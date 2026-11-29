@@ -420,7 +420,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
   }
   body { background: #fff; color: #000; padding: 0; }
   #barre, body > header .telecharger, body > header .theme, [data-aide]::after, footer, #guide, .ia-flottant, .message-flottant, .barre-image, .tableau > .copier, #onglets, button.poignee,
-  #calculer, #ajouter, #annuler, #retablir, #disposition, #export-txt, #export-excel, .actions { display: none !important; }
+  #calculer, #ajouter, #annuler, #retablir, #disposition, .barre-export, .actions { display: none !important; }
   details.bandeau > summary { border-color: #000; }
   #zone-maillons { display: block; }
   #zone-maillons #apercu-section { position: static; max-height: none; overflow: visible; }
@@ -557,7 +557,8 @@ label.case input, input[type="checkbox"], input[type="radio"] { flex: 0 0 auto; 
 #separateur:hover, #separateur:focus-visible, body.glisse #separateur { background: var(--alt); color: var(--accent); }
 #separateur span { font-size: 1.3rem; line-height: 1; }
 /* bouton « Calculer » toujours visible dans la barre collante */
-#menu .sous button.calculer-barre { font-weight: 700; margin-right: .375rem; background: var(--accent); color: var(--sur-accent); border-color: var(--accent); }
+#menu .sous button.calculer-barre { font-weight: 700; margin-right: .375rem; border-color: var(--bord-fort); }
+#menu .sous button.calculer-barre.primaire { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); }
 /* « Demander à une IA » : rangé sur le bord gauche en languette */
 .ia-ligne { display: flex; align-items: center; gap: .375rem; }
 .ia-ranger { min-height: 0; padding: .125rem .5625rem; border-radius: 999px; font-size: 1.1rem; line-height: 1.3; opacity: .85; }
@@ -671,7 +672,7 @@ button, .telecharger { transition: transform .15s ease-out, background-color .15
   #menu button:where(:not(:disabled, .primaire, [aria-pressed="true"], [aria-current="true"])):hover { background-color: var(--survol); }
   #menu button:where(:not(:disabled)):hover { border-color: var(--bord-fort); }
   button.primaire:hover:not(:disabled), button.ia-bouton:hover:not(:disabled), .telecharger:hover,
-  #menu .sous button.calculer-barre:hover:not(:disabled) { background-color: var(--survol-plein); border-color: var(--survol-plein); }
+  #menu .sous button.calculer-barre.primaire:hover:not(:disabled) { background-color: var(--survol-plein); border-color: var(--survol-plein); }
 }
 /* blocs repliables : ouverture et fermeture glissées, là où le navigateur le permet. La classe .glissant est posée par app.js
    le temps d'un geste (clic, clavier, survol) : une ouverture demandée par le programme reste immédiate, le défilement qui
@@ -685,3 +686,72 @@ button, .telecharger { transition: transform .15s ease-out, background-color .15
     details.glissant[open]::details-content { transition: block-size .2s ease-out, content-visibility .2s allow-discrete, overflow 0s .2s allow-discrete; }
   }
 }
+/* « Calculer » pendant le calcul : l'indicateur prend la place du texte, sans changer la largeur du bouton */
+button.occupe { position: relative; color: transparent !important; }
+button.occupe:disabled { opacity: .85; cursor: progress; }
+button.occupe::after { content: ""; position: absolute; left: 50%; top: 50%; width: 1.1rem; height: 1.1rem; margin: -.55rem 0 0 -.55rem; border: 2px solid; border-right-color: transparent; border-radius: 50%; color: var(--encre); animation: tourne .7s linear infinite; }
+button.occupe.primaire::after { color: var(--sur-accent); }
+@keyframes tourne { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  button.occupe::after { content: "…"; width: auto; height: auto; margin: 0; border: 0; transform: translate(-50%, -50%); line-height: 1; font-weight: 700; animation: none; }
+}
+/* verdict : une icône devant la phrase */
+#verdict:not([hidden]) { display: flex; align-items: flex-start; gap: .625rem; max-width: none; } /* aligné sur la jauge */
+.icone-verdict { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; margin-top: .1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* jauge (js/jauge.js) : zone conforme teintée, hors limites rouge et hachurée, pire des cas en trait à butées,
+   statistique en barre pleine, jeu moyen en losange */
+.jauge { margin: .75rem 0; padding: .75rem .875rem .625rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 8px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.jauge-piste, .jauge-cle { --jauge-hors: repeating-linear-gradient(135deg, color-mix(in srgb, var(--err-texte) 38%, transparent) 0 2px, transparent 2px 7px), linear-gradient(var(--err-fond), var(--err-fond)); }
+.jauge-piste { position: relative; height: 3.5rem; border: 1px solid var(--bord); border-radius: 4px; background: var(--alt); overflow: hidden; }
+.jauge.decalee .jauge-piste { height: 4.25rem; }
+.jauge-piste > span { position: absolute; }
+.jauge-zone { top: 0; bottom: 0; }
+.jauge-zone.ok { background: var(--ok-fond); }
+.jauge-zone.hors { background: var(--jauge-hors); }
+.jauge-borne { top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--encre); }
+.jauge-coupure { top: -2px; bottom: -2px; width: .625rem; margin-left: -.3125rem; background: var(--carte); border-left: 2px dashed var(--discret); border-right: 2px dashed var(--discret); transform: skewX(-14deg); }
+.jauge-plage { min-width: 4px; }
+.jauge-plage.pire { top: .5rem; height: 1rem; border-left: 3px solid var(--encre); border-right: 3px solid var(--encre); background: linear-gradient(var(--encre), var(--encre)) center / 100% 3px no-repeat; }
+.jauge-plage.stat { top: 1.9rem; height: .95rem; border-radius: 3px; background: var(--accent); border: 1px solid var(--encre); }
+.jauge-plage.proc { top: 3.25rem; height: .55rem; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--encre) 0 5px, var(--accent) 5px 9px); }
+.jauge-moyen { top: 1.9rem; width: .7rem; height: .7rem; margin: .125rem 0 0 -.35rem; background: var(--carte); border: 2px solid var(--encre); transform: rotate(45deg); }
+.jauge-bornes { position: relative; height: 1.4rem; font-size: .85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.jauge-bornes.serrees { height: 2.6rem; }
+.jauge-bornes span { position: absolute; top: .125rem; white-space: nowrap; line-height: 1.2; }
+.jauge-bornes.serrees span + span { top: 1.35rem; }
+@media print { .jauge-bornes { height: 2.6rem; } .jauge-bornes span + span { top: 1.35rem; } }
+.jauge-legende { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .375rem 0 0; padding: 0; list-style: none; font-size: .85rem; }
+main .jauge-legende li { max-width: none; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.jauge-legende b { white-space: nowrap; }
+.jauge-legende em { font-style: normal; color: var(--discret); }
+.jauge-legende em::before { content: "("; }
+.jauge-legende em::after { content: ")"; }
+.jauge-legende em.hors { padding: 0 .25rem; border-radius: 3px; background: var(--err-fond); color: var(--err-texte); font-weight: 600; }
+.jauge-cle { display: inline-block; width: 1.25rem; height: .75rem; margin-right: .375rem; vertical-align: -.05rem; }
+.jauge-cle.pire { border-left: 3px solid var(--encre); border-right: 3px solid var(--encre); background: linear-gradient(var(--encre), var(--encre)) center / 100% 3px no-repeat; }
+.jauge-cle.stat { border-radius: 3px; background: var(--accent); border: 1px solid var(--encre); }
+.jauge-cle.proc { height: .5rem; vertical-align: .05rem; background: repeating-linear-gradient(90deg, var(--encre) 0 5px, var(--accent) 5px 9px); }
+.jauge-cle.moyen { width: .65rem; height: .65rem; margin: 0 .675rem 0 .3rem; background: var(--carte); border: 2px solid var(--encre); transform: rotate(45deg); }
+.jauge-cle.ok { background: var(--ok-fond); border: 1px solid var(--ok-texte); }
+.jauge-cle.hors { background: var(--jauge-hors); border: 1px solid var(--err-texte); }
+.jauge-cle.sans { background: var(--alt); border: 1px solid var(--bord-fort); }
+.jauge-cle.coupure { width: .625rem; margin: 0 .7rem 0 .3rem; border-left: 2px dashed var(--discret); border-right: 2px dashed var(--discret); transform: skewX(-14deg); }
+/* après un calcul demandé (classe .apparait, posée un instant par chaine.js) */
+@media screen and (prefers-reduced-motion: no-preference) {
+  #resultats.apparait :is(#verdict, #jauge-zone) { animation: arrive .2s ease-out; }
+  #resultats.apparait .jauge-plage { animation: deploie .3s ease-out; }
+}
+@keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
+@keyframes deploie { from { transform: scaleX(0); } }
+.cadre-image * { animation: none !important; }
+/* menu « Exporter » (popover : au-dessus de tout, placé par app.js) */
+#exporter:not(.retour-ok, .retour-ko)::after { content: ""; display: inline-block; margin-left: .5rem; vertical-align: .15em; border: .3em solid transparent; border-bottom: 0; border-top-color: currentColor; }
+.menu-deroulant { position: fixed; inset: auto; margin: 0; width: max-content; max-width: calc(100vw - 1rem); padding: .25rem; overflow: auto; background: var(--carte); color: var(--encre); border: 1px solid var(--bord-fort); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
+.menu-deroulant:popover-open { display: flex; flex-direction: column; gap: .125rem; }
+.menu-deroulant button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 100%; min-height: 2.75rem; padding: .375rem .875rem; border: 0; border-radius: 5px; background: transparent; text-align: left; font-weight: 600; }
+.menu-deroulant button small { font-size: .8rem; font-weight: 400; color: var(--discret); }
+.menu-deroulant button:focus-visible { outline-offset: -3px; background: var(--survol); }
+@media (prefers-reduced-motion: no-preference) {
+  .menu-deroulant:popover-open { animation: deroule .15s ease-out; }
+}
+@keyframes deroule { from { opacity: 0; transform: scale(.95); } }

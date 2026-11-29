@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="92f2b08f">
+<meta name="build" content="fdc0a1a6">
 <meta name="zip" content="049b93a7">
-<meta name="pont" content="7900aa13">
+<meta name="pont" content="e875a4c1">
 <meta name="moteur" content="3a280341">
 <meta name="plotly" content="paquets/plotly-6.9.0-4970b096.zip">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=0c625bba">
+<link rel="stylesheet" href="style.css?v=1f82fd40">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -177,15 +177,25 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 
     <details class="bandeau" id="resultats" open hidden data-etape="4">
       <summary><h2 id="t-resultats">Résultats</h2></summary>
-      <p id="resultat-ancien" class="message avertissement" role="status" hidden>Résultat ancien : l'étude a changé depuis le dernier calcul. <button id="recalculer" type="button" class="primaire petit">Recalculer</button></p>
+      <p id="resultat-ancien" class="message avertissement" role="status" hidden>Résultat ancien : l'étude a changé depuis le dernier calcul. <button id="recalculer" type="button" class="secondaire petit">Recalculer</button></p>
       <p id="verdict" class="message" role="status"></p>
+      <div id="jauge-zone"></div>
       <div id="decision" class="decision" hidden>
         <div id="decision-chiffres" class="metriques" aria-label="Chiffres clés du résultat"></div>
         <p id="decision-cause" class="expert-seul"><strong>Cause principale :</strong> <span id="decision-cause-texte"></span> <button id="decision-aller" type="button" class="secondaire petit" data-aide="Ouvre le tableau des maillons sur la cote qui pèse le plus dans la dispersion du jeu.">Aller à la cause</button></p>
       </div>
       <p id="conseil" class="expert-seul"></p>
       <p id="opt-invite" class="message avertissement expert-seul" hidden>Le jeu n'est pas tenu. <button id="opt-aller" type="button" class="primaire">Optimiser les tolérances</button></p>
-      <p class="ligne"><button id="export-txt" type="button" class="secondaire" data-aide="Un fichier texte (.txt) lisible dans le Bloc-notes : les données, les résultats, la conclusion et la démarche du calcul.">Bloc-notes (.txt)</button> <button id="export-excel" type="button" class="secondaire" data-aide="Un classeur Excel : une feuille de formules qui refait le calcul (pire des cas, statistique, Cp, Cpk, ppm) et compare avec le site, puis toutes les valeurs calculées par le site.">Exporter en Excel (pour vérifier le calcul)</button> <span id="export-excel-etat" class="legende" role="status"></span></p>
+      <div class="ligne barre-export">
+        <button id="exporter" type="button" class="secondaire" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-export">Exporter</button>
+        <span id="export-excel-etat" class="legende" role="status"></span>
+        <div id="menu-export" class="menu-deroulant" role="menu" aria-labelledby="exporter" popover="manual">
+          <button id="export-txt" type="button" role="menuitem" tabindex="-1">Bloc-notes (.txt)<small>Données, résultats et démarche</small></button>
+          <button id="export-excel" type="button" role="menuitem" tabindex="-1">Excel (.xlsx)<small>Formules qui refont le calcul, pour le vérifier</small></button>
+          <button id="export-image" type="button" role="menuitem" tabindex="-1">Copier en image<small>À coller dans Word ou un mail</small></button>
+          <button id="export-word" type="button" role="menuitem" tabindex="-1">Word, résumé…<small>Ouvre le dossier de validation</small></button>
+        </div>
+      </div>
       <ul id="plain-details" class="details guide-seul"></ul>
       <div id="plain-conseils" class="guide-seul"></div>
       <ul id="avertissements" class="legende"></ul>
@@ -655,9 +665,10 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 </footer>
 
 <script src="js/poignees.js?v=88dd2b19"></script>
-<script src="app.js?v=4afb4dce"></script>
+<script src="app.js?v=2e797fa9"></script>
+<script src="js/jauge.js?v=c069328a"></script>
 <script src="js/accueil.js?v=c48ebf78"></script>
-<script src="js/chaine.js?v=8bfe7f86"></script>
+<script src="js/chaine.js?v=bf0feda4"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
 <script src="js/mecanisme.js?v=c1c752ff"></script>
@@ -669,7 +680,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/materiaux.js?v=fe3e8335"></script>
 <script src="js/etudes.js?v=16fd01a9"></script>
 <script src="js/comparatif.js?v=9769dd2f"></script>
-<script src="js/recherche.js?v=80510a44"></script>
+<script src="js/recherche.js?v=245dc375"></script>
 <script>App.demarrer();</script>
 </body>
 </html>
