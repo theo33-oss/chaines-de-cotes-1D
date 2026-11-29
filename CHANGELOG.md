@@ -5,6 +5,12 @@ l'installateur Windows de chaque version est dans les [Releases](https://github.
 
 ## Non publié
 
+Bureau : grands écrans et taille d'affichage
+- Réglage « Taille d'affichage » en haut de la fenêtre et dans le menu Affichage (Normale, Grande, Très grande) : texte, boutons, champs, tableaux, schéma et graphiques s'agrandissent sans redémarrer, en plus de la mise à l'échelle de Windows ; choix gardé et appliqué dès l'ouverture.
+- Étude sur fenêtre large (1 600 px et plus en taille normale) : saisie à gauche (55 %), résultat à droite. Séparateur à glisser (souris ou flèches, double-clic pour moitié-moitié) et bouton « Empiler » / « Côte à côte » ; choix gardés. Fenêtre plus étroite et mode guidé : inchangés.
+- Avant le premier calcul, la zone des résultats dit ce qui s'y affichera.
+- Sur un grand écran, les paragraphes gardent une longueur de ligne lisible et le tableau des maillons occupe toute sa largeur.
+
 Site : grands écrans et taille d'affichage
 - Toute la largeur de l'écran est utilisée (plus de limite à 1 500 px) ; les paragraphes gardent une longueur de ligne lisible et l'accueil reste groupé au centre (120 rem au plus) sur les très grands écrans.
 - Étude en mode expert, sur grand écran (1 600 px et plus en taille normale) : saisie à gauche, résultat à droite dans une colonne qui reste visible pendant la saisie. Séparateur à glisser (souris, doigt, flèches, double-clic pour moitié-moitié) et bouton « Empiler » / « Côte à côte », choix gardés. Avant le premier calcul, la colonne de droite dit ce qu'elle va montrer. Dans une colonne étroite, le schéma passe sous le tableau des maillons. Mode guidé, tablette, téléphone et impression : inchangés.

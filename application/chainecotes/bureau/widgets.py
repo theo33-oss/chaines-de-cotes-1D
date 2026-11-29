@@ -59,7 +59,10 @@ from chainecotes.plots._common import FOND_FIGURE, TEXTE
 
 _DOSSIER_FIGURES = Path(tempfile.mkdtemp(prefix="chaines_cotes_"))
 atexit.register(shutil.rmtree, _DOSSIER_FIGURES, ignore_errors=True)  # sinon ~5 Mo restent dans %TEMP% à chaque lancement
-HAUTEUR_TABLEAU_MAX = 420
+HAUTEUR_TABLEAU_MAX = 420  # en taille d'affichage normale, comme les autres dimensions passées par px()
+LARGEUR_PARAGRAPHE = 760  # au-delà, une ligne de texte se lit mal sur un grand écran
+# taille d'affichage : (libellé, police de base du site) ; mêmes noms et mêmes rapports 16 / 18 / 20 que docs/app.js
+TAILLES = {"normale": ("Normale", 16), "grande": ("Grande", 18), "tres-grande": ("Très grande", 20)}
 # (fond, texte) des messages : thème clair, puis thème sombre ; les mêmes couleurs que le site (docs/style.css)
 MESSAGES_CLAIR = {
     "info": ("#E7E3F4", "#2A1B4A"),
@@ -106,6 +109,16 @@ def fondFigure() -> str:
     return FIGURE_SOMBRE[FOND_FIGURE] if state.v.get("sombre") else FOND_FIGURE
 
 
+def facteur() -> float:
+    """Agrandissement de la taille d'affichage (1 en taille normale) ; il s'ajoute à la mise à l'échelle de Windows."""
+    return TAILLES.get(state.v.get("taille"), TAILLES["normale"])[1] / TAILLES["normale"][1]
+
+
+def px(n: float) -> int:
+    """Dimension en pixels à la taille d'affichage choisie ; n est la valeur en taille normale."""
+    return round(n * facteur())
+
+
 def differer(fonction: Callable[[], None]) -> None:
     """Exécute fonction après le signal en cours : elle peut alors détruire le champ qui l'a appelée."""
     QTimer.singleShot(0, fonction)
@@ -126,7 +139,7 @@ def vider(disposition: Any) -> None:
 DUREE_RETOUR_MS = 2000  # le bouton garde son aspect « fait » ce temps, puis reprend son texte (comme sur le site)
 
 
-def _repeindre(w: QWidget) -> None:
+def repeindre(w: QWidget) -> None:
     """Relit la feuille de style après un changement de propriété (niveau, retour)."""
     w.style().unpolish(w)
     w.style().polish(w)
@@ -150,7 +163,7 @@ def messageFlottant(fenetre: QWidget, texte: str, niveau: str = "succes") -> Non
         t.minuterie.timeout.connect(t.hide)
         fenetre._messageFlottant = t
     t.setProperty("niveau", niveau)
-    _repeindre(t)
+    repeindre(t)
     t.setText(texte)
     t.setMaximumWidth(max(200, int(fenetre.width() * 0.8)))
     t.adjustSize()
@@ -168,7 +181,7 @@ def retour(bouton: QPushButton, ok: bool, texteOk: str, texteKo: str = "Impossib
         bouton.setMinimumWidth(bouton.width())  # la largeur ne saute pas quand le texte change
     bouton.setText(("✓ " + texteOk) if ok else ("✗ " + texteKo))
     bouton.setProperty("retour", "ok" if ok else "ko")
-    _repeindre(bouton)
+    repeindre(bouton)
     m = getattr(bouton, "minuterieRetour", None)
     if m is None:
         m = QTimer(bouton)
@@ -184,7 +197,7 @@ def _finRetour(bouton: QPushButton) -> None:
     bouton.setProperty("retour", None)
     bouton.setMinimumWidth(int(bouton.property("largeurMini") or 0))
     bouton.setProperty("largeurMini", None)
-    _repeindre(bouton)
+    repeindre(bouton)
 
 
 def confirmer(fenetre: QWidget, bouton: QPushButton | None, ok: bool, texteOk: str, texteKo: str = "Impossible",
@@ -294,9 +307,10 @@ class VueFigure(QWebEngineView):
             html = re.sub(r"#[0-9A-Fa-f]{6}", lambda m: FIGURE_SOMBRE.get(m[0].upper(), m[0]), html)
             html = html.replace("rgba(255,255,255,0.8)", "rgba(26,22,38,0.8)").replace("<body style=\"", "<body style=\"background:#1A1626;", 1)
         chemin.write_text(html, encoding="utf-8")
-        self.setFixedHeight(hauteur + 2)
+        self.setFixedHeight(px(hauteur + 2))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.page().setBackgroundColor(QColor("#1A1626" if sombre else FOND_FIGURE))  # pas de flash blanc avant le dessin
+        self.setZoomFactor(facteur())  # taille d'affichage : la figure entière (textes, traits, marges) est zoomée
         self.load(QUrl.fromLocalFile(str(chemin)))
 
 
@@ -317,10 +331,10 @@ def ajusterHauteur(table: QTableWidget) -> None:
     """Hauteur du tableau selon ses lignes (bornée : un long tableau défile sur place)."""
     h = table.horizontalHeader().height() + 2 * table.frameWidth() + 18
     h += sum(table.rowHeight(i) for i in range(table.rowCount()))
-    table.setFixedHeight(min(h, HAUTEUR_TABLEAU_MAX))
+    table.setFixedHeight(min(h, px(HAUTEUR_TABLEAU_MAX)))
     # le tableau défile sur place : sa largeur ne doit pas élargir le panneau
     table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-    table.setMinimumWidth(120)
+    table.setMinimumWidth(px(120))
 
 
 def texteTableau(table: QTableWidget, selection: bool = False) -> str:
@@ -383,7 +397,7 @@ class TableauDonnees(QTableWidget):
         self.setWordWrap(False)
         self.resizeColumnsToContents()
         for j in range(self.columnCount()):
-            self.setColumnWidth(j, min(self.columnWidth(j), 340))
+            self.setColumnWidth(j, min(self.columnWidth(j), px(340)))
         self.horizontalHeader().setStretchLastSection(True)
         ajusterHauteur(self)
         _installerCopie(self)
@@ -480,7 +494,24 @@ class TableauEditable(QTableWidget):
                 self.setItem(i, j, item)
         self.blockSignals(False)
         self.resizeColumnsToContents()
+        self._etaler()
         ajusterHauteur(self)
+
+    def _etaler(self) -> None:
+        """Fenêtre large : la place libre est répartie entre les colonnes ; aucune ne devient plus étroite que son contenu."""
+        titres = self.horizontalHeader()
+        largeurs = [max(self.sizeHintForColumn(j), titres.sectionSizeHint(j)) for j in range(self.columnCount())]
+        total = sum(largeurs)
+        libre = max(0, self.viewport().width() - total)
+        reste = libre
+        for j, largeur in enumerate(largeurs):
+            plus = reste if j == len(largeurs) - 1 else libre * largeur // total
+            reste -= plus
+            self.setColumnWidth(j, largeur + plus)
+
+    def resizeEvent(self, evenement: Any) -> None:  # noqa: N802 : nom imposé par Qt
+        super().resizeEvent(evenement)
+        self._etaler()
 
     def _change(self, item: QTableWidgetItem) -> None:
         i, c = item.row(), self.colonnes[item.column()]
@@ -564,7 +595,17 @@ class Zone:
         lab.setWordWrap(True)
         lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lab.setTextFormat(Qt.TextFormat.MarkdownText if md else Qt.TextFormat.PlainText)
-        return self._ajouter(lab)
+        if nom not in ("texte", "legende"):
+            return self._ajouter(lab)
+        ligne = QWidget()  # paragraphe : calé à gauche et borné en largeur, la zone gardant toute la sienne
+        h = QHBoxLayout(ligne)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        lab.setMaximumWidth(px(LARGEUR_PARAGRAPHE))
+        h.addWidget(lab, 1000)
+        h.addStretch(1)
+        self._ajouter(ligne)
+        return lab
 
     def titre(self, texte: str) -> None:
         self._libelle(texte, "titre")
@@ -579,11 +620,15 @@ class Zone:
     def legende(self, texte: str) -> None:
         self._libelle(texte, "legende")
 
+    def attente(self, texte: str) -> None:
+        """Emplacement réservé : dit ce qui s'affichera là, tant qu'il n'y a rien à montrer."""
+        self._libelle(texte, "attente").setAlignment(Qt.AlignmentFlag.AlignCenter)
+
     def message(self, niveau: str, texte: str) -> None:
         """Bandeau coloré : niveau « info », « succes », « avertissement » ou « erreur »."""
         lab = self._libelle(texte, "message", md=True)
         fond, encre = COULEURS_MESSAGE[niveau]
-        lab.setStyleSheet(f"background:{fond};color:{encre};padding:8px;border-radius:5px;")
+        lab.setStyleSheet(f"background:{fond};color:{encre};padding:{px(8)}px;border-radius:{px(5)}px;")
 
     def info(self, texte: str) -> None:
         self.message("info", texte)
@@ -608,7 +653,7 @@ class Zone:
         cadre.setObjectName("metrique")
         cadre.setToolTip(aide or aideTerme(libelle))
         col = QVBoxLayout(cadre)
-        col.setContentsMargins(8, 4, 8, 4)
+        col.setContentsMargins(px(8), px(4), px(8), px(4))
         col.setSpacing(0)
         haut, bas = QLabel(libelle), QLabel(valeur)
         haut.setObjectName("metriqueLibelle")
@@ -649,7 +694,7 @@ class Zone:
         lab.setTextFormat(Qt.TextFormat.RichText)
         lab.setWordWrap(True)
         lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        lab.setStyleSheet(f"background:{fondFigure()};padding:6px;")
+        lab.setStyleSheet(f"background:{fondFigure()};padding:{px(6)}px;")
         self._ajouter(lab)
 
     def colonnes(self, poids: int | Sequence[int]) -> list["Zone"]:
@@ -720,7 +765,7 @@ class Zone:
             w = QWidget()
             v = QVBoxLayout(w)
             v.setAlignment(Qt.AlignmentFlag.AlignTop)
-            tabs.addTab(_defilable(w), nom)
+            tabs.addTab(defilable(w), nom)
             zones.append(Zone(self.page, v, self.section_))
         noms, faits = list(rendus), set()
 
@@ -731,7 +776,7 @@ class Zone:
                 faits.add(i)
                 rendus[noms[i]](zones[i])
 
-        tabs.setMinimumHeight(620)
+        tabs.setMinimumHeight(px(620))
         depart = noms.index(state.v[cle]) if cle and state.v.get(cle) in noms else 0
         tabs.setCurrentIndex(depart)
         ouvrir(depart)
@@ -877,7 +922,7 @@ class Zone:
             it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
             it.setCheckState(Qt.CheckState.Checked if o in choisis else Qt.CheckState.Unchecked)
             boite.addItem(it)
-        boite.setFixedHeight(min(150, 8 + 22 * len(options)))
+        boite.setFixedHeight(px(min(150, 8 + 22 * len(options))))
 
         def change() -> None:
             coches = [o for i, o in enumerate(options) if boite.item(i).checkState() == Qt.CheckState.Checked]
@@ -920,7 +965,7 @@ class Zone:
     def zoneTexte(self, libelle: str, cle: str) -> None:
         """Texte sur plusieurs lignes, lu dans state.v[cle] à chaque frappe."""
         champ = QPlainTextEdit(state.v.get(cle, ""))
-        champ.setFixedHeight(110)
+        champ.setFixedHeight(px(110))
         champ.textChanged.connect(lambda: state.v.__setitem__(cle, champ.toPlainText()))
         self._etiquette(libelle, champ, None)
 
@@ -982,7 +1027,7 @@ class Section(QWidget):
         self.setUpdatesEnabled(True)
 
 
-def _defilable(contenu: QWidget) -> QScrollArea:
+def defilable(contenu: QWidget) -> QScrollArea:
     a = QScrollArea()
     a.setWidgetResizable(True)
     a.setFrameShape(QFrame.Shape.NoFrame)
@@ -1016,27 +1061,31 @@ class Page(QWidget):
     def construire(self) -> None:
         s = Section(self, self.rendre)
         self.sections.append(s)
-        self.d.addWidget(_defilable(s))
+        self.d.addWidget(defilable(s))
 
     def rendre(self, z: Zone) -> None:
         raise NotImplementedError
 
     def deuxPanneaux(self, tete: Callable[[Zone], None], gauche: Callable[[Zone], None],
-                     droite: Callable[[Zone], None]) -> tuple[Section, Section]:  # fmt: skip
-        """En-tête puis saisie à gauche et visualisation à droite, chacune défilant seule."""
+                     droite: Callable[[Zone], None],
+                     assembler: Callable[[QWidget, QWidget], QWidget] | None = None) -> tuple[Section, Section]:  # fmt: skip
+        """En-tête puis saisie à gauche et visualisation à droite, chacune défilant seule.
+
+        `assembler` remplace le partage par défaut (page Étude : disposition au choix sur une fenêtre large).
+        """
         haut = Section(self, tete)
         sg, sd = Section(self, gauche), Section(self, droite)
         self.sections += [haut, sg, sd]
         self.d.addWidget(haut)
-        self.d.addWidget(partage(sg, sd), 1)
+        self.d.addWidget((assembler or partage)(sg, sd), 1)
         return sg, sd
 
 
 def partage(gauche: QWidget, droite: QWidget) -> QSplitter:
     """Deux panneaux défilants côte à côte, séparés par une barre déplaçable."""
     s = QSplitter(Qt.Orientation.Horizontal)
-    s.addWidget(_defilable(gauche))
-    s.addWidget(_defilable(droite))
+    s.addWidget(defilable(gauche))
+    s.addWidget(defilable(droite))
     s.setStretchFactor(0, 2)
     s.setStretchFactor(1, 3)
     s.setSizes([560, 840])
@@ -1044,7 +1093,8 @@ def partage(gauche: QWidget, droite: QWidget) -> QSplitter:
 
 
 def appliquerTheme(app: QApplication) -> None:
-    """Thème clair ou sombre, aux couleurs du site (docs/style.css), qui sont celles de MecaStruct RdM Pro.
+    """Thème clair ou sombre, aux couleurs du site (docs/style.css), qui sont celles de MecaStruct RdM Pro, à la
+    taille d'affichage choisie.
 
     `bord` : contour discret des cartes ; `fort` : champs, boutons et onglets ; `bandeau` : en-têtes de tableau et menu.
     """
@@ -1056,66 +1106,75 @@ def appliquerTheme(app: QApplication) -> None:
         fond, carte, encre, discret, bord, fort = "#F6F4FA", FOND_FIGURE, "#2A1B4A", "#5E5577", "#C9C1E0", "#5C4B99"
         accent, bandeau, lien, menu, texteMenu = "#5C4B99", "#3D246C", "#4A3A8C", "#3D246C", "#FFFFFF"
     ok, ko = COULEURS_MESSAGE["succes"], COULEURS_MESSAGE["erreur"]
+
+    def pt(n: float) -> str:
+        return f"{n * facteur():g}pt"
+
     palette = app.palette()  # liens (« À propos », textes) à la couleur du thème : lisibles en clair comme en sombre
     palette.setColor(QPalette.ColorRole.Link, QColor(lien))
     palette.setColor(QPalette.ColorRole.LinkVisited, QColor(lien))
     app.setPalette(palette)
     app.setStyleSheet(f"""
-    QWidget {{ background:{fond}; color:{encre}; font-size:10pt; }}
+    QWidget {{ background:{fond}; color:{encre}; font-size:{pt(10)}; }}
     QLabel {{ background:transparent; }}
     QToolTip {{ background:{carte}; color:{encre}; border:1px solid {fort}; }}
-    #titre {{ font-size:19pt; font-weight:bold; }}
-    #sousTitre {{ font-size:13pt; font-weight:bold; margin-top:8px; border-bottom:2px solid {bord}; padding-bottom:2px; }}
-    #legende {{ font-size:9pt; color:{discret}; }}
-    #etiquette {{ font-size:9pt; margin-top:3px; }}
-    #metrique, #cadre {{ background:{carte}; border:1px solid {bord}; border-radius:5px; }}
+    #titre {{ font-size:{pt(19)}; font-weight:bold; }}
+    #sousTitre {{ font-size:{pt(13)}; font-weight:bold; margin-top:{px(8)}px; border-bottom:2px solid {bord}; padding-bottom:{px(2)}px; }}
+    #legende {{ font-size:{pt(9)}; color:{discret}; }}
+    #etiquette {{ font-size:{pt(9)}; margin-top:{px(3)}px; }}
+    #metrique, #cadre {{ background:{carte}; border:1px solid {bord}; border-radius:{px(5)}px; }}
     #metrique QLabel, #cadre QLabel, #cadre QWidget {{ background:transparent; }}
-    #metriqueLibelle {{ font-size:8pt; }}
-    #metriqueValeur {{ font-size:13pt; font-weight:bold; }}
-    QRadioButton::indicator, QCheckBox::indicator, QListWidget::indicator {{ width:13px; height:13px; background:{carte};
+    #metriqueLibelle {{ font-size:{pt(8)}; }}
+    #metriqueValeur {{ font-size:{pt(13)}; font-weight:bold; }}
+    QRadioButton::indicator, QCheckBox::indicator, QListWidget::indicator {{ width:{px(13)}px; height:{px(13)}px; background:{carte};
         border:1px solid {fort}; }}
-    QRadioButton::indicator {{ border-radius:7px; }}
+    QRadioButton::indicator {{ border-radius:{px(7)}px; }}
     QRadioButton::indicator:checked, QCheckBox::indicator:checked, QListWidget::indicator:checked {{ background:{accent}; }}
     QLineEdit, QPlainTextEdit, QComboBox, QListWidget, QTableWidget {{
-        background:{carte}; border:1px solid {fort}; border-radius:3px; padding:2px; }}
+        background:{carte}; border:1px solid {fort}; border-radius:{px(3)}px; padding:{px(2)}px; }}
     QTableWidget {{ gridline-color:{bord}; }}
     QLineEdit:disabled, QComboBox:disabled {{ color:{discret}; }}
-    QHeaderView::section {{ background:{bandeau}; color:#FFFFFF; padding:3px; border:none; }}
-    #bouton {{ background:{carte}; border:1px solid {fort}; border-radius:4px; padding:5px 10px; }}
+    QHeaderView::section {{ background:{bandeau}; color:#FFFFFF; padding:{px(3)}px; border:none; }}
+    #bouton {{ background:{carte}; border:1px solid {fort}; border-radius:{px(4)}px; padding:{px(5)}px {px(10)}px; }}
     #bouton:hover, #petit:hover {{ border-color:{encre}; }}
-    #petit {{ background:{carte}; border:1px solid {fort}; border-radius:4px; padding:2px 10px; font-size:9pt; }}
+    #petit {{ background:{carte}; border:1px solid {fort}; border-radius:{px(4)}px; padding:{px(2)}px {px(10)}px; font-size:{pt(9)}; }}
     #bouton:disabled, #primaire:disabled {{ color:{discret}; }}
-    #primaire {{ background:{accent}; color:#FFFFFF; border:none; border-radius:4px; padding:7px 12px;
+    #primaire {{ background:{accent}; color:#FFFFFF; border:none; border-radius:{px(4)}px; padding:{px(7)}px {px(12)}px;
                  font-weight:bold; }}
     #lien {{ background:transparent; border:none; color:{lien}; text-decoration:underline; text-align:left;
-             padding:2px; }}
+             padding:{px(2)}px; }}
     #cadre #primaire {{ background:{accent}; }}
     #cadre #bouton {{ background:{carte}; }}
-    #repli {{ background:{carte}; border:1px solid {bord}; border-radius:4px; padding:4px; font-weight:bold; }}
-    #menu {{ background:{menu}; color:{texteMenu}; border:none; font-size:10pt; }}
-    #menu::item {{ padding:6px 8px; }}
+    #repli {{ background:{carte}; border:1px solid {bord}; border-radius:{px(4)}px; padding:{px(4)}px; font-weight:bold; }}
+    #menu {{ background:{menu}; color:{texteMenu}; border:none; font-size:{pt(10)}; }}
+    #menu::item {{ padding:{px(6)}px {px(8)}px; }}
     #menu::item:selected {{ background:{accent}; color:#FFFFFF; }}
-    QMenuBar::item {{ padding:4px 10px; }}
+    QMenuBar::item {{ padding:{px(4)}px {px(10)}px; }}
     QMenu {{ border:1px solid {fort}; }}
-    QMenu::item {{ padding:5px 24px; }}
+    QMenu::item {{ padding:{px(5)}px {px(24)}px; }}
     QMenuBar::item:selected, QMenu::item:selected {{ background:{accent}; color:#FFFFFF; }}
     QMenu::item:disabled {{ color:{discret}; }}
     QTabWidget::pane {{ border:1px solid {fort}; }}
-    QTabBar::tab {{ background:{carte}; border:1px solid {fort}; padding:5px 9px; }}
+    QTabBar::tab {{ background:{carte}; border:1px solid {fort}; padding:{px(5)}px {px(9)}px; }}
     QTabBar::tab:selected {{ background:{accent}; color:#FFFFFF; }}
     #bandeau {{ background:{fond}; }}
-    #marque {{ font-size:16pt; font-weight:bold; }}
-    #confiance {{ font-size:9pt; color:{discret}; }}
+    #marque {{ font-size:{pt(16)}; font-weight:bold; }}
+    #confiance {{ font-size:{pt(9)}; color:{discret}; }}
     #barreMenu {{ background:{fond}; border-bottom:2px solid {fort}; }}
-    #famille, #sousmenu {{ background:transparent; color:{encre}; border:1px solid transparent; border-radius:6px;
-                           padding:6px 14px; }}
-    #famille {{ font-weight:bold; font-size:11pt; }}
-    #sousmenu {{ font-size:10pt; padding:4px 14px; }}
+    #famille, #sousmenu {{ background:transparent; color:{encre}; border:1px solid transparent; border-radius:{px(6)}px;
+                           padding:{px(6)}px {px(14)}px; }}
+    #famille {{ font-weight:bold; font-size:{pt(11)}; }}
+    #sousmenu {{ font-size:{pt(10)}; padding:{px(4)}px {px(14)}px; }}
     #famille:hover, #sousmenu:hover {{ border-color:{fort}; }}
     #famille:checked, #sousmenu:checked {{ background:{accent}; color:#FFFFFF; }}
     #bouton[retour="ok"], #primaire[retour="ok"], #petit[retour="ok"] {{ background:{ok[0]}; color:{ok[1]}; border:1px solid {ok[1]}; }}
     #bouton[retour="ko"], #primaire[retour="ko"], #petit[retour="ko"] {{ background:{ko[0]}; color:{ko[1]}; border:1px solid {ko[1]}; }}
-    #messageFlottant {{ border-radius:8px; padding:9px 18px; font-weight:bold; border:1px solid {fort}; }}
+    #messageFlottant {{ border-radius:{px(8)}px; padding:{px(9)}px {px(18)}px; font-weight:bold; border:1px solid {fort}; }}
     #messageFlottant[niveau="succes"] {{ background:{ok[0]}; color:{ok[1]}; border-color:{ok[1]}; }}
     #messageFlottant[niveau="erreur"] {{ background:{ko[0]}; color:{ko[1]}; border-color:{ko[1]}; }}
+    #attente {{ color:{discret}; border:2px dashed {bord}; border-radius:{px(8)}px; padding:{px(28)}px {px(20)}px;
+                margin-top:{px(8)}px; }}
+    QSplitter[large="true"]::handle:horizontal {{ background:{bord}; border-radius:{px(3)}px; }}
+    QSplitter[large="true"]::handle:horizontal:hover, QSplitter[large="true"]::handle:horizontal:pressed {{
+        background:{accent}; }}
     """)

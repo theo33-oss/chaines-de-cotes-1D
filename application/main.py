@@ -10,10 +10,11 @@ import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence
+from PySide6.QtGui import QActionGroup, QDesktopServices, QGuiApplication, QKeySequence
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401 : à importer avant QApplication
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -30,7 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from chainecotes import __version__
-from chainecotes.bureau import icones, state, tache, widgets
+from chainecotes.bureau import icones, state, tache, volets, widgets
 from chainecotes.core.donnees import ecrireSansPerte
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.services import procedes_atelier, projet_io
@@ -82,6 +83,7 @@ TITRE = "Chaînes de cotes 1D"
 FILTRE = "Étude (*.json)"
 ANNULATIONS_MAX = 50
 PREFERENCES = ("sombre", "contraste")  # cases de l'accueil, gardées d'une session à l'autre
+CHOIX_AFFICHAGE = ("taille", volets.CLE_DISPOSITION, volets.CLE_PART)  # taille et disposition de l'étude, gardées aussi
 
 
 def _demander(parent: QWidget) -> str:
@@ -107,6 +109,16 @@ def _demanderDeverrouiller(parent: QWidget) -> bool:
     b.setDefaultButton(b.escapeButton())
     b.exec()
     return b.clickedButton() is oui
+
+
+def lireAffichage(reglages: QSettings) -> None:
+    """Taille d'affichage et disposition de l'étude du dernier lancement ; une valeur inconnue est ignorée."""
+    for cle, valeurs in (("taille", widgets.TAILLES), (volets.CLE_DISPOSITION, volets.DISPOSITIONS)):
+        v = reglages.value(cle)
+        if v in tuple(valeurs):
+            state.v[cle] = v
+    if reglages.contains(volets.CLE_PART):
+        state.v[volets.CLE_PART] = volets.borner(reglages.value(volets.CLE_PART))
 
 
 class Fenetre(QMainWindow):
@@ -147,6 +159,7 @@ class Fenetre(QMainWindow):
         self.setCentralWidget(centre)
         self.menu.currentRowChanged.connect(self._ouvrir)
         self._menus()
+        self._majTaille()
         self._annulables: list[dict] = []
         self._retablissables: list[dict] = []
         self._etude, self._vu = state.v["etude"], copy.deepcopy(state.probleme())
@@ -159,14 +172,13 @@ class Fenetre(QMainWindow):
     # ---------------------------------------------------------------------------------------------- bandeau et menu
 
     def _bandeau(self) -> QWidget:
-        """Marque, phrase de confiance, thème et bouton vers la version en ligne (comme le haut du site)."""
+        """Marque, phrase de confiance, taille, thème et bouton vers la version en ligne (comme le haut du site)."""
         bandeau = QWidget()
         bandeau.setObjectName("bandeau")
         h = QHBoxLayout(bandeau)
         h.setContentsMargins(18, 10, 18, 8)
         h.setSpacing(16)
-        icone = QLabel()
-        icone.setPixmap(icones.iconeApplication(72).pixmap(36, 36))
+        self.logo = QLabel()
         marque = QLabel(TITRE)
         marque.setObjectName("marque")
         confiance = QLabel("Calcul de tolérances d'un assemblage. Tout est calculé sur votre ordinateur : "
@@ -174,6 +186,17 @@ class Fenetre(QMainWindow):
         confiance.setObjectName("confiance")
         confiance.setWordWrap(True)
         confiance.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        libelleTaille = QLabel("Taille d'affichage")
+        libelleTaille.setObjectName("confiance")
+        self.choix_taille = QComboBox()
+        for ident, (nom, _) in widgets.TAILLES.items():
+            self.choix_taille.addItem(nom, ident)
+        self.choix_taille.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)  # suit la taille choisie
+        self.choix_taille.setAccessibleName("Taille d'affichage")
+        self.choix_taille.setToolTip("Agrandit le texte, les boutons, les tableaux, le schéma et les graphiques.")
+        libelleTaille.setBuddy(self.choix_taille)
+        self.choix_taille.activated.connect(lambda i: self.definirTaille(self.choix_taille.itemData(i)))
+        self.choix_taille.wheelEvent = lambda e: e.ignore()  # un coup de molette ne change pas la taille
         self.bouton_theme = QPushButton()
         self.bouton_theme.setObjectName("bouton")
         self.bouton_theme.clicked.connect(self.basculerTheme)
@@ -181,9 +204,11 @@ class Fenetre(QMainWindow):
         en_ligne.setObjectName("primaire")
         en_ligne.setToolTip("Ouvre la version dans le navigateur : sans installation, toujours à jour.")
         en_ligne.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(URL_EN_LIGNE)))
-        for w in (icone, marque):
+        for w in (self.logo, marque):
             h.addWidget(w)
         h.addWidget(confiance, 1)
+        h.addWidget(libelleTaille)
+        h.addWidget(self.choix_taille)
         h.addWidget(self.bouton_theme)
         h.addWidget(en_ligne)
         self._texte_theme()
@@ -242,7 +267,6 @@ class Fenetre(QMainWindow):
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         if icone is not None:
             b.setIcon(icone)
-            b.setIconSize(QSize(18, 18))
         b.clicked.connect(action)
         return b
 
@@ -283,6 +307,32 @@ class Fenetre(QMainWindow):
         self.actionSombre = action(affichage, "Thème &sombre", "Ctrl+T", self.basculerTheme)
         self.actionSombre.setCheckable(True)
         self.actionSombre.setChecked(bool(state.v.get("sombre")))
+        tailles = affichage.addMenu("&Taille d'affichage")
+        groupe = QActionGroup(self)
+        self.actionsTaille = {}
+        for ident, (nom, _) in widgets.TAILLES.items():
+            a = tailles.addAction(nom, lambda i=ident: self.definirTaille(i))
+            a.setCheckable(True)
+            groupe.addAction(a)
+            self.actionsTaille[ident] = a
+
+    def _majTaille(self) -> None:
+        """Accorde la liste, le menu, le logo et les icônes de la barre à la taille d'affichage."""
+        ident = state.v.get("taille") if state.v.get("taille") in widgets.TAILLES else "normale"
+        self.choix_taille.setCurrentIndex(self.choix_taille.findData(ident))
+        self.actionsTaille[ident].setChecked(True)
+        self.logo.setPixmap(icones.iconeApplication(widgets.px(72)).pixmap(widgets.px(36), widgets.px(36)))
+        for b in self.boutons_familles.values():
+            b.setIconSize(QSize(widgets.px(18), widgets.px(18)))
+
+    def definirTaille(self, taille: str) -> None:
+        """Taille d'affichage « normale », « grande » ou « tres-grande », appliquée sans redémarrer."""
+        if taille not in widgets.TAILLES:
+            return
+        state.v["taille"] = taille
+        widgets.appliquerTheme(QApplication.instance())
+        self._majTaille()
+        self.pile.currentWidget().afficher()  # les autres pages sont redessinées à leur prochaine ouverture
 
     def basculerTheme(self, *_: object) -> None:
         """Thème clair ↔ sombre (Ctrl+T) : même choix que la case de l'accueil et que le bouton du site."""
@@ -440,6 +490,9 @@ class Fenetre(QMainWindow):
                 if cle == "sombre" and getattr(self, "themeForce", False):  # CHAINECOTES_THEME : valable pour cette séance seulement
                     continue
                 self.reglages.setValue(cle, bool(state.v.get(cle)))
+            for cle in CHOIX_AFFICHAGE:
+                if cle in state.v:  # jamais choisi : rien à retenir
+                    self.reglages.setValue(cle, state.v[cle])
         self._effacerReprise()  # fermeture voulue (enregistrée ou abandonnée) : rien à reprendre
         evenement.accept()
 
@@ -606,6 +659,7 @@ def main() -> int:
         state.v[cle] = reglages.value(cle, False, type=bool)
     if not reglages.contains("sombre"):  # première ouverture : le thème de Windows
         state.v["sombre"] = widgets.systemeSombre()
+    lireAffichage(reglages)
     forcer = os.environ.get("CHAINECOTES_THEME", "").lower()
     if forcer in ("clair", "sombre"):  # pour les captures d'écran : le thème choisi, sans le retenir
         state.v["sombre"] = forcer == "sombre"

@@ -1,4 +1,5 @@
-"""Page « Calcul de la chaîne » : saisie du problème à gauche, schéma vivant et résultats à droite.
+"""Page « Calcul de la chaîne » : saisie du problème à gauche, schéma vivant et résultats à droite (ou sous la saisie,
+au choix, sur une fenêtre large : volets.py).
 
 Port de la fenêtre principale de l'application MATLAB « Solveur » : tableau des maillons, calcul au pire des cas,
 statistique et Monte-Carlo, graphiques, explications, dossier de validation et fichiers.
@@ -9,8 +10,10 @@ import math
 
 import pandas as pd
 import plotly.graph_objects as go
+from PySide6.QtWidgets import QWidget
 
 from chainecotes.bureau import editeur, etude, ia, state, tache
+from chainecotes.bureau.volets import VoletsEtude
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone, messageFlottant
 from chainecotes.core.chaine import TOL_COMPARAISON, capabilitesMaillons, libelleVerdict, sansLimite
 from chainecotes.core.derive import deriveSerie
@@ -115,7 +118,15 @@ def preparerAffichage(bundle: dict) -> dict:
 
 class PageCalcul(Page):
     def construire(self) -> None:
-        self.gauche, self.droite = self.deuxPanneaux(self._tete, self._saisie, self._visuel)
+        self.gauche, self.droite = self.deuxPanneaux(self._tete, self._saisie, self._visuel, self._assembler)
+
+    def _assembler(self, saisie: QWidget, resultat: QWidget) -> VoletsEtude:
+        self.volets = VoletsEtude(saisie, resultat)
+        return self.volets
+
+    def afficher(self) -> None:
+        super().afficher()
+        self.volets.actualiser()  # la taille d'affichage a pu changer
 
     def tout(self) -> None:
         """Redessine la saisie et la visualisation (problème remplacé, calcul terminé)."""
@@ -169,6 +180,7 @@ class PageCalcul(Page):
             state.definirResultat(bundle)
             state.ajouterHistorique(bundle, n, graine)
             self.tout()
+            self.volets.montrerResultat()
             messageFlottant(self.fenetre, "Calcul terminé.")
 
         def echec(e: Exception) -> None:
@@ -418,6 +430,11 @@ class PageCalcul(Page):
         bundle = state.resultat()
         if bundle is not None:
             self._resultats(z, probleme, bundle)
+        else:
+            z.attente(
+                "Après « Calculer » (F5), les résultats s'affichent ici : verdict, Cpk et pièces hors tolérance, "
+                "statistiques, graphiques, sensibilité, explications et dossier de validation."
+            )
 
     def _resultats(self, z: Zone, probleme: dict, bundle: dict) -> None:
         """Bandeau de résultat périmé, avertissements du calcul et onglets des résultats."""

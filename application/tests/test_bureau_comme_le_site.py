@@ -4,13 +4,14 @@ import os
 
 import pandas as pd
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401 : à importer avant QApplication
 from PySide6.QtWidgets import QApplication, QPushButton, QTableWidget, QTableWidgetSelectionRange
 
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
 
 import main as application  # noqa: E402
-from chainecotes.bureau import icones, state, widgets  # noqa: E402
+from chainecotes.bureau import icones, state, volets, widgets  # noqa: E402
 from chainecotes.services import projet_io  # noqa: E402
 
 
@@ -157,3 +158,48 @@ def test_menu_du_haut_comme_le_site():
     aides = dict(application.FAMILLES)["Aides"]
     assert [libelle for _, libelle in aides if libelle != "À propos"] == [titres[i] for i in ids_site]
     assert [libelle for _, libelle in dict(application.FAMILLES)["Étude"] if libelle != "Nouvelle étude (guidé)"] == ["Étude", titres["repartir"], titres["comparer"]]
+
+
+def test_taille_d_affichage_appliquee_et_gardee(fenetre, qtbot, tmp_path):
+    from PySide6.QtCore import QSettings
+
+    app = QApplication.instance()
+    widgets.appliquerTheme(app)
+    assert "font-size:10pt" in app.styleSheet() and fenetre.choix_taille.currentText() == "Normale"
+    fenetre.definirTaille("tres-grande")
+    assert "font-size:12.5pt" in app.styleSheet() and fenetre.actionsTaille["tres-grande"].isChecked()
+    assert widgets.px(16) == 20 and fenetre.choix_taille.currentText() == "Très grande"
+    fenetre.reglages = QSettings(str(tmp_path / "reglages.ini"), QSettings.Format.IniFormat)
+    fenetre.close()
+
+    state.v.clear()  # nouveau lancement
+    state.init()
+    application.lireAffichage(QSettings(str(tmp_path / "reglages.ini"), QSettings.Format.IniFormat))
+    assert state.v["taille"] == "tres-grande"
+    state.v["taille"] = "normale"
+    widgets.appliquerTheme(app)
+    assert "font-size:10pt" in app.styleSheet()
+
+
+def test_etude_cote_a_cote_sur_fenetre_large(fenetre, qtbot, monkeypatch):
+    monkeypatch.setattr(volets, "SEUIL_LARGE", 900)  # fenêtres plus petites que le petit écran d'une machine de test
+    fenetre.resize(1000, 700)
+    fenetre.aller("calcul")
+    vues = fenetre.pages["calcul"][1].volets
+    qtbot.waitUntil(lambda: vues.disposition == "cote", timeout=3000)
+    qtbot.wait(100)
+    gauche, droite = vues.separateur.sizes()
+    assert gauche / (gauche + droite) == pytest.approx(0.55, abs=0.01) and vues.bouton.text() == "Empiler"
+    vues.separateur.handle(1).setFocus()
+    qtbot.keyClick(vues.separateur.handle(1), Qt.Key.Key_Home)  # comme le double-clic : moitié-moitié
+    gauche, droite = vues.separateur.sizes()
+    assert abs(gauche - droite) <= 1
+    vues.bouton.click()
+    assert vues.disposition == "empile" and vues.bouton.text() == "Côte à côte" and state.v["etude.disposition"] == "empile"
+    fenetre.resize(850, 700)
+    qtbot.waitUntil(lambda: vues.disposition == "etroit", timeout=3000)
+    assert not vues.barre.isVisible()
+    fenetre.resize(1000, 700)
+    qtbot.waitUntil(lambda: vues.disposition == "empile", timeout=3000)  # le choix revient avec la largeur
+    vues.bouton.click()
+    assert vues.disposition == "cote"
