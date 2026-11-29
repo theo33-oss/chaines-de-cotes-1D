@@ -281,17 +281,12 @@ details:not(.bandeau) > summary h3 { display: inline; margin: 0; padding: 0; bor
 .metrique strong { font-size: 1.4rem; }
 .metrique span { font-size: .8rem; color: var(--discret); }
 h3 { font-size: 1.1rem; padding-bottom: .125rem; border-bottom: 2px solid var(--bord); }
-details.info { margin-top: .25rem; margin-bottom: .25rem; }
-details.info > summary { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; margin: 0; list-style: none;
-  cursor: pointer; border: 1px solid var(--discret); border-radius: 50%; color: var(--discret); font-size: .85rem; font-weight: 700; }
-details.info > summary::-webkit-details-marker { display: none; }
-details.info[open] > summary { background: var(--discret); color: var(--carte); }
-details.info > p { margin: .375rem 0; max-width: 90ch; }
 
 /* bulles d'aide (survol, focus, toucher) : un petit « ? » signale qu'une explication existe, sauf sur les boutons et les liens */
 [data-aide]:not(button):not(a) { cursor: help; }
 [data-aide]:not(button):not(a)::after { content: "?"; margin-left: .375rem; padding: 0 .25rem; border: 1px solid currentColor; border-radius: 50%; font-size: .625rem; font-weight: 700; line-height: 1; vertical-align: .0625rem; opacity: .65; } /* en ligne : il reste collé au dernier mot */
 th[data-aide]:not(button)::after { margin-left: .25rem; }
+:is(h2, h3, summary)[data-aide]:not(button):not(a)::after { content: none; } /* titres : bulle au survol, sans « ? » */
 /* champ avec aide : le « ? » suit le libellé, le champ reste dessous sur toute la largeur */
 label[data-aide]:not(.case) { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); align-content: start; align-items: center; }
 label[data-aide]:not(.case)::after { grid-row: 1; grid-column: 2; }
@@ -521,7 +516,6 @@ label.case input, input[type="checkbox"], input[type="radio"] { flex: 0 0 auto; 
 @media (pointer: coarse) {
   summary { min-height: 2.5rem; }
   .lien-bouton, footer a, .pied-liens button { min-height: 2.5rem; display: inline-flex; align-items: center; }
-  details.info > summary { min-width: 2.5rem; min-height: 2.5rem; }
   button.secondaire { min-height: 2.5rem; min-width: 2.5rem; }
   .ia-bouton { min-height: 2.5rem; }
 }

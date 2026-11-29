@@ -408,7 +408,7 @@ const App = (() => {
     };
     document.addEventListener("mouseover", montrer);
     document.addEventListener("focusin", montrer);
-    for (const ev of ["focusout", "keydown", "scroll", "mouseleave"]) document.addEventListener(ev, cacher, true); // Échap ou saisie : la bulle s'efface
+    for (const ev of ["focusout", "keydown", "scroll", "mouseleave", "click"]) document.addEventListener(ev, cacher, true); // Échap ou saisie : la bulle s'efface
     for (const el of document.querySelectorAll("th")) if (!el.dataset.aide) aide(el);
   }
 
@@ -864,7 +864,7 @@ const App = (() => {
       annuler();
       titre = s;
       const d = s && s.parentElement;
-      if (!d || d.open || d.classList.contains("info")) return; // les « i » restent au clic
+      if (!d || d.open) return;
       attente = setTimeout(() => {
         if (!s.matches(":hover")) return;
         d.dataset.survol = "1";
@@ -999,6 +999,7 @@ const App = (() => {
   function volets(zone, sep, barre, cle, partDefaut) {
     const bCote = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit" });
     const bMoitie = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: "Moitié-moitié" });
+    bMoitie.dataset.aide = "Deux colonnes de même largeur.";
     barre.append(bCote, bMoitie);
     const lire = (k, defaut) => { try { return localStorage.getItem("chainecotes." + k + "." + cle) ?? defaut; } catch (e) { return defaut; } };
     const garder = (k, v) => { try { localStorage.setItem("chainecotes." + k + "." + cle, String(v)); } catch (e) { /* sans mémoire */ } };
@@ -1008,7 +1009,8 @@ const App = (() => {
       zone.classList.toggle("cote", cote);
       zone.style.setProperty("--part", String(part));
       sep.setAttribute("aria-valuenow", String(part));
-      bCote.textContent = cote ? "Empiler (saisie au-dessus du résultat)" : "Côte à côte (saisie | résultat)";
+      bCote.textContent = cote ? "Empiler" : "Côte à côte";
+      bCote.dataset.aide = cote ? "Saisie au-dessus, résultat en dessous." : "Saisie à gauche, résultat à droite.";
       bMoitie.hidden = !cote;
     };
     const poser = (p, memoriser = true) => { part = Math.max(25, Math.min(75, Math.round(p))); appliquer(); if (memoriser) garder("part", part); };
