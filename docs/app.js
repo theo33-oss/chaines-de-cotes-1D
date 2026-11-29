@@ -854,12 +854,12 @@ const App = (() => {
       return;
     }
     // Les téléchargements partent tout de suite, en parallèle du moteur Python ; ils sont lus plus tard, déjà arrivés.
-    // « no-cache » : le navigateur revalide à chaque visite (réponse 304 si rien n'a changé). Sans cela, GitHub Pages
-    // fait garder ces fichiers 10 minutes, et une page mise à jour recevrait l'ancien calcul.
-    const empreinteZip = document.querySelector('meta[name="zip"]')?.content || Date.now(); // adresse propre à ce zip : jamais un ancien
+    // Adresses propres à chaque contenu (?v=empreinte, posée dans la page par construire_web.py) : jamais un ancien calcul,
+    // et le service worker les relit dans sa copie sans redemander au serveur.
+    const empreinte = (nom) => document.querySelector(`meta[name="${nom}"]`)?.content || Date.now();
     const lire = (r, quoi) => { if (!r.ok) throw new Error(`${quoi} : réponse ${r.status}`); return r; }; // une page d'erreur n'est pas un zip
-    const archiveZip = fetch("chainecotes.zip?v=" + empreinteZip).then((r) => lire(r, "chainecotes.zip").arrayBuffer());
-    const textePont = fetch("pont.py", { cache: "no-cache" }).then((r) => lire(r, "pont.py").text());
+    const archiveZip = fetch("chainecotes.zip?v=" + empreinte("zip")).then((r) => lire(r, "chainecotes.zip").arrayBuffer());
+    const textePont = fetch("pont.py?v=" + empreinte("pont")).then((r) => lire(r, "pont.py").text());
     // plotly allégé (fabriqué par construire_web.py) : son nom change avec son contenu, le service worker le garde
     const archivePlotly = fetch(document.querySelector('meta[name="plotly"]')?.content).then((r) => lire(r, "plotly").arrayBuffer());
     archiveZip.catch(() => {}); // l'erreur est traitée à l'attente, plus bas

@@ -146,6 +146,7 @@ def versionner(m: re.Match) -> str:
 nouvelle = re.sub(r'(src|href)="((?:app\.js|style\.css|js/[a-z0-9]+\.js))(?:\?v=[0-9a-f]+)?"', versionner, page)
 # le zip est lu par app.js : son empreinte est posée dans une balise <meta> que le script relit
 nouvelle = re.sub(r'(<meta name="zip" content=")[^"]*(")', rf"\g<1>{empreinte('chainecotes.zip')}\g<2>", nouvelle)
+nouvelle = re.sub(r'(<meta name="pont" content=")[^"]*(")', rf"\g<1>{empreinte('pont.py')}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<meta name="plotly" content=")[^"]*(")', rf"\g<1>{plotly}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<meta name="build" content=")[^"]*(")', rf"\g<1>{build}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<span id="version">)[^<]*(</span>)', rf"\g<1>{version}\g<2>", nouvelle)

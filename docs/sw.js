@@ -1,11 +1,12 @@
 "use strict";
 // Service worker : le site reste utilisable sans Internet après une première visite.
-// Fichiers du site : réseau d'abord (toujours la dernière version), copie gardée pour le hors ligne.
+// Fichiers du site à adresse versionnée (?v=empreinte du contenu) : copie gardée d'abord, une nouvelle version a une autre adresse.
+// Les autres (la page elle-même…) : réseau d'abord (toujours la dernière version), copie gardée pour le hors ligne.
 // Bibliothèques (CDN : Pyodide, Plotly, html-to-image, paquets PyPI ; dossier paquets/ : plotly allégé) : copie gardée
 // d'abord, d'une version du site à l'autre.
 // Le numéro change avec construire_web.py (empreinte du zip, de app.js et de style.css) : les anciennes copies sont effacées.
 
-const VERSION = "chainecotes-1.1.0-0228b7a4";
+const VERSION = "chainecotes-1.1.0-936c11eb";
 const CDN_CACHE = "chainecotes-cdn"; // adresses à version figée : gardées d'une version du site à l'autre
 const CDN = ["https://cdn.jsdelivr.net/", "https://cdnjs.cloudflare.com/", "https://files.pythonhosted.org/", "https://pypi.org/"];
 
@@ -34,13 +35,17 @@ self.addEventListener("fetch", (e) => {
   } else if (url.startsWith(self.registration.scope)) {
     e.respondWith((async () => {
       const cache = await caches.open(VERSION);
+      if (/[?&]v=[0-9a-f]{8}$/.test(url)) {
+        const garde = await cache.match(req);
+        if (garde) return garde;
+      }
       try {
         const rep = await fetch(req);
         // ?verif= et ?maj= sont à usage unique (horodatage) : les garder ferait grossir le cache à chaque visite
         if (rep.ok && !/[?&](verif|maj)=/.test(url)) cache.put(req, rep.clone());
         return rep;
       } catch (err) {
-        // hors ligne : la copie gardée, sans tenir compte de ?maj= ou ?verif= ; le zip garde son ?v= (son empreinte)
+        // hors ligne : la copie gardée, sans tenir compte de la requête (?maj=, ?verif=, ?v=) ; sauf le zip, qui doit être le bon
         const garde = await cache.match(req, { ignoreSearch: !url.includes("chainecotes.zip") });
         if (garde) return garde;
         throw err;
