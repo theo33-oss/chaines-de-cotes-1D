@@ -1,89 +1,71 @@
+<div align="center">
+
 # Chaînes de cotes 1D
 
-**Le jeu entre deux pièces reste-t-il dans ses limites ?** Cet outil calcule une chaîne de cotes à une dimension et
-répond en une phrase : au pire des cas, en statistique, ou pas du tout, avec la cote sur laquelle agir en premier.
+### Le jeu entre deux pièces reste-t-il dans ses limites ?
 
-[![Ouvrir dans le navigateur](https://img.shields.io/badge/Ouvrir%20dans%20le%20navigateur-5C4B99?style=for-the-badge)](https://theo33-oss.github.io/chaines-de-cotes-1D/)
-[![Télécharger pour Windows](https://img.shields.io/badge/T%C3%A9l%C3%A9charger%20pour%20Windows-3D246C?style=for-the-badge)](https://github.com/theo33-oss/chaines-de-cotes-1D/releases/latest)
-[![Tests](https://github.com/theo33-oss/chaines-de-cotes-1D/actions/workflows/tests.yml/badge.svg)](https://github.com/theo33-oss/chaines-de-cotes-1D/actions/workflows/tests.yml)
-[![Dernière version](https://img.shields.io/github/v/release/theo33-oss/chaines-de-cotes-1D?label=derni%C3%A8re%20version&color=3D246C)](https://github.com/theo33-oss/chaines-de-cotes-1D/releases/latest)
-[![Licence PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-3D246C)](LICENSE)
+Chaînes de cotes à une dimension : un **verdict en une phrase**, la **cote sur laquelle agir en premier**
+et un dossier qui **refait le calcul à la main**. Tout est calculé sur votre ordinateur.
 
-![Page d'accueil : trois actions pour démarrer](docs/captures/accueil.jpg)
+**[Ouvrir dans le navigateur](https://theo33-oss.github.io/chaines-de-cotes-1D/)**
+&nbsp;·&nbsp;
+**[Télécharger l'installateur Windows](https://github.com/theo33-oss/chaines-de-cotes-1D/releases/download/v1.1.0/ChainesDeCotes_Installation_1.1.0.exe)** (189 Mo)
 
-## À quoi ça sert
+<sub>Version 1.1.0 · [Toutes les versions](https://github.com/theo33-oss/chaines-de-cotes-1D/releases) · [Limites](LIMITES.md) · [Licence PolyForm Noncommercial](LICENSE)</sub>
 
-- **Dimensionner un jeu** (un jeu axial, un serrage, un dépassement) à partir des cotes et des tolérances des pièces.
-- **Choisir entre sécurité et coût** : tolérances serrées et chères (pire des cas) ou plus larges avec un petit taux
-  de rebut accepté (statistique, Monte-Carlo).
-- **Savoir quelle cote pèse le plus**, pour ne resserrer que celle-là.
-- **Répartir les tolérances** pour tenir un jeu imposé, au moindre coût si besoin, et **justifier** le résultat par un
-  dossier de validation qui refait les calculs sans le solveur.
+<img src="docs/captures/accueil.jpg" alt="Page d'accueil : les actions pour démarrer" width="800">
+
+</div>
+
+## Pourquoi cet outil
+
+| | |
+|---|---|
+| **Dimensionner un jeu** | Jeu axial, serrage ou dépassement, à partir des cotes et des tolérances des pièces. Le verdict dit s'il tient au pire des cas, seulement en statistique, ou pas du tout. |
+| **Choisir entre sécurité et coût** | Tolérances serrées et chères (pire des cas), ou plus larges avec un petit taux de rebut accepté (statistique, Monte-Carlo). |
+| **Trouver la cote qui pèse** | Savoir quelle cote fait le plus varier le jeu, pour ne resserrer que celle-là. |
+| **Répartir et justifier** | Des tolérances qui tiennent un jeu imposé, au moindre coût si besoin, et un dossier de validation qui refait les calculs sans le solveur. |
 
 ## Essayer en 1 minute
 
-1. Ouvrez le [site](https://theo33-oss.github.io/chaines-de-cotes-1D/). Le premier chargement prend 10 à 30
-   secondes (Internet nécessaire), puis le message « Prêt » apparaît.
-2. Cliquez sur **Créer une étude guidée** pour être mené en cinq étapes, ou sur **Partir d'un exemple** puis
-   **Ouvrir dans Étude** sous la carte **Réducteur : jeu axial d'un arbre intermédiaire**.
-3. Lisez le verdict : le jeu ne tient pas au pire des cas (0,3000 à 0,8920 mm pour 0,20 à 0,85 mm demandés), mais tient
-   en statistique (Cpk 2,05). « Que faire ? » indique par quelle cote commencer.
-4. Passez d'un onglet à l'autre : résultats, statistiques (Monte-Carlo, inertiel), graphiques, sensibilité, explications
-   du calcul avec les formules remplies. **Enregistrer l'étude** produit le même fichier `.json` que l'application de
-   bureau.
+1. Ouvrez le **[site](https://theo33-oss.github.io/chaines-de-cotes-1D/)** (environ 5 à 10 secondes au premier
+   chargement sur une bonne connexion, plus sur un PC ou une connexion lents ; Internet nécessaire).
+2. Cliquez sur **Partir d'un exemple**, puis sur **Ouvrir dans Étude** sous la carte
+   **Réducteur : jeu axial d'un arbre intermédiaire**. Pour être mené en cinq étapes, choisissez
+   **Créer une étude guidée**.
+3. Lisez le verdict : le jeu ne tient pas au pire des cas (0,3000 à 0,8920 mm pour 0,20 à 0,85 mm demandés), mais
+   tient en statistique (Cpk 2,05). L'outil indique par quelle cote commencer.
+4. Parcourez les onglets **Résultats**, **Statistiques**, **Graphiques**, **Sensibilité** et
+   **Explications du calcul** (formules remplies). **Enregistrer l'étude** produit le même fichier `.json` que
+   l'application de bureau.
 
-![Parcours guidé, étape 4 : verdict en langage courant et conseils](docs/captures/guide.jpg)
+## En images
 
-## Deux façons de l'utiliser
+<table>
+  <tr>
+    <td align="center"><img src="docs/captures/guide.jpg" alt="Parcours guidé" width="290"><br><b>Parcours guidé</b></td>
+    <td align="center"><img src="docs/captures/resultats.jpg" alt="Résultats d'une étude" width="290"><br><b>Résultats</b></td>
+    <td align="center"><img src="docs/captures/montecarlo.jpg" alt="Tirage Monte-Carlo" width="290"><br><b>Monte-Carlo</b></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/captures/assistant.jpg" alt="Assistant de chaîne" width="450"><br><b>Assistant de chaîne</b></td>
+    <td align="center"><img src="docs/captures/telephone.jpg" alt="Résultats sur un téléphone" width="150"><br><b>Sur téléphone</b></td>
+  </tr>
+</table>
 
-| | Dans le navigateur | Sur le bureau (Windows) |
-|---|---|---|
-| Installation | aucune | un installateur à télécharger (Python compris) |
-| Démarrage | 10 à 30 secondes la première fois | quelques secondes |
-| Internet | au premier chargement | jamais après l'installation |
-| Données | restent dans votre navigateur | restent sur votre ordinateur |
-| En plus | lien de partage de l'étude (tout est dans l'adresse), « Mes études » gardées dans le navigateur, recherche (`/`), téléphone | dossiers PDF et Word, enregistrement direct sur le disque |
+## Ce qu'il y a dedans
 
-Dans les deux cas, **tout est calculé sur votre ordinateur** : aucune cote n'est envoyée sur Internet. Un fichier
-d'étude enregistré dans l'une des versions s'ouvre dans l'autre ; les champs que le site ne modifie pas (dérive,
-mesures d'atelier, levier, angle, géométrie) sont conservés et réenregistrés tels quels.
+| Menu | Pages |
+|---|---|
+| **Accueil** | Actions pour démarrer ; **Mes études** (copies nommées, favoris, export et import JSON) ; méthodes, outils et limites sous « En savoir plus » |
+| **Étude** | **Étude** : saisie (ISO 286, matériaux, effet thermique, décentrage), schéma et contrôles en direct, verdicts, Pareto, Monte-Carlo, sensibilité, explications, mode guidé |
+| | **Optimiser** : tolérances qui tiennent [Jmin ; Jmax] (égale, proportionnelle, qualité ISO la plus proche ou coût minimal par procédé), maillons figés, maillon de réglage, valeurs d'atelier gardées dans le navigateur |
+| | **Comparer** : jusqu'à 12 chaînes ou cotes condition côte à côte (écart à la référence, plages de jeu, Cpk, distributions, copie vers Excel, CSV, enregistrement), et deux scénarios A/B |
+| | **Dossier** : dossier de validation HTML, chaque grandeur refaite à la main puis comparée au solveur (32 contrôles sur le réducteur, références MATLAB comprises) |
+| **Mécanisme** | Plusieurs chaînes d'un même assemblage : tableau de bord des Cpk, chaîne la plus fragile, export CSV |
+| **Aides** | **Assistant de chaîne** (des pièces et de leurs contacts à la chaîne minimale, avec le plan), **Exemples** (9, avec leur méthodologie), **Ajustements** (ISO 286 classés selon la fonction, avec jeux et schéma), **Tables ISO 286** (écarts, IT, écarts fondamentaux), **Matériaux** (93 : α, domaine d'emploi, courbes de dilatation) |
 
-Les deux versions ont en commun le thème clair ou sombre, les bulles d'aide, la liste ISO 286 qui remplit ES et EI,
-dupliquer, monter ou descendre un maillon, la saisie « ±0,1 », la copie des tableaux vers Excel, le collage depuis
-Excel, l'export Excel à formules pour vérifier le calcul et la reprise de l'étude après une fermeture.
-
-Le bureau ajoute les dossiers PDF et Word avec images des graphiques, d'autres exports Excel (tableau de bord,
-cotation), la dérive et le re-réglage, les mesures de l'atelier (σ et moyenne), les coefficients de projection
-(levier, angle), les tolérances géométriques ISO 1101, l'import d'un fichier Excel de maillons et l'historique de
-révisions.
-
-<img src="docs/captures/telephone.jpg" alt="Résultats sur un téléphone" width="260">
-
-## Contenu
-
-Le menu du site a quatre entrées : Accueil, Étude, Mécanisme et Aides.
-
-| Menu | Page | Ce qu'elle fait |
-|---|---|---|
-| **Accueil** | | Trois actions pour démarrer ; « Mes études » (copies nommées, favoris, export et import JSON) ; méthodes, outils et limites d'usage sous « En savoir plus » |
-| **Étude** | Étude | Saisie de la chaîne (ISO 286, matériaux, effet thermique, décentrage), schéma et contrôles en direct, verdicts, Pareto, Monte-Carlo, sensibilité, explications pas à pas ; mode guidé en cinq étapes |
-| | Optimiser | Calcule les tolérances qui tiennent [Jmin ; Jmax] : égale, proportionnelle, qualité ISO la plus proche ou coût minimal par procédé ; maillons figés, maillon de réglage, valeurs d'atelier gardées dans le navigateur |
-| | Comparer | Jusqu'à 12 chaînes, ou plusieurs cotes condition sur les mêmes maillons, côte à côte : tableau comparatif (meilleure valeur, écart à la référence), plages de jeu, Cpk et distributions, copie vers Excel, CSV, comparaison enregistrable ; la comparaison de deux scénarios (A/B) reste dans un volet |
-| | Dossier | Dossier de validation HTML : chaque grandeur est refaite à la main puis comparée au solveur (32 contrôles sur le réducteur, références MATLAB comprises) |
-| **Mécanisme** | | Plusieurs chaînes d'un même assemblage calculées ensemble ; tableau de bord des Cpk, chaîne la plus fragile, export CSV |
-| **Aides** | Assistant de chaîne | Des pièces, de leurs cotes et de leurs contacts à la chaîne minimale, avec le plan |
-| | Exemples | 9 exemples avec leur méthodologie |
-| | Ajustements | Ajustements ISO 286 classés selon la fonction souhaitée, avec jeux et schéma |
-| | Tables ISO 286 | Calculatrice d'écarts, tableau des IT, écarts fondamentaux |
-| | Matériaux | 93 matériaux : α, domaine d'emploi, courbes de dilatation |
-
-L'application de bureau a le même bandeau, le même menu en haut et les mêmes noms de pages (« À propos » en plus, sous Aides).
-
-![Assistant de chaîne : plan des pièces et chaîne minimale](docs/captures/assistant.jpg)
-
-### Les méthodes
-
-| Méthode | Question à laquelle elle répond | Principe |
+| Méthode | Question | Principe |
 |---|---|---|
 | **Pire des cas** | Le jeu est-il garanti à 100 % ? | Toutes les cotes au plus mauvais en même temps : demi-dispersion Σ \|aᵢ\|·ITᵢ / 2 autour du jeu moyen |
 | **Statistique (RSS ± kσ)** | Quel taux de pièces hors tolérance ? | σᵢ = \|aᵢ\|·ITᵢ / 2k, σⱼ = √Σσᵢ², avec Cp, Cpk et ppm |
@@ -92,19 +74,42 @@ L'application de bureau a le même bandeau, le même menu en haut et les mêmes 
 
 Les tolérances viennent de l'ISO 286 (IT1 à IT18, positions a à zc et A à ZC) ou des écarts ES / EI saisis.
 
-![Histogramme Monte-Carlo et loi normale](docs/captures/montecarlo.jpg)
+## Navigateur ou bureau
 
-## Fiabilité et limites
+| | Navigateur | Bureau (Windows) |
+|---|---|---|
+| Installation | aucune | un installateur (Python compris) |
+| Démarrage | environ 5 à 10 s la première fois | quelques secondes |
+| Internet | au premier chargement, puis au premier dossier et au premier export Excel | jamais après l'installation |
+| Données | restent dans votre navigateur | restent sur votre ordinateur |
+| En plus | lien de partage (l'étude est dans l'adresse), « Mes études », recherche (`/`), téléphone | dossiers PDF et Word, enregistrement direct sur le disque |
 
-Les calculs sont vérifiés par plus de 4 400 tests automatiques, dont des comparaisons aux résultats de l'application
-MATLAB d'origine. Le dossier de validation refait chaque grandeur à la main et la compare au solveur.
-Ce que l'outil ne traite pas est écrit dans [LIMITES.md](LIMITES.md).
+Aucune cote n'est envoyée sur Internet. Une étude enregistrée dans une version s'ouvre dans l'autre ; les champs que
+le site ne modifie pas (dérive, mesures d'atelier, levier, angle, géométrie) sont conservés et réenregistrés tels quels.
+Le bureau a le même menu et les mêmes noms de pages, avec « À propos » en plus sous Aides.
 
-Outil pédagogique et d'aide à la cotation, fourni sans garantie : vérifiez les résultats avant tout usage réel.
+**Dans les deux versions** : thème clair ou sombre, bulles d'aide, liste ISO 286 qui remplit ES et EI, dupliquer ou
+déplacer un maillon, saisie « ±0,1 », copie des tableaux vers Excel, collage depuis Excel, export Excel à formules pour
+vérifier le calcul, reprise de l'étude après une fermeture.
+
+**En plus sur le bureau** : dossiers PDF et Word avec les images des graphiques, autres exports Excel (tableau de bord,
+cotation), dérive et re-réglage, mesures de l'atelier (σ et moyenne), coefficients de projection (levier, angle),
+tolérances géométriques ISO 1101, import d'un fichier Excel de maillons, historique de révisions.
+
+## Limites et avertissement
+
+Chaînes de cotes 1D est un **outil pédagogique et d'aide à la cotation**, fourni **sans garantie** : vérifiez les
+résultats avant tout usage réel. Il traite **une seule dimension**, avec des lois **normale, uniforme ou triangulaire
+indépendantes**.
+
+Plus de 4 400 tests automatiques contrôlent le calcul, dont des comparaisons aux résultats de l'application MATLAB
+d'origine. Le dossier de validation montre que le calcul est cohérent avec ses formules, pas que ces formules
+conviennent à votre cas. Ce que l'outil ne traite pas est écrit dans [LIMITES.md](LIMITES.md). Les changements de
+version sont dans [CHANGELOG.md](CHANGELOG.md).
 
 ## Pour les développeurs
 
-Depuis le code source, double-cliquer sur `1_Ouvrir_application.bat` (voir [`LISEZ-MOI.txt`](LISEZ-MOI.txt)), ou à la
+Depuis le code source, double-cliquer sur `1_Ouvrir_application.bat` (voir [LISEZ-MOI.txt](LISEZ-MOI.txt)), ou à la
 main :
 
 ```bash
@@ -115,15 +120,13 @@ python -m venv .venv
 .venv\Scripts\python -m pytest -q tests   # tests
 ```
 
-Site en local :
+Site en local, depuis la racine du dépôt, puis ouvrir <http://localhost:8000> :
 
 ```bash
 python -m http.server 8000 --directory docs
 ```
 
-puis ouvrir <http://localhost:8000>.
-
-| Dossier | Contenu |
+| Dossier ou fichier | Contenu |
 |---|---|
 | `application/chainecotes/core`, `services`, `plots` | le calcul, sans aucune interface |
 | `application/chainecotes/bureau` | l'application de bureau (PySide6) |
@@ -131,17 +134,28 @@ puis ouvrir <http://localhost:8000>.
 | `docs/` | le site publié par GitHub Pages ; `docs/pont.py` relie la page au calcul |
 | `construire_bureau.py`, `installateur.iss` | l'application autonome et l'installateur Windows |
 
-Le site exécute dans le navigateur, avec [Pyodide](https://pyodide.org), **le même code Python** que l'application de
-bureau : mêmes résultats, mêmes exemples, rien n'est réécrit en JavaScript. Après toute modification de
-`application/chainecotes`, de `application/data` ou de la page, `python construire_web.py` reconstruit le calcul et
-versionne les scripts. `python construire_bureau.py` fabrique l'application autonome et l'installateur ; sur GitHub, une étiquette `v*` les publie dans les Releases. Ce qui change à chaque version est dans [CHANGELOG.md](CHANGELOG.md). `application/tools/essai_pont.py` fait passer tous les exemples par les fonctions de la page, sans navigateur.
+Le site exécute avec [Pyodide](https://pyodide.org) **le même code Python** que l'application de bureau : rien n'est
+réécrit en JavaScript. Après toute modification de `application/chainecotes`, de `application/data` ou de la page,
+`python construire_web.py` reconstruit le calcul et versionne les scripts. `python construire_bureau.py` fabrique
+l'application autonome et l'installateur ; sur GitHub, une étiquette `v*` les publie dans les Releases.
+`application/tools/essai_pont.py` fait passer tous les exemples par les fonctions de la page, sans navigateur.
 
 ## Auteur et licence
 
 Projet de **Théo Brun**, portage en Python de son application MATLAB de chaînes de cotes. Tolérances ISO 286 reprises
 de MecaStruct RdM Pro ; coefficients de dilatation sourcés (NIST, Eurocodes, fiches de fabricants).
 Du même auteur : [MecaStruct RdM Pro](https://github.com/theo33-oss/MecaStruct), la résistance des matériaux et les
-éléments de machines, bâti de la même façon (site et application de bureau).
-
+éléments de machines (site et application de bureau).
 Licence [PolyForm Noncommercial 1.0.0](LICENSE) : usage non commercial autorisé ; usage commercial sur autorisation
 écrite préalable de l'auteur.
+
+---
+
+## In English
+
+**Chaînes de cotes 1D** is a one-dimensional tolerance stack-up calculator: worst case, statistical (RSS), Monte-Carlo
+and thermal expansion, with ISO 286 tolerances. It gives a plain-language verdict, shows which dimension to act on
+first and builds a validation report that redoes the calculation by hand. Calculations run locally, in your browser
+(Pyodide) or in a Windows desktop app; no dimension is sent to a server.
+**Educational tool, provided without warranty: always check the results.** Interface and docs are in French.
+Licence: PolyForm Noncommercial 1.0.0.
