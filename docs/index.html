@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="fdc0a1a6">
+<meta name="build" content="39639a52">
 <meta name="zip" content="049b93a7">
 <meta name="pont" content="e875a4c1">
 <meta name="moteur" content="3a280341">
@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=1f82fd40">
+<link rel="stylesheet" href="style.css?v=5320e47d">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -64,12 +64,8 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <h2>Nouvelle étude</h2>
       <p class="legende">Parcours guidé en cinq étapes pour mener une chaîne de cotes du jeu à garantir jusqu'au dossier à joindre à votre note de calcul.</p>
       <ol id="guide-etapes" class="etapes" aria-label="Étapes du parcours"></ol>
-      <h3 id="guide-titre"></h3>
+      <h3 id="guide-titre" tabindex="-1"></h3>
       <p id="guide-texte"></p>
-      <div class="ligne">
-        <button type="button" class="secondaire js-precedent">Précédent</button>
-        <button type="button" class="primaire js-suivant">Suivant</button>
-      </div>
     </div>
 
     <!-- sur grand écran, en mode expert : saisie à gauche, résultat à droite (séparateur et bouton posés par app.js) -->
@@ -367,8 +363,9 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       </section>
   </details>
 
-    <div class="ligne guide-seul" id="guide-bas">
+    <div class="guide-seul" id="guide-bas" role="group" aria-label="Parcours guidé">
       <button type="button" class="secondaire js-precedent">Précédent</button>
+      <span id="guide-position" role="status"></span>
       <button type="button" class="primaire js-suivant">Suivant</button>
     </div>
   </div>
@@ -538,6 +535,15 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
   <!-- ===== Page « Bibliothèque d'exemples » (js/exemples.js) ===== -->
   <div id="page-exemples" hidden>
     <h2 data-aide="« Ouvrir dans Étude » remplace l'étude en cours et lance le calcul.">Bibliothèque d'exemples</h2>
+    <div class="ligne ex-filtres">
+      <div id="ex-filtre" class="segments" role="group" aria-label="Filtrer par verdict au pire des cas">
+        <button type="button" data-filtre="" aria-pressed="true">Tous</button>
+        <button type="button" data-filtre="conforme" aria-pressed="false">Conformes</button>
+        <button type="button" data-filtre="nonconforme" aria-pressed="false">Non conformes</button>
+      </div>
+      <input id="ex-recherche" type="search" placeholder="Chercher un exemple" aria-label="Chercher un exemple" autocomplete="off">
+      <span id="ex-compte" class="legende" role="status"></span>
+    </div>
     <div id="exemples-liste" class="cartes"></div>
   </div>
 
@@ -665,22 +671,22 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 </footer>
 
 <script src="js/poignees.js?v=88dd2b19"></script>
-<script src="app.js?v=2e797fa9"></script>
+<script src="app.js?v=fd301dea"></script>
 <script src="js/jauge.js?v=c069328a"></script>
 <script src="js/accueil.js?v=c48ebf78"></script>
-<script src="js/chaine.js?v=bf0feda4"></script>
+<script src="js/chaine.js?v=b4d07db1"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
 <script src="js/mecanisme.js?v=c1c752ff"></script>
 <script src="js/dossier.js?v=865635e3"></script>
 <script src="js/assistant.js?v=fe496bc3"></script>
-<script src="js/exemples.js?v=d3b47ac5"></script>
+<script src="js/exemples.js?v=efd459f3"></script>
 <script src="js/ajustement.js?v=399f3691"></script>
 <script src="js/iso286.js?v=475f5b01"></script>
 <script src="js/materiaux.js?v=fe3e8335"></script>
 <script src="js/etudes.js?v=16fd01a9"></script>
 <script src="js/comparatif.js?v=9769dd2f"></script>
-<script src="js/recherche.js?v=245dc375"></script>
+<script src="js/recherche.js?v=915c8cd4"></script>
 <script>App.demarrer();</script>
 </body>
 </html>

@@ -365,7 +365,7 @@
   async function ouvrirLien() {
     const m = /^#etude=([A-Za-z0-9_-]+)$/.exec(location.hash);
     if (!m) return;
-    history.replaceState(null, "", location.href.split("#")[0]); // un F5 ne doit pas écraser les modifications faites ensuite
+    history.replaceState(history.state, "", location.href.split("#")[0]); // un F5 ne doit pas écraser les modifications faites ensuite
     try {
       const octets = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
       const p = JSON.parse(await lireLimite(new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw"))));
@@ -376,7 +376,7 @@
       apercu();
       messageFichier("succes", "Étude ouverte depuis un lien. Cliquez sur Calculer.");
     } catch (e) { messageFichier("erreur", "Lien illisible : " + e.message); }
-    App.afficherPage("analyser");
+    App.afficherPage("analyser", { remplacer: true }); // l'adresse du lien devient celle de l'étude
   }
 
   // ---------- problème ↔ saisie ----------
@@ -621,7 +621,10 @@
     const [d1, d2] = await Promise.all([demandeApercu(chaineCF(c, 1)), deux ? demandeApercu(chaineCF(c, 2)) : null]);
     const r1 = apercuUne(d1, lignes1, { verdict: "apercu-verdict", fig: "apercu-fig", legende: "apercu-legende" });
     const r2 = deux ? apercuUne(d2, lignes2, { verdict: "apercu-verdict2", fig: "apercu-fig2", legende: "apercu-legende2" }) : null;
-    if (!r1 || (deux && !r2)) return;
+    const complet = !!r1 && (!deux || !!r2), limites = conditionValide();
+    maillonsValides = complet && [r1, r2].filter(Boolean).every((r) => (!r.erreur || !limites) && !r.controles.some((x) => x.niveau === "erreur" && x.maillon !== null));
+    majEtapes();
+    if (!complet) return;
     const avec = (r, prefixe) => r.controles.map((x) => ({ ...x, message: prefixe + x.message }));
     $("controles").replaceChildren(...[...avec(r1, deux ? "CF1 : " : ""), ...(deux ? avec(r2, "CF2 : ") : [])].map((x) => {
       const li = document.createElement("li");
@@ -732,6 +735,7 @@
       $("decision-aller").onclick = () => {
         const ligne = [...document.querySelectorAll("#maillons tbody tr")].find((tr) => tr.querySelector(".m-nom").value === cause.nom);
         if (!ligne) return;
+        App.afficherPage("analyser", { focus: false }); // depuis un bloc : l'adresse revient à l'étude, « Précédent » y retourne
         $("b-maillons").open = true;
         ligne.scrollIntoView({ behavior: "smooth", block: "center" });
         (ligne.querySelector(".m-iso").value ? ligne.querySelector(".m-iso") : ligne.querySelector(".m-es")).focus();
@@ -849,6 +853,39 @@
     ["Dossier", "Complétez le cartouche, gardez une révision, puis enregistrez le dossier et l'étude."],
   ];
   const guide = { actif: false, etape: 0 };
+  const visitees = new Set(); // étapes déjà ouvertes dans cette étude
+  let maillonsValides = false; // d'après les contrôles du dernier aperçu
+
+  // Une limite au moins, des nombres, et Jmin pas au-dessus de Jmax.
+  function limitesValides(prefixe) {
+    const a = nombre($(prefixe + "-jmin").value), b = nombre($(prefixe + "-jmax").value);
+    return [a, b].every((v) => v === "" || typeof v === "number") && !(a === "" && b === "") && !(a !== "" && b !== "" && a > b);
+  }
+  const conditionValide = () => limitesValides("c") && (!$("deux-cf").checked || limitesValides("c2"));
+  // Données de chaque étape : valides ou non (la coche d'une étape faite en dépend).
+  const ETAPE_VALIDE = [
+    () => $("maillons").tBodies[0].rows.length > 0,
+    conditionValide,
+    () => maillonsValides && $("maillons").tBodies[0].rows.length > 0,
+    () => !$("resultats").hidden && $("resultat-ancien").hidden,
+    () => !$("dos-resultat").hidden && $("dos-ancien").hidden,
+  ];
+
+  // Coches de la barre d'étapes et bouton mis en avant : « Calculer » à l'étape 4 tant que le résultat manque, « Suivant » sinon.
+  function majEtapes() {
+    [...$("guide-etapes").children].forEach((li, i) => {
+      const courante = i === guide.etape;
+      const faite = !courante && (i < guide.etape || visitees.has(i)) && ETAPE_VALIDE[i]();
+      li.classList.toggle("faite", faite);
+      li.firstChild.setAttribute("aria-current", courante ? "step" : "false");
+      li.firstChild.setAttribute("aria-label", `Étape ${i + 1} : ${ETAPES[i][0]}${faite ? " (faite)" : ""}`);
+    });
+    const aCalculer = guide.actif && guide.etape === 3 && !ETAPE_VALIDE[3]();
+    const mettreEnAvant = (b, oui) => { b.classList.toggle("primaire", oui); b.classList.toggle("secondaire", !oui); };
+    for (const b of document.querySelectorAll("#guide-bas .js-suivant")) mettreEnAvant(b, !aCalculer && !b.disabled);
+    mettreEnAvant($("calculer"), !guide.actif || aCalculer);
+    App.majPrimaire();
+  }
 
   function majGuide() {
     const page = $("page-analyser");
@@ -858,23 +895,33 @@
       el.classList.toggle("etape-courante", courante);
       if (courante && guide.actif && el.tagName === "DETAILS") el.open = true; // un bandeau replié reste lisible dans le parcours guidé
     }
-    $("guide-etapes").replaceChildren(...ETAPES.map(([titre], i) => {
-      const li = document.createElement("li");
-      const b = Object.assign(document.createElement("button"), { type: "button", textContent: `${i + 1}. ${titre}` });
-      b.setAttribute("aria-current", String(i === guide.etape ? "step" : "false"));
-      b.addEventListener("click", () => allerEtape(i));
-      li.append(b);
-      return li;
-    }));
-    $("guide-titre").textContent = `Étape ${guide.etape + 1} sur ${ETAPES.length} : ${ETAPES[guide.etape][0]}`;
+    const liste = $("guide-etapes");
+    if (!liste.childElementCount) { // construite une fois : le focus reste sur le bouton cliqué
+      liste.replaceChildren(...ETAPES.map(([titre], i) => {
+        const li = document.createElement("li");
+        const b = Object.assign(document.createElement("button"), { type: "button" });
+        b.innerHTML = `<span class="num" aria-hidden="true">${i + 1}</span><span class="nom">${titre}</span>`; // textes écrits ici
+        b.addEventListener("click", () => allerEtape(i));
+        li.append(b);
+        return li;
+      }));
+    }
+    if (guide.actif) visitees.add(guide.etape);
+    $("guide-titre").textContent = ETAPES[guide.etape][0];
+    $("guide-position").textContent = `Étape ${guide.etape + 1} sur ${ETAPES.length}`;
     $("guide-texte").innerHTML = ETAPES[guide.etape][1]; // textes écrits ici, sans donnée de l'utilisateur
-    for (const b of page.querySelectorAll(".js-precedent")) b.disabled = guide.etape === 0;
-    for (const b of page.querySelectorAll(".js-suivant")) b.disabled = guide.etape === ETAPES.length - 1;
+    const precedent = page.querySelector(".js-precedent"), suivant = page.querySelector(".js-suivant"), focus = document.activeElement;
+    precedent.disabled = guide.etape === 0;
+    suivant.disabled = guide.etape === ETAPES.length - 1;
+    // au clavier, au bout du parcours : le focus passe à l'autre bouton au lieu de se perdre
+    if ((focus === precedent || focus === suivant) && focus.disabled) (focus === precedent ? suivant : precedent).focus({ preventScroll: true });
     // l'interrupteur « Guidé / Expert » de la barre collante suit le mode
     for (const b of document.querySelectorAll("#menu .modes button")) b.setAttribute("aria-pressed", String((b.dataset.mode === "guide") === guide.actif));
+    majEtapes();
   }
 
   function allerEtape(i) {
+    App.noterAdresse();
     guide.etape = Math.min(Math.max(i, 0), ETAPES.length - 1);
     majGuide();
     window.scrollTo(0, 0);
@@ -882,6 +929,8 @@
   }
 
   function modeGuide(actif, etape = 0) {
+    App.noterAdresse();
+    if (actif && etape === 0) visitees.clear(); // nouveau parcours
     guide.actif = actif;
     guide.etape = etape;
     majGuide();
@@ -890,9 +939,22 @@
   // Interrupteur de la barre collante : change de mode sans revenir à la première étape.
   function basculerMode(actif) {
     if (guide.actif === actif) return;
+    App.noterAdresse();
     guide.actif = actif;
     if (actif) allerEtape(guide.etape);
     else { majGuide(); window.scrollTo(0, 0); }
+  }
+
+  // Adresse « #/etude » (i = null) ou « #/etude/etape-n » (ouverture, « Précédent », « Suivant ») : remet le mode et l'étape.
+  // Le calcul de l'étape 4 n'est refait que si le résultat manque ou date, après le premier aperçu.
+  function ouvrirEtape(i) {
+    if (i === null) return basculerMode(false);
+    if (guide.actif && guide.etape === i) return;
+    guide.actif = true;
+    guide.etape = i;
+    majGuide();
+    window.scrollTo(0, 0);
+    if (i === 3) Promise.resolve(premier).then(() => { if (guide.actif && guide.etape === 3 && !ETAPE_VALIDE[3]()) calculer(); }, () => {});
   }
 
   async function ouvrirFichier(fichier) {
@@ -1221,6 +1283,11 @@
     $("guide-vers-dossier").addEventListener("click", () => App.afficherPage("dossier"));
     $("guide-enregistrer").addEventListener("click", enregistrer);
     majGuide();
+    // résultat ou dossier affiché, retiré ou devenu ancien : coches et bouton mis en avant suivent
+    const suivi = new MutationObserver(majEtapes);
+    for (const id of ["resultats", "resultat-ancien", "dos-resultat", "dos-ancien"]) suivi.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
+    // la barre du parcours, fixée en bas de la fenêtre : sa hauteur est réservée sous la page (0 quand elle est cachée)
+    new ResizeObserver(() => document.documentElement.style.setProperty("--bas-guide", $("guide-bas").offsetHeight + "px")).observe($("guide-bas"));
     $("thermique").addEventListener("change", () => { colonnesThermiques(); apercuDiffere(); });
     $("r-mode").addEventListener("change", colonnesThermiques);
     $("representation").addEventListener("change", colonnesThermiques); // l'aperçu suit (écouteur « change » de la page)
@@ -1333,6 +1400,13 @@
     majBoutonsCalcul, // ce bouton est refait avec la barre : il reprend l'état du calcul en cours
     guide: modeGuide, // modeGuide(true, 0) : parcours guidé à l'étape 1 ; modeGuide(false) : mode expert
     basculerMode,
+    etape: () => (guide.actif ? guide.etape : null), // pour l'adresse de la page
+    ouvrirEtape,
+    // saut vers un bloc : en mode guidé, l'étape qui le contient s'ouvre
+    montrerEtape(el) {
+      const n = Number(el.dataset.etape);
+      if (guide.actif && n && n - 1 !== guide.etape) allerEtape(n - 1);
+    },
     ouvrirFichier: () => $("fichier").click(),
     // Remplace l'étude par un problème (dict du pont) et lance le calcul.
     charger(probleme) {

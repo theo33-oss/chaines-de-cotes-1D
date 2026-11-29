@@ -5,6 +5,13 @@ l'installateur Windows de chaque version est dans les [Releases](https://github.
 
 ## Non publié
 
+Site : navigation et agencement
+- Une adresse par page (`#/etude`, `#/exemples`, `#/etude/etape-3`…) : « Précédent » et « Suivant » du navigateur, actualisation, favoris et liens ouvrent la bonne page, à la hauteur quittée au retour ; adresse inconnue : accueil. Les liens d'étude `#etude=…` fonctionnent comme avant ; aucune donnée de l'étude dans les adresses de page.
+- Parcours guidé : barre d'étapes à numéros reliés, avec une coche sur une étape faite dont les données sont valides ; « Précédent », « Étape n sur 5 » et « Suivant » dans une seule barre fixée en bas ; un seul bouton mis en avant à la fois.
+- Exemples : cartes compactes (verdict, description courte, cote condition, « Ouvrir dans Étude »), description, source, maillons et schéma repliés ; filtres « Tous », « Conformes », « Non conformes » et recherche.
+- Contours des champs, des boutons et soulignements de titres adoucis (contraste d'au moins 3:1 pour les champs).
+- Téléphone en très grande taille : la page ne défile plus de quelques pixels de côté.
+
 Site : résultats de l'étude
 - Jauge sous le verdict : limites Jmin et Jmax, zone conforme et hors limites, plage au pire des cas, plage statistique (et celle de la moyenne du procédé s'il est décentré), jeu moyen ; l'échelle est coupée et signalée quand une limite est très loin du jeu.
 - Verdict : une icône par niveau ; après un calcul demandé, apparition douce (pas avec les animations réduites).

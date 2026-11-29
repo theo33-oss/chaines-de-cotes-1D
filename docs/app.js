@@ -781,7 +781,10 @@ const App = (() => {
   const reposNavigateur = () => new Promise((fin) => (window.requestIdleCallback ? requestIdleCallback(fin, { timeout: 400 }) : setTimeout(fin, 30)));
 
   let courantePrecedente = null;
-  function afficherPage(id) {
+  // defiler : faux quand l'appelant place lui-même la page ; focus : faux pour un saut à l'intérieur de la page Étude ;
+  // remplacer : l'adresse remplace l'entrée courante de l'historique au lieu d'en ajouter une.
+  function afficherPage(id, { defiler = true, focus = true, remplacer = false } = {}) {
+    noterAdresse(remplacer); // avant tout changement : la position quittée est gardée
     const page = pages.find((p) => p.id === id);
     const bloc = page && !page.module ? $("page-" + id) : null;
     if (page && bloc && !pretes.has(id) && !bloc.inert) {
@@ -802,7 +805,10 @@ const App = (() => {
       });
     }
     const ecran = page && page.dans ? page.dans : id; // les blocs de l'étude s'affichent dans la page Étude
+    const avant = pages.find((p) => p.id === courante);
+    const autreEcran = ecran !== ((avant && avant.dans) || courante);
     for (const p of pages) if (!p.dans && !p.module) $("page-" + p.id).hidden = p.id !== ecran;
+    if (defiler && autreEcran && !(page && page.dans)) window.scrollTo({ top: 0, behavior: "instant" }); // nouvelle page : en haut
     if (AIDES.includes(id)) derniereAide = id;
     courante = id;
     $("etude-cours").hidden = !(actif && UTILISENT_ETUDE.includes(id));
@@ -811,7 +817,7 @@ const App = (() => {
       $("etude-texte").textContent = `Étude en cours : « ${p.condition.nom || "sans nom"} », ${p.maillons.length} maillon(s).`;
     }
     majMenu();
-    if (actif && courantePrecedente !== id) { // navigation : le focus va au titre de la page (lecteur d'écran, clavier)
+    if (actif && focus && courantePrecedente !== id) { // navigation : le focus va au titre de la page (lecteur d'écran, clavier)
       const h = [...$("page-" + (page && page.dans ? id : ecran)).querySelectorAll("h2, summary h2")].find((x) => x.offsetParent !== null);
       if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
     }
@@ -823,8 +829,105 @@ const App = (() => {
       const el = $("page-" + id);
       el.open = true;
       if (page.afficher) page.afficher();
-      requestAnimationFrame(() => allerBandeau(el));
+      if (defiler) requestAnimationFrame(() => allerBandeau(el));
     } else if (page && page.afficher) page.afficher(); // la page se remet à jour d'après l'étude en cours
+  }
+
+  // Saut vers un bloc de la page Étude (sommaire, recherche) : même chemin que les pages ; en mode guidé, l'étape du bloc
+  // s'ouvre. Faux si le bloc n'a encore rien à montrer.
+  function allerSection(id) {
+    if (courante !== "analyser") afficherPage("analyser", { focus: false });
+    const el = $(id);
+    if (!el || el.hidden) return false;
+    exposition.analyser.montrerEtape(el);
+    if (el.tagName === "DETAILS") el.open = true;
+    requestAnimationFrame(() => allerBandeau(el));
+    return true;
+  }
+
+  // ---------- adresses : une par page (« #/exemples »), pour « Précédent », « Suivant », l'actualisation et les favoris ----------
+
+  // Une adresse ne désigne qu'un écran (page, mode, étape), jamais l'étude. « #etude=… » (étude partagée) est lue par chaine.js.
+  const ADRESSES = { accueil: "", analyser: "#/etude", repartir: "#/etude/optimiser", comparer: "#/etude/comparer", dossier: "#/etude/dossier" };
+  const adressePage = (id) => ADRESSES[id] ?? "#/" + id;
+  const urlDe = (ancre) => location.pathname + location.search + ancre;
+  const nouvelleEntree = () => performance.timeOrigin + performance.now();
+
+  function adresseCourante() {
+    const etape = courante === "analyser" ? exposition.analyser?.etape() : null;
+    return etape === null || etape === undefined ? adressePage(courante) : "#/etude/etape-" + (etape + 1);
+  }
+
+  // { page, etape } désigné par une ancre ; null : adresse inconnue.
+  function lireAdresse(ancre) {
+    const a = ancre.replace(/\/+$/, "");
+    if (a === "" || a === "#") return { page: "accueil" };
+    const e = /^#\/etude\/etape-([1-5])$/.exec(a);
+    if (e) return { page: "analyser", etape: Number(e[1]) - 1 };
+    const p = pages.find((x) => !x.module && adressePage(x.id) === a);
+    return p ? { page: p.id } : null;
+  }
+
+  let routage = false; // l'adresse suit l'écran (après la préparation de l'accueil et de l'étude)
+  let entree = 0; // entrée de l'historique affichée
+  let enAttente = null; // changement à inscrire : { y, titre, remplacer }
+  const defilements = new Map(); // position de défilement de chaque entrée quittée
+
+  // À appeler AVANT de changer de page, de mode ou d'étape : une seule entrée par geste, même s'il change plusieurs choses.
+  function noterAdresse(remplacer = false) {
+    if (!routage) return;
+    if (!enAttente) {
+      enAttente = { y: scrollY, titre: document.title, remplacer };
+      queueMicrotask(ecrireAdresse);
+    } else if (remplacer) enAttente.remplacer = true;
+  }
+
+  function ecrireAdresse() {
+    const { y, titre, remplacer } = enAttente;
+    enAttente = null;
+    const ancre = adresseCourante();
+    if (ancre === location.hash) return; // même écran : pas de nouvelle entrée
+    if (remplacer) { history.replaceState({ cc: entree, y: 0 }, "", urlDe(ancre)); return; }
+    const nouveau = document.title;
+    document.title = titre; // l'entrée quittée garde son titre dans l'historique du navigateur
+    history.replaceState({ cc: entree, y }, "");
+    defilements.set(entree, y);
+    entree = nouvelleEntree();
+    history.pushState({ cc: entree, y: 0 }, "", urlDe(ancre));
+    document.title = nouveau;
+  }
+
+  // Affiche l'écran désigné par l'adresse (ouverture, « Précédent », « Suivant », adresse tapée), sans créer d'entrée.
+  // y : position à retrouver ; null : arrivée normale sur la page.
+  function ouvrirAdresse(y = null) {
+    let cible = lireAdresse(location.hash);
+    if (!cible) { // adresse inconnue : accueil
+      cible = { page: "accueil" };
+      history.replaceState(history.state, "", urlDe(""));
+    }
+    routage = false;
+    try {
+      afficherPage(cible.page, { defiler: y === null });
+      if (cible.page === "analyser") exposition.analyser.ouvrirEtape(cible.etape ?? null);
+    } finally { routage = true; }
+    if (y !== null) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" })));
+  }
+
+  function suivreHistorique() {
+    history.scrollRestoration = "manual";
+    entree = history.state?.cc ?? nouvelleEntree();
+    history.replaceState({ cc: entree, y: 0 }, "");
+    window.addEventListener("popstate", () => {
+      if (!routage) return;
+      defilements.set(entree, scrollY);
+      const etat = history.state;
+      entree = etat?.cc ?? nouvelleEntree();
+      if (!etat) history.replaceState({ cc: entree, y: 0 }, "");
+      const ancre = location.hash;
+      if (ancre.startsWith("#etude=")) return; // étude partagée : ouverte par chaine.js
+      if (ancre && !ancre.startsWith("#/") && document.getElementById(ancre.slice(1))) return; // ancre interne : même page
+      ouvrirAdresse(defilements.get(entree) ?? etat?.y ?? 0);
+    });
   }
 
   // Remet à jour les blocs ouverts de l'étude (Optimiser, Comparer, Dossier) d'après l'étude en cours.
@@ -878,7 +981,7 @@ const App = (() => {
       sous.replaceChildren(calculer, modes, ...SOMMAIRE.map(([cible, titre]) => bouton(titre, () => {
         const page = pages.find((p) => "page-" + p.id === cible);
         if (page) afficherPage(page.id);
-        else allerBandeau($(cible));
+        else allerSection(cible);
       }, false)));
     } else if (h === "aides") {
       sous.replaceChildren(...AIDES.map((id) => bouton(pages.find((p) => p.id === id).titre, () => { afficherPage(id); window.scrollTo(0, 0); }, id === courante)));
@@ -889,14 +992,15 @@ const App = (() => {
     if (!sous.hidden) indiceDefilement(sous);
   }
 
-  // Un seul « Calculer » mis en avant : quand celui de la page (ou d'« Optimiser les tolérances ») est à l'écran, celui de
-  // la barre passe en secondaire.
+  // Un seul bouton mis en avant : celui de la barre passe en secondaire quand le « Calculer » de la page (ou d'« Optimiser
+  // les tolérances ») est à l'écran, et en mode guidé (le parcours met en avant l'action de l'étape).
   const calculerEnVue = new Set();
   function majPrimaire() {
     const b = document.querySelector("#menu .calculer-barre");
     if (!b) return;
-    b.classList.toggle("primaire", !calculerEnVue.size);
-    b.classList.toggle("secondaire", calculerEnVue.size > 0);
+    const second = calculerEnVue.size > 0 || (!$("page-analyser").hidden && $("page-analyser").classList.contains("guidee"));
+    b.classList.toggle("primaire", !second);
+    b.classList.toggle("secondaire", second);
   }
   let observateurCalculer = null;
   function suivreCalculer() { // refait quand la barre change de hauteur : un bouton caché dessous ne compte pas
@@ -1252,9 +1356,13 @@ const App = (() => {
     for (const id of ["maillons", "as-cotes", "as-contacts"]) Poignees.tableau($(id).parentElement, id);
     Poignees.tableau($("cmp-tableau"), "comparatif");
     bulles();
-    afficherPage("accueil"); // l'accueil se lit pendant le chargement ; ses boutons s'activent à la fin
+    suivreHistorique();
+    // l'accueil se lit pendant le chargement (ses boutons s'activent ensuite) ; une adresse d'une autre page attend un instant
+    const arrivee = lireAdresse(location.hash);
+    if (!arrivee || arrivee.page === "accueil") afficherPage("accueil");
     $("etude-modifier").addEventListener("click", () => afficherPage("analyser"));
     if (!exposition.analyser) { // un bloqueur de publicité ou un cache périmé a retenu un script
+      afficherPage("accueil");
       $("etat").className = "message erreur";
       $("etat-texte").textContent = "Un script de la page n'a pas été chargé. Rechargez avec Ctrl+F5 ; si un bloqueur de publicité est actif, désactivez-le pour cette page.";
       $("avance").hidden = true; clearInterval(horloge);
@@ -1281,13 +1389,16 @@ const App = (() => {
     try {
       await chronometre("pages", async () => { for (const p of pages.filter((x) => x.id === "accueil" || x.id === "analyser")) await preparer(p); });
     } catch (e) {
+      afficherPage("accueil");
       erreurChargement(e);
       return;
     }
     actif = true;
     for (const b of document.querySelectorAll("#menu button, #page-accueil button")) b.disabled = false;
     majMenu();
-    exposition.analyser.ouvrirLien(); // lien « #etude=… » : ouvert avant toute saisie
+    routage = true;
+    if (location.hash.startsWith("#etude=")) exposition.analyser.ouvrirLien(); // étude partagée : ouverte avant toute saisie
+    else ouvrirAdresse(); // la page désignée par l'adresse (actualisation, favori, lien)
     try {
       Object.assign(mesures, await moteurPret);
       await plotlyPret;
@@ -1318,6 +1429,6 @@ const App = (() => {
     })();
   }
 
-  const exposition = { $, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, majBlocs, demarrer, allerBandeau, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
+  const exposition = { $, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, allerSection, noterAdresse, majPrimaire, majBlocs, demarrer, allerBandeau, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
   return exposition; // les pages ajoutent leurs propres points d'entrée (App.analyser)
 })();

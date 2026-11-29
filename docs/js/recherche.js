@@ -8,12 +8,7 @@
   const sansAccent = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
   const etape = (id) => () => {
-    App.afficherPage("analyser");
-    const el = $(id);
-    if (!el) return;
-    if (el.hidden) { App.messageFlottant("Pas encore de résultat : cliquez sur « Calculer » dans la page Étude.", "info"); return; }
-    if (el.tagName === "DETAILS") el.open = true;
-    requestAnimationFrame(() => el.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (!App.allerSection(id)) App.messageFlottant("Pas encore de résultat : cliquez sur « Calculer » dans la page Étude.", "info");
   };
   const page = (id) => () => App.afficherPage(id);
 

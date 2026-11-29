@@ -1,5 +1,6 @@
 /* Couleurs : les mêmes que MecaStruct RdM Pro (docs/style.css de son dépôt), en clair et en sombre.
-   --bord : contour discret des cartes ; --bord-fort : champs, boutons et barre de menu. */
+   --bord : contour discret des cartes et soulignements de titres ; --contour : champs, boutons et barre de menu (contraste
+   d'au moins 3:1 sur tous les fonds) ; --bord-fort : fenêtres et messages posés par-dessus la page. */
 :root {
   color-scheme: light;
   --fond: #F6F4FA;
@@ -7,6 +8,7 @@
   --encre: #2A1B4A;
   --bord: #C9C1E0;
   --bord-fort: #5C4B99;
+  --contour: #8578B2;
   --accent: #5C4B99;
   --sur-accent: #FFFFFF;
   --discret: #5E5577;
@@ -30,6 +32,7 @@
   --encre: #EDE6F7;
   --bord: #3A3254;
   --bord-fort: #9F91CC;
+  --contour: #8174B2;
   --accent: #7A68C0;
   --discret: #B7ABD8;
   --bandeau: #2C2348;
@@ -54,7 +57,8 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  padding: 0 16px 5.5rem; /* de la place sous le pied de page pour le bouton flottant « Demander à une IA » */
+  /* de la place sous le pied de page pour le bouton flottant « Demander à une IA » ; --bas-guide : barre du parcours guidé */
+  padding: 0 16px calc(5.5rem + var(--bas-guide, 0px));
   background: var(--fond);
   color: var(--encre);
   font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
@@ -86,14 +90,14 @@ input, select, button {
   font: inherit;
   color: var(--encre);
   background: var(--carte);
-  border: 1px solid var(--bord-fort);
+  border: 1px solid var(--contour);
   border-radius: 4px;
   padding: .375rem .5rem;
   min-height: 2.5rem;
 }
 input, select { width: 100%; }
 button { cursor: pointer; width: auto; }
-button.primaire { background: var(--accent); color: var(--sur-accent); font-weight: 600; padding: .5rem 1.75rem; }
+button.primaire { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 600; padding: .5rem 1.75rem; }
 button:disabled { opacity: .55; cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
@@ -119,9 +123,9 @@ td:nth-child(2), td:nth-child(7) { min-width: 6.875rem; }
 .metrique strong { font-size: 1.2rem; }
 
 #onglets { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: 1rem; }
-#onglets button[aria-selected="true"] { background: var(--accent); color: var(--sur-accent); }
+#onglets button[aria-selected="true"] { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); }
 .figure { background: var(--figure-fond); border: 1px solid var(--bord); border-radius: 4px; min-height: 7.5rem; overflow: hidden; margin-top: .5rem; contain: inline-size; } /* la figure suit son cadre sans jamais l'élargir */
-#panneau { border: 1px solid var(--bord-fort); border-radius: 4px; padding: .25rem .75rem .75rem; background: var(--carte); }
+#panneau { border: 1px solid var(--contour); border-radius: 4px; padding: .25rem .75rem .75rem; background: var(--carte); }
 #panneau h3 { font-size: 1.05rem; margin: 1.25rem 0 .375rem; }
 #panneau table { min-width: 0; }
 #panneau .legende { margin-top: .5rem; }
@@ -153,6 +157,30 @@ h4 { margin: .25rem 0 .5rem; font-size: 1rem; }
 .carte h3 { margin-top: .75rem; }
 .carte table, #iso-it table, #iso-fond table, #iso-delta table, #mat-tableau table, #mat-sources table, #aj-candidats table { min-width: 0; }
 .carte ol { padding-left: 1.375rem; }
+/* bibliothèque d'exemples : filtres, puis des cartes compactes (tableau, source et schéma repliés) */
+.ex-filtres { margin: .5rem 0 .75rem; }
+.ex-filtres input { width: auto; flex: 0 1 18rem; min-width: 0; }
+.ex-filtres .legende { margin: 0; }
+.segments { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--contour); border-radius: 8px; overflow: hidden; }
+.segments button { border: 0; border-radius: 0; }
+.segments button + button { border-left: 1px solid var(--contour); }
+.segments button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); font-weight: 600; }
+.segments button:focus-visible { outline-offset: -3px; }
+#exemples-liste { grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: .75rem; }
+.exemple { display: flex; flex-direction: column; align-items: flex-start; padding: .625rem .875rem .75rem; }
+.exemple h3 { margin: 0 0 .375rem; padding: 0; border: 0; font-size: 1.05rem; line-height: 1.35; }
+.pastille { margin: 0 0 .375rem; padding: .0625rem .625rem; border: 1px solid currentColor; border-radius: 999px; font-size: .8rem; font-weight: 600; background: var(--ok-fond); color: var(--ok-texte); }
+.pastille.erreur { background: var(--err-fond); color: var(--err-texte); }
+.pastille.avertissement { background: var(--warn-fond); color: var(--warn-texte); }
+.ex-court { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 .375rem; font-size: .9rem; color: var(--discret); }
+.ex-condition { margin: 0 0 .5rem; font-size: .9rem; overflow-wrap: anywhere; }
+.exemple > button { margin-bottom: .125rem; }
+/* plis d'une carte : une simple ligne séparée par un filet, sans carte dans la carte (#… : passe devant les règles des blocs) */
+#exemples-liste .exemple > details { align-self: stretch; min-width: 0; margin: 0; border: 0; border-top: 1px solid var(--bord); border-radius: 0; background: none; }
+#exemples-liste .exemple > button + details { margin-top: .5rem; }
+#exemples-liste .exemple > details > summary { margin: 0; padding: .3125rem 0; border: 0; font-size: .9rem; font-weight: 600; }
+#exemples-liste .exemple > details > :not(summary) { margin-left: 0; margin-right: 0; }
+#exemples-liste .exemple > details:last-child > summary { padding-bottom: 0; }
 label.large { margin: .75rem 0; max-width: 26.25rem; }
 fieldset.familles { border: 1px solid var(--bord); border-radius: 4px; margin: .5rem 0; padding: .375rem .75rem; }
 fieldset.familles > div { display: flex; flex-wrap: wrap; gap: .25rem 1.125rem; }
@@ -170,8 +198,29 @@ footer { margin-top: 2.5rem; border-top: 1px solid var(--bord); padding-top: .5r
 #page-analyser.guidee [data-etape]:not(.etape-courante) { display: none !important; }
 #page-analyser.guidee .expert-seul { display: none !important; }
 #page-analyser.guidee #b-maillons:not(.etape-courante) ~ #separateur { display: none !important; } /* pas de séparateur sans ses deux volets */
-.etapes { display: flex; flex-wrap: wrap; gap: .375rem; list-style: none; padding: 0; margin: .75rem 0; }
-.etapes button[aria-current="step"] { background: var(--accent); color: var(--sur-accent); }
+/* barre d'étapes : numéros reliés, étape courante remplie, coche sur une étape faite */
+.etapes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; padding: 0; margin: .75rem 0; max-width: 56rem; }
+main .etapes li { position: relative; max-width: none; }
+.etapes li + li::before { content: ""; position: absolute; top: 1.1875rem; left: calc(-50% + 1.375rem); right: calc(50% + 1.375rem); height: 2px; background: var(--contour); }
+.etapes li.faite + li::before { background: var(--accent); }
+.etapes button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .25rem; width: 100%; height: 100%; padding: .25rem .0625rem; border-color: transparent; background: transparent; font-size: .85rem; line-height: 1.25; overflow-wrap: anywhere; }
+.etapes .num { position: relative; display: grid; place-items: center; width: 2rem; height: 2rem; border: 2px solid var(--contour); border-radius: 50%; background: var(--carte); font-size: .95rem; font-weight: 700; }
+.etapes button[aria-current="step"] { font-weight: 700; }
+.etapes button[aria-current="step"] .num { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.etapes li.faite .num { border-color: var(--accent); font-size: 0; }
+.etapes li.faite .num::after { content: ""; width: .4rem; height: .8rem; margin-top: -.2rem; border: solid var(--encre); border-width: 0 .1875rem .1875rem 0; transform: rotate(45deg); }
+/* « Précédent », « Étape n sur 5 », « Suivant » : une seule barre, fixée en bas de la fenêtre */
+#guide-bas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: center; justify-content: center; gap: 1.25rem; padding: .5rem 16px calc(.5rem + env(safe-area-inset-bottom, 0px)); background: var(--carte); border-top: 1px solid var(--contour); box-shadow: 0 -2px 8px rgba(0, 0, 0, .08); }
+#guide-bas button { min-width: 8rem; }
+#guide-position { min-width: 7.5rem; text-align: center; font-size: .9rem; white-space: nowrap; }
+@media (max-width: 640px) {
+  .etapes button { font-size: .72rem; }
+  #guide-bas { justify-content: space-between; gap: .5rem; padding-left: 10px; padding-right: 10px; }
+  #guide-bas button { flex: 0 1 7.5rem; min-width: 0; padding-left: .25rem; padding-right: .25rem; }
+  #guide-position { min-width: 0; font-size: .8rem; }
+}
+html { scroll-padding-bottom: var(--bas-guide, 0px); } /* un élément atteint au clavier ne reste pas sous la barre */
+:root[data-theme="dark"] .message.avertissement :focus-visible { outline-color: var(--warn-texte); } /* l'accent y serait trop proche du fond */
 .trois { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.125rem, 1fr)); gap: .75rem; margin: 1rem 0 .5rem; }
 .trois button { padding: 1.125rem .75rem; font-size: 1.05rem; font-weight: 600; }
 #as-cotes input, #as-cotes select { min-width: 5.625rem; }
@@ -199,7 +248,7 @@ button.petit { min-height: 0; padding: .125rem .625rem; font-size: inherit; }
 .vedette svg { width: 100%; max-width: 30rem; height: auto; justify-self: center; padding: .75rem 1rem; background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; box-shadow: var(--ombre); }
 @media (min-width: 745px) { .vedette > svg { justify-self: end; } }
 .trois .carte { display: flex; flex-direction: column; padding: .875rem 1.125rem 1.125rem; }
-.trois .carte h4 { margin: 0 0 .5rem; padding: .0625rem 0 .1875rem .625rem; font-size: 1.15rem; border-left: 4px solid var(--accent); border-bottom: 2px solid var(--bord-fort); }
+.trois .carte h4 { margin: 0 0 .5rem; padding: .0625rem 0 .1875rem .625rem; font-size: 1.15rem; border-left: 4px solid var(--accent); border-bottom: 2px solid var(--bord); }
 .trois .carte p { margin: 0 0 .875rem; font-size: .9rem; flex: 1; }
 .trois .carte button { min-height: 2.75rem; padding: .5rem .75rem; font-size: 1rem; }
 .trois .carte button + button { margin-top: .5rem; }
@@ -221,7 +270,7 @@ button.petit { min-height: 0; padding: .125rem .625rem; font-size: inherit; }
 kbd { font: inherit; font-size: .85em; padding: 0 .3125rem; border: 1px solid var(--bord); border-bottom-width: 2px; border-radius: 4px; background: var(--carte); }
 
 /* barre de menu fixe en haut : Accueil, Étude, Mécanisme, Aides, puis le sommaire de la page */
-#barre { position: sticky; top: 0; z-index: 30; background: var(--fond); margin: 0 -16px; padding: 0 16px; border-bottom: 2px solid var(--bord-fort); }
+#barre { position: sticky; top: 0; z-index: 30; background: var(--fond); margin: 0 -16px; padding: 0 16px; border-bottom: 2px solid var(--contour); }
 #menu .principal, #menu .sous { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; padding: .375rem 0; }
 #menu .sous { padding-top: 0; }
 /* entrées à plat : sans cadre, le contour apparaît au survol ; l'entrée courante est remplie */
@@ -229,10 +278,10 @@ kbd { font: inherit; font-size: .85em; padding: 0 .3125rem; border: 1px solid va
 #menu .principal button { font-weight: 600; }
 #menu .sous button { min-height: 2.125rem; padding: .125rem .75rem; font-size: .9rem; }
 #menu button[aria-current="true"] { background: var(--accent); color: var(--sur-accent); }
-#menu .principal .recherche-bouton { display: inline-flex; align-items: center; justify-content: center; margin-left: auto; border-color: var(--bord-fort); }
+#menu .principal .recherche-bouton { display: inline-flex; align-items: center; justify-content: center; margin-left: auto; border-color: var(--contour); }
 
 /* interrupteur « Guidé / Expert » : deux choix dans un même cadre, le choix actif rempli */
-#menu .modes { display: inline-flex; flex: 0 0 auto; margin-right: .625rem; border: 1px solid var(--bord-fort); border-radius: 8px; overflow: hidden; }
+#menu .modes { display: inline-flex; flex: 0 0 auto; margin-right: .625rem; border: 1px solid var(--contour); border-radius: 8px; overflow: hidden; }
 #menu .sous .modes button { border: 0; border-radius: 0; font-weight: 600; }
 #menu .sous .modes button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); }
 #menu .sous .modes button:focus-visible { outline-offset: -3px; }
@@ -244,7 +293,7 @@ kbd { font: inherit; font-size: .85em; padding: 0 .3125rem; border: 1px solid va
 
 /* bandeaux repliables de la page Étude : cartes claires, liseré violet à gauche du titre */
 details.bandeau { border: 1px solid var(--bord); border-radius: 10px; margin: .875rem 0; background: var(--carte); scroll-margin-top: calc(var(--haut-barre) + .625rem); box-shadow: var(--ombre); }
-details.bandeau > summary { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .875rem; margin: .625rem .875rem; padding: .125rem 0 .25rem .625rem; list-style: none; border-left: 4px solid var(--accent); border-bottom: 2px solid var(--bord-fort); }
+details.bandeau > summary { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .875rem; margin: .625rem .875rem; padding: .125rem 0 .25rem .625rem; list-style: none; border-left: 4px solid var(--accent); border-bottom: 2px solid var(--bord); }
 details.bandeau > summary::-webkit-details-marker { display: none; }
 details.bandeau > summary::before { content: "▸"; font-size: 1.1rem; }
 details.bandeau[open] > summary::before { content: "▾"; }
@@ -257,7 +306,7 @@ details.bandeau > .message, details.bandeau > p.message { margin-top: .75rem; }
 /* autres blocs repliables : la même carte (les petits « i » gardent leur allure) */
 details:not(.bandeau):not(.info) { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; margin-top: .75rem; margin-bottom: .75rem; box-shadow: var(--ombre); }
 details:not(.bandeau):not(.info) > summary { margin: .625rem .875rem; padding: .1875rem .625rem; font-weight: 700; border-left: 4px solid var(--accent); }
-details:not(.bandeau):not(.info)[open] > summary { border-bottom: 2px solid var(--bord-fort); }
+details:not(.bandeau):not(.info)[open] > summary { border-bottom: 2px solid var(--bord); }
 details:not(.bandeau):not(.info) > :not(summary) { margin-left: 1rem; margin-right: 1rem; }
 details:not(.bandeau):not(.info) > :last-child { margin-bottom: .875rem; }
 details:not(.bandeau) > summary h3 { display: inline; margin: 0; padding: 0; border: 0; }
@@ -329,7 +378,7 @@ button.retour-ok { background: var(--ok-fond) !important; color: var(--ok-texte)
 button.retour-ko { background: var(--err-fond) !important; color: var(--err-texte) !important; border-color: var(--err-texte) !important; animation: secousse .4s; }
 @keyframes rebond { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
 @keyframes secousse { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
-.message-flottant { position: fixed; left: 50%; bottom: 24px; z-index: 90; transform: translate(-50%, 12px); max-width: min(90vw, 28.75rem); padding: .625rem 1.125rem; border-radius: 8px; border: 1px solid var(--bord-fort); background: var(--carte); color: var(--encre); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
+.message-flottant { position: fixed; left: 50%; bottom: calc(24px + var(--bas-guide, 0px)); z-index: 90; transform: translate(-50%, 12px); max-width: min(90vw, 28.75rem); padding: .625rem 1.125rem; border-radius: 8px; border: 1px solid var(--bord-fort); background: var(--carte); color: var(--encre); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
 .message-flottant.visible { opacity: 1; transform: translate(-50%, 0); }
 .message-flottant.succes { background: var(--ok-fond); color: var(--ok-texte); border-color: var(--ok-texte); }
 .message-flottant.erreur { background: var(--err-fond); color: var(--err-texte); border-color: var(--err-texte); }
@@ -362,12 +411,12 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 #depot-schema { position: fixed; z-index: 80; pointer-events: none; border: 3px dashed var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, transparent); display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; color: var(--encre); }
 #depot-schema::after { content: attr(data-texte); background: var(--carte); padding: .25rem .75rem; border-radius: 6px; border: 1px solid var(--accent); }
 /* bouton flottant « Demander à une IA » (en bas à gauche, page Étude) */
-.ia-flottant { position: fixed; left: 16px; bottom: 16px; z-index: 80; display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+.ia-flottant { position: fixed; left: 16px; bottom: calc(16px + var(--bas-guide, 0px)); z-index: 80; display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
 .ia-bouton { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 600; padding: .5rem 1rem; border-radius: 999px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
 .ia-panneau { max-width: min(86vw, 21.25rem); padding: .75rem .875rem; background: var(--carte); color: var(--encre); border: 1px solid var(--bord-fort); border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
 .ia-panneau p { margin: 0 0 .5rem; font-size: .9rem; }
 .ia-panneau .ligne { display: flex; flex-wrap: wrap; gap: .375rem .5rem; }
-.ia-panneau a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .375rem .75rem; border: 1px solid var(--bord-fort); border-radius: 4px; text-decoration: none; color: var(--encre); background: var(--carte); }
+.ia-panneau a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .375rem .75rem; border: 1px solid var(--contour); border-radius: 4px; text-decoration: none; color: var(--encre); background: var(--carte); }
 .ia-panneau[hidden] { display: none; }
 @media print { .ia-flottant { display: none !important; } }
 /* téléphone : en-tête compact, menus qui défilent sur une ligne, boutons flottants plus petits */
@@ -385,12 +434,12 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
   #menu .principal { gap: .125rem; }
   #menu .principal button { padding: .25rem .5rem; font-size: .95rem; }
   #menu .principal .ico { display: none; }
-  #menu .principal .recherche-bouton { min-width: 2.5rem; padding: .25rem; }
+  #menu .principal .recherche-bouton { position: relative; min-width: 2.5rem; padding: .25rem; } /* son nom caché reste dans le bouton : la page ne s'élargit pas */
   #menu .principal .recherche-bouton .ico { display: block; margin: 0; }
   #menu .principal .recherche-bouton span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ia-flottant { left: 10px; bottom: 10px; }
+  .ia-flottant { left: 10px; bottom: calc(10px + var(--bas-guide, 0px)); }
   .ia-bouton { min-height: 2.125rem; padding: .25rem .75rem; font-size: .85rem; }
-  .message-flottant { bottom: 58px; } /* au-dessus du bouton « Demander à une IA » */
+  .message-flottant { bottom: calc(58px + var(--bas-guide, 0px)); } /* au-dessus du bouton « Demander à une IA » */
   html { scroll-padding-top: var(--haut-barre); }
   #menu .principal, #menu .sous { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: .25rem; }
   #menu .principal button, #menu .sous button { white-space: nowrap; flex: 0 0 auto; }
@@ -415,11 +464,11 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 @media print {
   :root, :root[data-theme="dark"] {
     color-scheme: light;
-    --fond: #FFFFFF; --carte: #FFFFFF; --encre: #000000; --bord: #999999; --bord-fort: #555555; --discret: #444444;
+    --fond: #FFFFFF; --carte: #FFFFFF; --encre: #000000; --bord: #999999; --bord-fort: #555555; --contour: #555555; --discret: #444444;
     --alt: #F3F3F3; --figure-fond: #FFFFFF; --ombre: none;
   }
   body { background: #fff; color: #000; padding: 0; }
-  #barre, body > header .telecharger, body > header .theme, [data-aide]::after, footer, #guide, .ia-flottant, .message-flottant, .barre-image, .tableau > .copier, #onglets, button.poignee,
+  #barre, body > header .telecharger, body > header .theme, [data-aide]::after, footer, #guide, #guide-bas, .ia-flottant, .message-flottant, .barre-image, .tableau > .copier, #onglets, button.poignee,
   #calculer, #ajouter, #annuler, #retablir, #disposition, .barre-export, .actions { display: none !important; }
   details.bandeau > summary { border-color: #000; }
   #zone-maillons { display: block; }
@@ -534,7 +583,7 @@ h2:focus { outline: none; }
 @media (max-width: 640px) { .pied-liens > span { white-space: normal; } } /* nom et version à la ligne : sinon la page défile de côté */
 label.case input, input[type="checkbox"], input[type="radio"] { flex: 0 0 auto; }
 #maillons select.m-sens { min-width: 8.5rem; }
-@media (max-width: 900px) { .message-flottant { bottom: 58px; } } /* au-dessus du bouton « Demander à une IA » */
+@media (max-width: 900px) { .message-flottant { bottom: calc(58px + var(--bas-guide, 0px)); } } /* au-dessus du bouton « Demander à une IA » */
 /* tablette : l'en-tête reste sur une ligne */
 @media (min-width: 641px) and (max-width: 960px) {
   body > header { gap: .5rem .75rem; }
@@ -557,7 +606,7 @@ label.case input, input[type="checkbox"], input[type="radio"] { flex: 0 0 auto; 
 #separateur:hover, #separateur:focus-visible, body.glisse #separateur { background: var(--alt); color: var(--accent); }
 #separateur span { font-size: 1.3rem; line-height: 1; }
 /* bouton « Calculer » toujours visible dans la barre collante */
-#menu .sous button.calculer-barre { font-weight: 700; margin-right: .375rem; border-color: var(--bord-fort); }
+#menu .sous button.calculer-barre { font-weight: 700; margin-right: .375rem; border-color: var(--contour); }
 #menu .sous button.calculer-barre.primaire { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); }
 /* « Demander à une IA » : rangé sur le bord gauche en languette */
 .ia-ligne { display: flex; align-items: center; gap: .375rem; }
@@ -620,9 +669,9 @@ body.glisse-haut, body.glisse-haut * { cursor: row-resize !important; user-selec
 @media print { #etude > .zone-barre, #etude-sep { display: none !important; } #etude { display: block !important; } #etude-resultat { position: static !important; max-height: none !important; overflow: visible !important; } }
 
 /* réglage « Taille d'affichage » de l'en-tête : trois « A » de plus en plus grands, le choix actif rempli */
-.taille { display: inline-flex; align-items: stretch; border: 1px solid var(--bord-fort); border-radius: 8px; overflow: hidden; }
+.taille { display: inline-flex; align-items: stretch; border: 1px solid var(--contour); border-radius: 8px; overflow: hidden; }
 .taille button { min-height: 2.25rem; min-width: 2.25rem; padding: 0 .5rem; border: 0; border-radius: 0; background: var(--carte); font-weight: 700; line-height: 1; }
-.taille button + button { border-left: 1px solid var(--bord-fort); }
+.taille button + button { border-left: 1px solid var(--contour); }
 .taille button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); }
 .taille button:focus-visible { outline-offset: -3px; }
 .taille [data-taille="normale"] { font-size: .8rem; }
@@ -670,7 +719,7 @@ button, .telecharger { transition: transform .15s ease-out, background-color .15
 @media (hover: hover) and (pointer: fine) {
   button:where(:not(:disabled, .primaire, .ia-bouton, .poignee, .lien-bouton, [aria-pressed="true"], [aria-selected="true"], [aria-current="true"], [aria-current="step"])):hover { background-color: var(--survol); }
   #menu button:where(:not(:disabled, .primaire, [aria-pressed="true"], [aria-current="true"])):hover { background-color: var(--survol); }
-  #menu button:where(:not(:disabled)):hover { border-color: var(--bord-fort); }
+  #menu button:where(:not(:disabled)):hover { border-color: var(--contour); }
   button.primaire:hover:not(:disabled), button.ia-bouton:hover:not(:disabled), .telecharger:hover,
   #menu .sous button.calculer-barre.primaire:hover:not(:disabled) { background-color: var(--survol-plein); border-color: var(--survol-plein); }
 }
