@@ -53,13 +53,17 @@ body {
   font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
 }
 header, main, footer { max-width: 1500px; margin: 0 auto; }
-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+/* en-tête sur une ligne : logo et nom, phrase de confidentialité, téléchargement, thème (bouton posé par app.js) */
+body > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 0 6px; }
+.marque { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.3rem; line-height: 1.25; }
+.marque img { flex: 0 0 auto; }
+.marque em { font-style: normal; font-weight: 400; color: var(--discret); }
+body > header .intro { flex: 1 1 280px; margin: 0; }
+body > header .theme { font-size: .95rem; }
 .telecharger { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 16px; border-radius: 6px; text-decoration: none; font-weight: 600;
   border: 1px solid var(--accent); background: var(--accent); color: var(--sur-accent); }
 @media print { .telecharger { display: none !important; } }
-h1 { font-size: 1.9rem; margin: 24px 0 4px; }
 h2 { font-size: 1.25rem; margin: 28px 0 8px; }
-.intro { margin-top: 0; }
 .legende { font-size: .85rem; color: var(--discret); margin: 4px 0 8px; }
 section, details { margin: 0; }
 summary { cursor: pointer; margin: 8px 0; }
@@ -156,6 +160,7 @@ footer { margin-top: 40px; border-top: 1px solid var(--bord); padding-top: 8px; 
 #page-analyser:not(.guidee) .guide-seul { display: none !important; }
 #page-analyser.guidee [data-etape]:not(.etape-courante) { display: none !important; }
 #page-analyser.guidee #guide-ouvrir-bloc, #page-analyser.guidee .expert-seul { display: none !important; }
+#page-analyser.guidee #b-maillons:not(.etape-courante) ~ #separateur { display: none !important; } /* pas de séparateur sans ses deux volets */
 .etapes { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 12px 0; }
 .etapes button[aria-current="step"] { background: var(--accent); color: var(--sur-accent); }
 .trois { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 16px 0 8px; }
@@ -165,17 +170,18 @@ footer { margin-top: 40px; border-top: 1px solid var(--bord); padding-top: 8px; 
 #as-contacts td { min-width: 180px; }
 #as-cotes, #as-contacts { min-width: 0; }
 
-/* accueil, menu en deux rangées, état du chargement */
+/* accueil, état du chargement */
 #etat progress { display: block; width: 100%; height: 10px; margin-top: 8px; accent-color: #5C4B99; }
 button.petit { min-height: 0; padding: 2px 10px; font-size: inherit; }
-.vedette { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px 28px; align-items: center; margin: 12px 0; }
-.vedette svg { width: 100%; max-width: 420px; height: auto; }
-.vedette ol { margin: 0; padding-left: 22px; }
-.vedette li { margin: 8px 0; }
-.trois .carte { display: flex; flex-direction: column; padding: 4px 14px 14px; }
-.trois .carte h4 { margin: 10px 0 2px; }
-.trois .carte p { margin: 0 0 12px; font-size: .9rem; flex: 1; }
-.trois .carte button { padding: 12px; }
+.vedette { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px 32px; align-items: center; margin: 20px 0 4px; }
+.vedette h2 { font-size: clamp(1.5rem, 1rem + 1.5vw, 2rem); line-height: 1.25; margin: 0 0 10px; }
+.vedette .chapeau { margin: 0; max-width: 60ch; color: var(--discret); }
+.vedette svg { width: 100%; max-width: 440px; height: auto; justify-self: center; padding: 12px 16px; background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; box-shadow: var(--ombre); }
+@media (min-width: 745px) { .vedette > svg { justify-self: end; } }
+.trois .carte { display: flex; flex-direction: column; padding: 14px 18px 18px; }
+.trois .carte h4 { margin: 0 0 8px; padding: 1px 0 3px 10px; font-size: 1.15rem; border-left: 4px solid var(--accent); border-bottom: 2px solid var(--bord-fort); }
+.trois .carte p { margin: 0 0 14px; font-size: .9rem; flex: 1; }
+.trois .carte button { min-height: 44px; padding: 8px 12px; font-size: 1rem; }
 
 /* silhouettes des pièces : colonne « Image » visible seulement si « Représentation » est cochée */
 .pi-s { stroke: var(--encre); stroke-width: 1.6; fill: var(--pi-fond); stroke-linejoin: round; }
@@ -196,25 +202,36 @@ kbd { font: inherit; font-size: .85em; padding: 0 5px; border: 1px solid var(--b
 /* barre de menu fixe en haut : Accueil, Étude, Mécanisme, Aides, puis le sommaire de la page */
 #barre { position: sticky; top: 0; z-index: 30; background: var(--fond); margin: 0 -16px; padding: 0 16px; border-bottom: 2px solid var(--bord-fort); }
 #menu { max-width: 1500px; margin: 0 auto; }
-#menu .principal, #menu .sous { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; }
+#menu .principal, #menu .sous { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 0; }
 #menu .sous { padding-top: 0; }
-#menu .principal button { font-weight: 600; padding: 4px 18px; }
-#menu .sous button { min-height: 32px; padding: 2px 12px; font-size: .9rem; }
-#menu button { min-width: 0; }
+/* entrées à plat : sans cadre, le contour apparaît au survol ; l'entrée courante est remplie */
+#menu button { min-width: 0; min-height: 38px; padding: 4px 14px; border-radius: 6px; background: transparent; border-color: transparent; }
+#menu button:hover:not(:disabled) { border-color: var(--bord-fort); }
+#menu .principal button { font-weight: 600; }
+#menu .sous button { min-height: 34px; padding: 2px 12px; font-size: .9rem; }
 #menu button[aria-current="true"] { background: var(--accent); color: var(--sur-accent); }
+#menu .principal .recherche-bouton { display: inline-flex; align-items: center; justify-content: center; margin-left: auto; border-color: var(--bord-fort); }
 
-/* bandeaux repliables de la page Étude */
-details.bandeau { border: 1px solid var(--bord); border-radius: 6px; margin: 14px 0; background: var(--carte); scroll-margin-top: 110px; box-shadow: var(--ombre); }
-details.bandeau > summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 8px 14px; list-style: none; background: var(--bandeau); color: var(--sur-accent); border-radius: 5px; }
-details.bandeau[open] > summary { border-radius: 5px 5px 0 0; }
+/* bandeaux repliables de la page Étude : cartes claires, liseré violet à gauche du titre */
+details.bandeau { border: 1px solid var(--bord); border-radius: 10px; margin: 14px 0; background: var(--carte); scroll-margin-top: 110px; box-shadow: var(--ombre); }
+details.bandeau > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin: 10px 14px; padding: 2px 0 4px 10px; list-style: none; border-left: 4px solid var(--accent); border-bottom: 2px solid var(--bord-fort); }
 details.bandeau > summary::-webkit-details-marker { display: none; }
 details.bandeau > summary::before { content: "▸"; font-size: 1.1rem; }
 details.bandeau[open] > summary::before { content: "▾"; }
 details.bandeau > summary h2 { display: inline; margin: 0; font-size: 1.15rem; }
-details.bandeau > summary .resume { font-size: .9rem; opacity: .9; }
+details.bandeau > summary .resume { font-size: .9rem; color: var(--discret); }
 details.bandeau > :not(summary) { margin-left: 16px; margin-right: 16px; }
 details.bandeau > :last-child { margin-bottom: 16px; }
 details.bandeau > .message, details.bandeau > p.message { margin-top: 12px; }
+
+/* autres blocs repliables : la même carte (les petits « i » gardent leur allure) */
+details:not(.bandeau):not(.info) { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; margin-top: 12px; margin-bottom: 12px; box-shadow: var(--ombre); }
+details:not(.bandeau):not(.info) > summary { margin: 10px 14px; padding: 3px 10px; font-weight: 700; border-left: 4px solid var(--accent); }
+details:not(.bandeau):not(.info)[open] > summary { border-bottom: 2px solid var(--bord-fort); }
+details:not(.bandeau):not(.info) > :not(summary) { margin-left: 16px; margin-right: 16px; }
+details:not(.bandeau):not(.info) > :last-child { margin-bottom: 14px; }
+details:not(.bandeau) > summary h3 { display: inline; margin: 0; padding: 0; border: 0; }
+.carte details:not(.info), details details:not(.info) { box-shadow: none; }
 
 /* tableau des maillons à gauche, schéma à droite (au-dessus de 1200 px) */
 #zone-maillons { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; }
@@ -249,8 +266,16 @@ details.info > summary::-webkit-details-marker { display: none; }
 details.info[open] > summary { background: var(--discret); color: var(--carte); }
 details.info > p { margin: 6px 0; max-width: 90ch; }
 
-/* bulles d'aide au survol : un pointillé sous le texte signale qu'une explication existe */
-[data-aide]:not(button) { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* bulles d'aide (survol, focus, toucher) : un petit « ? » signale qu'une explication existe, sauf sur les boutons et les liens */
+[data-aide]:not(button):not(a) { cursor: help; }
+[data-aide]:not(button):not(a)::after { content: "?"; margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; border-radius: 50%; font-size: 10px; font-weight: 700; line-height: 1; vertical-align: 1px; opacity: .65; } /* en ligne : il reste collé au dernier mot */
+th[data-aide]:not(button)::after { margin-left: 4px; }
+/* champ avec aide : le « ? » suit le libellé, le champ reste dessous sur toute la largeur */
+label[data-aide]:not(.case) { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); align-content: start; align-items: center; }
+label[data-aide]:not(.case)::after { grid-row: 1; grid-column: 2; }
+label[data-aide]:not(.case) > * { grid-column: 1 / -1; }
+label[data-aide]:not(button)::after { width: 15px; height: 15px; padding: 0; line-height: 13px; text-align: center; }
+label.case[data-aide]::after { flex: 0 0 auto; margin-left: 0; }
 #bulle { position: fixed; z-index: 50; max-width: min(340px, calc(100vw - 16px)); padding: 8px 12px; border-radius: 6px; pointer-events: none;
   background: var(--encre); color: var(--fond); font-size: .85rem; font-weight: 400; line-height: 1.4; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
 
@@ -266,7 +291,6 @@ span.th-cf2 { display: none; }
 
 /* icônes de menu (SVG en ligne), bouton de thème, copie de tableau, ISO 286 invalide */
 .ico { width: 1.1em; height: 1.1em; margin-right: 6px; vertical-align: -.17em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#menu .principal .theme { margin-left: auto; font-weight: 400; }
 .tableau .copier { margin: 2px 0 14px; }
 input.invalide { border-color: var(--err-texte); box-shadow: 0 0 0 1px var(--err-texte); }
 .actions { white-space: nowrap; }
@@ -292,16 +316,15 @@ button.retour-ko { background: var(--err-fond) !important; color: var(--err-text
 .capture-hors-ecran { position: fixed; left: -100000px; top: 0; pointer-events: none; }
 .cadre-image { background: var(--carte); color: var(--encre); font: 16px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
 .cadre-image > * { margin: 0 !important; box-shadow: none !important; }
-.cadre-image [data-aide] { text-decoration: none !important; }
+.cadre-image [data-aide]::after { display: none !important; }
 .cadre-image .defile { overflow: visible !important; }
 details.bandeau > summary .barre-image { margin: 0 0 0 auto; font-size: 1rem; font-weight: normal; }
-details.bandeau > summary .barre-image button { background: transparent; color: var(--sur-accent); border-color: var(--sur-accent); }
 .tableau .barre-image { margin: 2px 0 14px; }
 .tableau { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
 .tableau > .defile { flex: 0 0 100%; }
 @media print { .barre-image { display: none !important; } }
 /* poignée de déplacement du schéma et cadre de dépôt */
-button.poignee { align-self: center; min-height: 0; padding: 0 8px; font-size: 1.3rem; line-height: 1.2; cursor: grab; touch-action: none; background: transparent; color: var(--sur-accent); border-color: var(--sur-accent); }
+button.poignee { align-self: center; min-height: 0; padding: 0 8px; font-size: 1.3rem; line-height: 1.2; cursor: grab; touch-action: none; background: transparent; }
 body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 #apercu-section.deplace { opacity: .55; }
 #depot-schema { position: fixed; z-index: 80; pointer-events: none; border: 3px dashed var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, transparent); display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; color: var(--encre); }
@@ -317,16 +340,28 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 @media print { .ia-flottant { display: none !important; } }
 /* téléphone : en-tête compact, menus qui défilent sur une ligne, boutons flottants plus petits */
 @media (max-width: 640px) {
-  h1 { font-size: 1.45rem; margin: 12px 0 2px; }
-  header .intro { font-size: .78rem; line-height: 1.35; margin-bottom: 4px; }
-  header .telecharger { display: none; } /* le lien reste dans le pied de page */
+  body > header { gap: 2px 12px; padding: 8px 0 4px; }
+  .marque { font-size: 1.15rem; }
+  .marque img { width: 30px; height: 30px; }
+  body > header .intro { flex-basis: 100%; order: 2; font-size: .78rem; line-height: 1.35; }
+  body > header .theme { order: 1; margin-left: auto; min-width: 40px; min-height: 36px; padding: 2px; font-size: 0; } /* l'icône seule : le nom est dans aria-label */
+  body > header .theme .ico { width: 20px; height: 20px; margin: 0; vertical-align: middle; }
+  body > header .telecharger { display: none; } /* le lien reste dans le pied de page */
+  .vedette { margin-top: 12px; }
+  .vedette h2 { font-size: 1.45rem; }
+  /* menu sur une ligne : sans icônes, la recherche réduite à sa loupe (son nom reste lu) */
+  #menu .principal { gap: 2px; }
+  #menu .principal button { padding: 4px 8px; font-size: .95rem; }
+  #menu .principal .ico { display: none; }
+  #menu .principal .recherche-bouton { min-width: 40px; padding: 4px; }
+  #menu .principal .recherche-bouton .ico { display: block; margin: 0; }
+  #menu .principal .recherche-bouton span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ia-flottant { left: 10px; bottom: 10px; }
   .ia-bouton { min-height: 34px; padding: 4px 12px; font-size: .85rem; }
   .message-flottant { bottom: 58px; } /* au-dessus du bouton « Demander à une IA » */
   html { scroll-padding-top: 100px; }
   #menu .principal, #menu .sous { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
   #menu .principal button, #menu .sous button { white-space: nowrap; flex: 0 0 auto; }
-  #menu .principal .theme { margin-left: 0; }
   #menu .principal.fondu-droite, #menu .sous.fondu-droite { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
   #menu .principal.fondu-gauche, #menu .sous.fondu-gauche { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
   #menu .principal.fondu-gauche.fondu-droite, #menu .sous.fondu-gauche.fondu-droite { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
@@ -338,7 +373,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
 /* au doigt : zones tactiles d'au moins 40 px */
 @media (pointer: coarse) {
   button.petit { min-height: 40px; }
-  #menu .sous button { min-height: 40px; }
+  #menu button, #menu .sous button, body > header .theme { min-height: 40px; }
   input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
   label.case input { width: 22px; height: 22px; }
   label.case { min-height: 40px; }
@@ -352,9 +387,9 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
     --alt: #F3F3F3; --figure-fond: #FFFFFF; --ombre: none;
   }
   body { background: #fff; color: #000; padding: 0; }
-  #barre, header .telecharger, footer, #guide, .ia-flottant, .message-flottant, .barre-image, .tableau > .copier, #onglets, button.poignee,
+  #barre, body > header .telecharger, body > header .theme, [data-aide]::after, footer, #guide, .ia-flottant, .message-flottant, .barre-image, .tableau > .copier, #onglets, button.poignee,
   #calculer, #ajouter, #annuler, #retablir, #disposition, #export-txt, #export-excel, .actions { display: none !important; }
-  details.bandeau > summary { background: #fff; color: #000; border-bottom: 2px solid #000; }
+  details.bandeau > summary { border-color: #000; }
   #zone-maillons { display: block; }
   #zone-maillons #apercu-section { position: static; max-height: none; overflow: visible; }
   details.bandeau, .figure, .tableau, .message, tr { break-inside: avoid; }
@@ -428,6 +463,7 @@ dialog#recherche li { padding: 8px 10px; border-radius: 4px; cursor: pointer; mi
 dialog#recherche li[aria-selected="true"] { background: var(--accent); color: var(--sur-accent); }
 dialog#recherche li.rech-vide { cursor: default; color: var(--discret); }
 #menu .principal .recherche-bouton { font-weight: 400; }
+.recherche-bouton .ico { margin-right: 6px; }
 @media print { dialog#recherche, .recherche-bouton { display: none !important; } }
 /* au doigt : champs à 16 px (l'iPhone ne zoome plus la page à la saisie) */
 @media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
@@ -435,13 +471,20 @@ h2:focus { outline: none; }
 /* finitions : pied de page, cases, tablette, toucher */
 .pied-liens { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
 .pied-liens > * { white-space: nowrap; }
+@media (max-width: 640px) { .pied-liens > span { white-space: normal; } } /* nom et version à la ligne : sinon la page défile de côté */
 label.case input, input[type="checkbox"], input[type="radio"] { flex: 0 0 auto; }
 #maillons select.m-sens { min-width: 8.5rem; }
 @media (max-width: 900px) { .message-flottant { bottom: 58px; } } /* au-dessus du bouton « Demander à une IA » */
+/* tablette : l'en-tête reste sur une ligne */
+@media (min-width: 641px) and (max-width: 960px) {
+  body > header { gap: 8px 12px; }
+  body > header .intro { flex-basis: 130px; font-size: .75rem; line-height: 1.3; }
+  body > header .telecharger { padding: 6px 10px; font-size: .9rem; }
+  body > header .theme { padding: 6px 8px; font-size: .85rem; }
+}
 @media (min-width: 641px) and (max-width: 860px) {
   #menu .principal { gap: 4px; }
   #menu .principal button { padding: 4px 10px; }
-  #menu .principal .theme { margin-left: 0; }
 }
 @media (pointer: coarse) {
   summary { min-height: 40px; }
@@ -455,7 +498,7 @@ label.case input, input[type="checkbox"], input[type="radio"] { flex: 0 0 auto; 
 #separateur:hover, #separateur:focus-visible, body.glisse #separateur { background: var(--alt); color: var(--accent); }
 #separateur span { font-size: 1.3rem; line-height: 1; }
 /* bouton « Calculer » toujours visible dans la barre collante */
-#menu .sous button.calculer-barre { font-weight: 700; margin-right: 6px; }
+#menu .sous button.calculer-barre { font-weight: 700; margin-right: 6px; background: var(--accent); color: var(--sur-accent); border-color: var(--accent); }
 /* « Demander à une IA » : rangé sur le bord gauche en languette */
 .ia-ligne { display: flex; align-items: center; gap: 6px; }
 .ia-ranger { min-height: 0; padding: 2px 9px; border-radius: 999px; font-size: 1.1rem; line-height: 1.3; opacity: .85; }

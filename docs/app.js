@@ -83,6 +83,7 @@ const App = (() => {
 
   const ICONES = {
     accueil: '<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',
+    recherche: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
     analyser: '<path d="M3 7v10M21 7v10M3 12h18M7 9l-4 3 4 3M17 9l4 3-4 3"/>',
     mecanisme: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
     aides: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
@@ -663,7 +664,7 @@ const App = (() => {
     theme.addEventListener("click", () => poserTheme(sombre() ? "light" : "dark"));
     document.addEventListener("themechange", majTheme);
     majTheme();
-    principal.append(theme);
+    document.querySelector("body > header").append(theme); // dans l'en-tête, à côté du téléchargement
     const sous = document.createElement("div");
     sous.className = "sous";
     sous.hidden = true;

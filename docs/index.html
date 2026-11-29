@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="88c65a50">
+<meta name="build" content="2432c52d">
 <meta name="zip" content="f4dce215">
 <meta name="pont" content="f8707b8f">
 <meta name="plotly" content="paquets/plotly-6.9.0-4970b096.zip">
@@ -22,22 +22,20 @@
 // thème posé avant l'affichage (pas de flash) : choix gardé, sinon réglage de Windows
 try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.dataset.theme = t; } catch (e) { document.documentElement.dataset.theme = "light"; }
 </script>
-<link rel="stylesheet" href="style.css?v=1a2d937c">
+<link rel="stylesheet" href="style.css?v=e596f0c6">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
 <header>
-  <div>
-    <h1>Chaînes de cotes 1D</h1>
-    <p class="intro legende">Calcul de tolérances d'un assemblage. Tout est calculé dans votre navigateur : aucune cote n'est envoyée sur Internet.</p>
-  </div>
+  <h1 class="marque"><img src="icone.svg" alt="" width="36" height="36"><span>Chaînes de cotes <em>1D</em></span></h1>
+  <p class="intro legende">Tout est calculé dans votre navigateur : aucune cote n'est envoyée sur Internet.</p>
   <a class="telecharger" href="https://github.com/theo33-oss/chaines-de-cotes-1D/releases/latest" data-aide="Application de bureau pour Windows : démarrage immédiat, hors ligne, dossiers PDF et Word.">Télécharger pour Windows</a>
 </header>
 <div id="barre"><nav id="menu" aria-label="Pages" hidden></nav></div>
 
 <main id="contenu" tabindex="-1">
   <div id="etat" class="message info" role="status">
-    <span id="etat-texte">Préparation 1/3 : moteur Python… comptez 10 à 30 secondes la première fois. Vous pouvez lire la page en attendant.</span>
+    <span id="etat-texte">Préparation 1/3 : moteur Python… quelques secondes la première fois, plus sur une connexion lente. Vous pouvez lire la page en attendant.</span>
     <span id="etat-temps" class="legende" aria-hidden="true"></span>
     <progress id="avance" max="3" value="1"></progress>
   </div>
@@ -354,8 +352,11 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 
   <!-- ===== Page « Accueil » (js/accueil.js) ===== -->
   <div id="page-accueil" hidden>
-    <h2>Le jeu entre deux pièces reste-t-il dans ses limites ?</h2>
     <div class="vedette">
+      <div>
+        <h2>Le jeu entre deux pièces reste-t-il dans ses limites ?</h2>
+        <p class="chapeau">Calcul de tolérances d'un assemblage : pire des cas, statistique et Monte-Carlo, avec un verdict en une phrase.</p>
+      </div>
       <svg viewBox="0 0 340 170" role="img" aria-label="Schéma : une pièce de longueur B logée dans un carter d'ouverture A ; le jeu J est l'espace qui reste, J = A − B.">
         <path d="M20 30 V140 H320 V30 H290 V110 H50 V30 Z" fill="currentColor" opacity=".25" stroke="currentColor" stroke-width="2"/>
         <rect x="50" y="50" width="205" height="60" fill="var(--accent)" stroke="currentColor" stroke-width="2"/>
@@ -371,13 +372,8 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
           <text x="170" y="162">Jeu J = A − B</text>
         </g>
       </svg>
-      <ol>
-        <li><strong>Vous donnez le jeu à garantir</strong> : son minimum et son maximum (par exemple 0,2 à 0,85 mm).</li>
-        <li><strong>Vous listez les cotes</strong> qui fabriquent ce jeu, avec leurs tolérances.</li>
-        <li><strong>L'outil répond en une phrase</strong> : le jeu tient toujours, seulement en statistique, ou pas du tout, et dit quelle cote resserrer en premier.</li>
-      </ol>
     </div>
-    <h3>Par où commencer ?</h3>
+    <h3 class="cache">Par où commencer ?</h3>
     <div class="trois">
       <div class="carte"><h4>Découvrir</h4><p>Un exemple déjà rempli (réducteur, roulement…) avec son verdict. Le plus rapide pour comprendre.</p>
         <button id="ac-exemple" type="button" class="primaire" disabled>Partir d'un exemple</button></div>
@@ -389,6 +385,11 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
     <p id="pret" class="legende" hidden>Vous ne savez pas quelles cotes entrent dans la chaîne ? <button id="ac-assistant" type="button" class="secondaire petit">Assistant de chaîne</button> la construit depuis vos pièces et leurs contacts.</p>
     <details>
       <summary>En savoir plus : méthodes, outils, limites</summary>
+      <ol class="details">
+        <li><strong>Vous donnez le jeu à garantir</strong> : son minimum et son maximum (par exemple 0,2 à 0,85 mm).</li>
+        <li><strong>Vous listez les cotes</strong> qui fabriquent ce jeu, avec leurs tolérances.</li>
+        <li><strong>L'outil répond en une phrase</strong> : le jeu tient toujours, seulement en statistique, ou pas du tout, et dit quelle cote resserrer en premier.</li>
+      </ol>
       <p>Cet outil calcule des <strong>chaînes de cotes à une dimension</strong>. Une chaîne de cotes relie une <strong>cote condition</strong> (un jeu, un serrage, un dépassement : la grandeur qui doit rester entre un minimum Jmin et un maximum Jmax pour que le mécanisme fonctionne) aux <strong>maillons</strong> qui la fabriquent : les cotes des pièces, chacune avec sa valeur nominale, son sens (« + » si elle agrandit la cote condition, « − » si elle la réduit) et sa <strong>tolérance</strong> (écarts ES / EI en mm ou désignation ISO 286 comme « 40 h7 »).</p>
       <p>Le jeu est donné par trois méthodes, qui répondent à trois questions différentes :</p>
       <ul class="details">
@@ -640,7 +641,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 </footer>
 
 <script src="js/poignees.js?v=88dd2b19"></script>
-<script src="app.js?v=eea7040d"></script>
+<script src="app.js?v=fe86ba91"></script>
 <script src="js/accueil.js?v=48b9df2b"></script>
 <script src="js/chaine.js?v=ab229e13"></script>
 <script src="js/repartir.js?v=ff4f3809"></script>
@@ -652,9 +653,9 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 <script src="js/ajustement.js?v=27a8c5f2"></script>
 <script src="js/iso286.js?v=d369c407"></script>
 <script src="js/materiaux.js?v=e542faad"></script>
-<script src="js/etudes.js?v=0c9cef2b"></script>
+<script src="js/etudes.js?v=fe9c7327"></script>
 <script src="js/comparatif.js?v=3d3c968e"></script>
-<script src="js/recherche.js?v=2187bf99"></script>
+<script src="js/recherche.js?v=f7f52de5"></script>
 <script>App.demarrer();</script>
 </body>
 </html>

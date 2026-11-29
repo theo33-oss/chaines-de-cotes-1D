@@ -6,7 +6,7 @@
 // d'abord, d'une version du site à l'autre.
 // Le numéro change avec construire_web.py (empreinte du zip, de app.js et de style.css) : les anciennes copies sont effacées.
 
-const VERSION = "chainecotes-1.1.0-936c11eb";
+const VERSION = "chainecotes-1.1.0-db5f9ce8";
 const CDN_CACHE = "chainecotes-cdn"; // adresses à version figée : gardées d'une version du site à l'autre
 const CDN = ["https://cdn.jsdelivr.net/", "https://cdnjs.cloudflare.com/", "https://files.pythonhosted.org/", "https://pypi.org/"];
 

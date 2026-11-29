@@ -274,15 +274,16 @@
     zoneMessage = el("p", { class: "message", role: "status", "aria-live": "polite", hidden: true });
     zoneListe = el("div", { class: "etudes-corps" });
     const bEnregistrer = el("button", { type: "button", class: "secondaire", texte: "Enregistrer dans Mes études", onclick: () => enregistrerEnCours(bEnregistrer) });
-    const section = el("section", { class: "mes-etudes", id: "mes-etudes", "aria-labelledby": "mes-etudes-titre" },
-      el("h3", { id: "mes-etudes-titre", texte: "Mes études" }),
+    const section = el("details", { class: "mes-etudes", id: "mes-etudes", "aria-labelledby": "mes-etudes-titre" },
+      el("summary", {}, el("h3", { id: "mes-etudes-titre", texte: "Mes études" })),
       el("p", { class: "legende", texte: "Vos études, gardées dans ce navigateur (rien n'est envoyé sur Internet). Rouvrez-les, ou mettez-les côte à côte dans « Comparer »." }),
       el("div", { class: "ligne" }, bEnregistrer,
         el("button", { type: "button", class: "secondaire", texte: "Exporter Mes études (.json)", onclick: exporter }),
         el("button", { type: "button", class: "secondaire", texte: "Importer…", onclick: () => fichier.click() }), fichier),
       zoneMessage, zoneListe);
-    hote.after(section);
+    (document.getElementById("pret") || hote).after(section);
     rendre();
+    section.open = !!zoneListe.querySelector(".etudes-liste") || !zoneMessage.hidden; // repliée tant qu'il n'y a rien à montrer
     document.addEventListener("etudes:maj", rendre);
     // bouton de la page Étude
     const b = $("mes-etudes-enregistrer");

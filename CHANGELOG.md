@@ -12,6 +12,11 @@ Site : ouverture plus rapide
 - scipy n'est plus chargé : convolution, erfc, brentq et pchip sont écrits avec numpy seul (`core/numerique.py`, comparés à scipy par `tests/test_numerique.py`) ; environ 15 Mo en moins à télécharger, ouverture de ~6,8 s à ~3,2 s sur la machine de test.
 - Seules l'Accueil et l'Étude se préparent avant d'activer le site ; les autres pages se préparent ensuite en arrière-plan (ou aussitôt si on les ouvre).
 
+Site : nouvelle présentation
+- En-tête sur une ligne (logo, téléchargement, thème) et menu à plat ; cartes claires à liseré violet à la place des bandes pleines ; accueil recentré, « Mes études » repliable.
+- Les libellés avec une bulle d'aide portent un petit « ? » au lieu d'un soulignement pointillé.
+- Pied de page : plus de défilement horizontal sur téléphone.
+
 Site : mise en page de l'étude
 - Poignée « ⋯ » sous chaque graphique (toutes les pages) pour régler sa hauteur, et sous les tableaux longs (maillons, résultats, comparatif, ISO 286, matériaux…), qui défilent alors avec leurs titres fixes. Même geste partout : souris, doigt, flèches haut / bas, double-clic ou touche Début pour revenir ; le choix est gardé.
 - Les graphiques suivent leur cadre pendant qu'on tire une poignée ou qu'on change la taille de la fenêtre ; le schéma est redessiné dès qu'on relâche (silhouettes des pièces à la bonne taille).

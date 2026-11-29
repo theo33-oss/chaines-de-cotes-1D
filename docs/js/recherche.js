@@ -20,7 +20,7 @@
   // [titre, mots-clés, action]
   const ENTREES = [
     ["Accueil", "demarrer commencer presentation methodes limites", page("accueil")],
-    ["Mes études", "enregistrer copies favoris exporter importer navigateur", () => { App.afficherPage("accueil"); requestAnimationFrame(() => $("mes-etudes")?.scrollIntoView({ behavior: "smooth" })); }],
+    ["Mes études", "enregistrer copies favoris exporter importer navigateur", () => { App.afficherPage("accueil"); requestAnimationFrame(() => { const m = $("mes-etudes"); if (m) { m.open = true; m.scrollIntoView({ behavior: "smooth" }); } }); }],
     ["Étude : départ (exemple, ouvrir, lien)", "exemple charger ouvrir enregistrer fichier json lien partage reprendre", etape("b-depart")],
     ["Étude : cote condition (Jmin, Jmax)", "jeu limites jmin jmax condition k sigma temperature reference tolerance generale 2768 decentrage deux cotes condition cf2", etape("b-condition")],
     ["Étude : maillons (cotes, sens, tolérances)", "cotes tolerances iso 286 h7 sens plus moins loi normale uniforme triangulaire dilatation materiau alpha effet thermique image", etape("b-maillons")],
@@ -122,11 +122,11 @@
       if ((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ouvrir(); }
       else if (e.key === "/" && !saisie && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); ouvrir(); }
     });
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "recherche-bouton", textContent: "Rechercher" });
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "recherche-bouton", innerHTML: App.icone("recherche") + "<span>Rechercher</span>" }); // textes écrits ici
     b.title = "Aller à une page ou un sujet (touche / ou Ctrl+K)";
     b.setAttribute("aria-keyshortcuts", "/ Control+K");
     b.addEventListener("click", ouvrir);
-    document.querySelector("#menu .principal")?.insertBefore(b, document.querySelector("#menu .principal .theme"));
+    document.querySelector("#menu .principal")?.append(b);
   }
 
   App.enregistrerPage({ id: "recherche", module: true, titre: "Recherche", apres });
