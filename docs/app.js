@@ -830,8 +830,10 @@ const App = (() => {
     for (const d of document.querySelectorAll("details.bandeau")) {
       if (d.id in memo) d.open = memo[d.id];
       d.addEventListener("toggle", () => {
-        memo[d.id] = d.open;
-        try { localStorage.setItem("chainecotes.bandeaux", JSON.stringify(memo)); } catch (e) { /* stockage bloqué : sans mémoire */ }
+        if (!d.dataset.survol) { // un bloc seulement déplié au survol n'est pas gardé ouvert
+          memo[d.id] = d.open;
+          try { localStorage.setItem("chainecotes.bandeaux", JSON.stringify(memo)); } catch (e) { /* stockage bloqué : sans mémoire */ }
+        }
         const page = pages.find((p) => p.dans && "page-" + p.id === d.id);
         if (d.open) ajusterGraphiques(d);
         if (d.open && page && page.afficher && pretes.has(page.id)) page.afficher();
@@ -839,7 +841,54 @@ const App = (() => {
     }
   }
 
-  // Partager le site et le projet : feuille de partage du téléphone (Messages, WhatsApp, Mail, AirDrop…) ; sur ordinateur, les liens sont copiés.
+  // Blocs repliables, à la souris : un titre survolé un instant déplie son bloc. Il se replie quand la souris repart par le
+  // haut ou le côté (jamais vers le bas : la page sauterait sous le pointeur) ; un clic le garde ouvert. Au doigt : inchangé.
+  function depliageAuSurvol() {
+    let titre = null, attente = 0;
+    const annuler = () => { clearTimeout(attente); titre = null; };
+    const revenir = (e) => clearTimeout(e.currentTarget.repli);
+    const quitter = (e) => {
+      const d = e.currentTarget;
+      if (!d.dataset.survol || e.clientY >= d.getBoundingClientRect().bottom - 1) return;
+      d.repli = setTimeout(() => { if (d.dataset.survol) { delete d.dataset.survol; d.open = false; } }, 400);
+    };
+    const garder = (d) => {
+      clearTimeout(d.repli);
+      delete d.dataset.survol;
+      if (d.classList.contains("bandeau")) d.dispatchEvent(new Event("toggle")); // son état ouvert est alors mémorisé
+    };
+    document.addEventListener("pointermove", (e) => { // un vrai mouvement : un titre qui défile sous la souris ne s'ouvre pas
+      if (e.pointerType !== "mouse" || e.buttons) return;
+      const s = e.target.closest("summary");
+      if (s === titre) return;
+      annuler();
+      titre = s;
+      const d = s && s.parentElement;
+      if (!d || d.open || d.classList.contains("info")) return; // les « i » restent au clic
+      attente = setTimeout(() => {
+        if (!s.matches(":hover")) return;
+        d.dataset.survol = "1";
+        d.open = true;
+        d.addEventListener("pointerleave", quitter);
+        d.addEventListener("pointerenter", revenir);
+      }, 300);
+    });
+    document.documentElement.addEventListener("pointerleave", annuler);
+    document.addEventListener("wheel", () => clearTimeout(attente), { passive: true });
+    document.addEventListener("click", (e) => {
+      clearTimeout(attente);
+      const s = e.target.closest("summary");
+      if (s && s.parentElement.dataset.survol) { e.preventDefault(); garder(s.parentElement); }
+    }, true);
+    // Cliquer ou saisir dans le contenu : le bloc ne doit plus se refermer.
+    for (const ev of ["pointerdown", "focusin"]) document.addEventListener(ev, (e) => {
+      for (let d = e.target.closest("details[data-survol]"); d; d = d.parentElement.closest("details[data-survol]")) {
+        if (!d.querySelector(":scope > summary").contains(e.target)) garder(d);
+      }
+    }, true);
+  }
+
+  // Partager le site et le projet :feuille de partage du téléphone (Messages, WhatsApp, Mail, AirDrop…) ; sur ordinateur, les liens sont copiés.
   async function partagerSite() {
     const texte = "Chaînes de cotes 1D : calcul de chaînes de cotes (pire des cas, statistique, Monte-Carlo) dans le navigateur.\nSite : https://theo33-oss.github.io/chaines-de-cotes-1D/\nProjet : https://github.com/theo33-oss/chaines-de-cotes-1D";
     if (navigator.share) {
@@ -1052,6 +1101,7 @@ const App = (() => {
     suivreBarre();
     etudeDivisee();
     bandeaux();
+    depliageAuSurvol();
     for (const id of ["maillons", "as-cotes", "as-contacts"]) Poignees.tableau($(id).parentElement, id);
     Poignees.tableau($("cmp-tableau"), "comparatif");
     bulles();

@@ -32,6 +32,7 @@ Site : nouvelle présentation
 - Accueil : nouveau schéma de la chaîne de cotes (coupe hachurée, cotes en vecteurs de l'origine à l'extrémité du jeu).
 - « Mes études » : toute la ligne de titre se clique, avec le nombre d'études gardées et un bouton « Ouvrir » / « Fermer ».
 - Accueil : une bulle au survol du bouton « Mode expert » dit ce que ce mode apporte.
+- Blocs repliables, à la souris : un titre survolé un instant déplie son bloc, qui se replie quand la souris repart par le haut ou le côté ; un clic le garde ouvert. Au doigt, rien ne change.
 - Mode expert : bouton sur l'accueil, et interrupteur « Guidé / Expert » toujours visible à côté de « Calculer » (il garde l'étape en cours) ; il remplace les deux boutons de la page Étude.
 
 Site : mise en page de l'étude

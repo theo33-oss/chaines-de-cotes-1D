@@ -437,7 +437,8 @@ main:focus { outline: none; }
 #mes-etudes h3 { margin: 0; padding-left: .625rem; border-left: 4px solid var(--accent); font-weight: 700; }
 #mes-etudes > summary::after { content: "Ouvrir ▾"; margin-left: auto; padding: .375rem 1rem; border-radius: 6px; font-weight: 600; background: var(--accent); color: var(--sur-accent); }
 #mes-etudes[open] > summary::after { content: "Fermer ▴"; background: transparent; color: var(--encre); box-shadow: inset 0 0 0 1px var(--bord-fort); }
-.etudes-liste { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
+#mes-etudes[data-survol] > summary::after { content: "Garder ouvert"; } /* déplié au survol : le clic le garde */
+.etudes-liste {list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
 li.etude { background: var(--carte); border: 1px solid var(--bord); border-radius: 6px; padding: .5rem .75rem; box-shadow: var(--ombre); }
 .etude-tete { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .etude-tete strong { overflow-wrap: anywhere; }
