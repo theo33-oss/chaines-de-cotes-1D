@@ -502,6 +502,7 @@ const App = (() => {
   const installes = new Set();
   async function pip(nom) {
     if (installes.has(nom)) return;
+    await pyodide.loadPackage(["micropip"]); // l'installateur lui-même n'est pas chargé au démarrage
     await pyodide.pyimport("micropip").install(nom);
     installes.add(nom);
   }
@@ -723,7 +724,8 @@ const App = (() => {
   // Bibliothèques tierces (Plotly, Pyodide) : chargées par le script, pas par la page, pour que le menu et l'accueil s'affichent
   // tout de suite au lieu d'attendre ces gros fichiers. Empreinte « integrity » : le navigateur refuse un fichier modifié.
   const BIBLIOTHEQUES = {
-    plotly: ["https://cdn.jsdelivr.net/npm/plotly.js-dist-min@3.0.1/plotly.min.js", "sha384-8cEu0XVLh4s92OG4Ua4ZS75MN//b+0KqyCrhQqaXgHMVHnKC3DNVhwUyH5spa1J2"],
+    // version « basic » de Plotly : courbes, barres et secteurs, les seuls graphiques du site, pour un quart du poids
+    plotly: ["https://cdn.jsdelivr.net/npm/plotly.js-basic-dist-min@3.0.1/plotly-basic.min.js", "sha384-f7DYOxgF8vFtWQJTH76yjeKSWvD1nr0M+XqZKbw8A11Af7XsTqZmRBvxrUcTgYW9"],
     pyodide: ["https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js", "sha384-0Tw0jFeRF+UzB1HbzjzDi5ZNMyMclQPHmYkEquv9V+lAj/rZBHxu1c35Uq28kDPo"],
   };
   const chargees = {};
@@ -819,16 +821,8 @@ const App = (() => {
     try { return await travail(); } finally { mesures[nom] = Math.round(performance.now() - t); }
   }
 
-  // Version exacte de plotly : le service worker garde l'index PyPI et la roue sans jamais les périmer (hors ligne possible).
-  const PLOTLY = "6.9.0";
-
-  // Remplit le cache du navigateur avec la roue plotly de PyPI pendant que Python se charge : micropip la trouvera déjà là.
-  async function prechargerPlotly() {
-    try {
-      const roue = (await (await fetch(`https://pypi.org/pypi/plotly/${PLOTLY}/json`)).json()).urls.find((u) => u.packagetype === "bdist_wheel");
-      if (roue) await (await fetch(roue.url)).arrayBuffer();
-    } catch (e) { /* micropip la téléchargera lui-même */ }
-  }
+  // Paquets de Pyodide nécessaires au démarrage (plotly demande narwhals et packaging), pris pendant que Python s'ouvre.
+  const PAQUETS_DEPART = ["numpy", "narwhals", "packaging"];
 
   async function demarrer() {
     const debut = performance.now();
@@ -866,17 +860,19 @@ const App = (() => {
     const lire = (r, quoi) => { if (!r.ok) throw new Error(`${quoi} : réponse ${r.status}`); return r; }; // une page d'erreur n'est pas un zip
     const archiveZip = fetch("chainecotes.zip?v=" + empreinteZip).then((r) => lire(r, "chainecotes.zip").arrayBuffer());
     const textePont = fetch("pont.py", { cache: "no-cache" }).then((r) => lire(r, "pont.py").text());
+    // plotly allégé (fabriqué par construire_web.py) : son nom change avec son contenu, le service worker le garde
+    const archivePlotly = fetch(document.querySelector('meta[name="plotly"]')?.content).then((r) => lire(r, "plotly").arrayBuffer());
     archiveZip.catch(() => {}); // l'erreur est traitée à l'attente, plus bas
     textePont.catch(() => {});
-    prechargerPlotly();
+    archivePlotly.catch(() => {});
     try {
-      pyodide = await chronometre("python", async () => { await pyodideJs; return loadPyodide(); });
-      etat("Préparation 2/3 : bibliothèque de calcul (numpy) et graphiques (plotly), chargées ensemble…", 2);
-      await chronometre("micropip", () => pyodide.loadPackage(["micropip"]));
-      await Promise.all([
-        chronometre("numpy", () => pyodide.loadPackage(["numpy"])),
-        chronometre("plotly", () => pyodide.pyimport("micropip").install("plotly==" + PLOTLY)),
-      ]);
+      pyodide = await chronometre("python", async () => { await pyodideJs; return loadPyodide({ packages: PAQUETS_DEPART }); });
+      etat("Préparation 2/3 : graphiques (plotly)…", 2);
+      await chronometre("plotly", async () => {
+        const paquets = pyodide.runPython("import site; site.getsitepackages()[0]");
+        pyodide.unpackArchive(await archivePlotly, "zip", { extractDir: paquets });
+        pyodide.runPython("import importlib; importlib.invalidate_caches()");
+      });
       etat("Préparation 3/3 : tables ISO 286, matériaux et exemples…", 3);
       await chronometre("chainecotes", async () => {
         pyodide.unpackArchive(await archiveZip, "zip", { extractDir: "/app" });

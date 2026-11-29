@@ -1130,7 +1130,7 @@
       b.disabled = true;
       etat.textContent = "Préparation du classeur (la première fois, le module Excel se charge : quelques secondes)…";
       try {
-        await App.pip("openpyxl>=3.1,<4"); // absent de Pyodide : pris sur PyPI, comme plotly au démarrage
+        await App.pip("openpyxl>=3.1,<4"); // absent de Pyodide : pris sur PyPI à la première utilisation
         const r = JSON.parse(pont.exporterExcel(JSON.stringify(lireProbleme())));
         if (r.erreur) { etat.textContent = r.erreur; return; }
         App.telecharger(nomFichier() + ".xlsx", Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

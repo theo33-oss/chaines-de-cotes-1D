@@ -36,6 +36,7 @@ jobs:
       - name: docs/ est à jour
         run: |
           python construire_web.py
-          git diff --exit-code -- docs/chainecotes.zip docs/index.html docs/sw.js docs/app.js docs/icone.svg
+          git diff --exit-code -- docs/chainecotes.zip docs/index.html docs/sw.js docs/app.js docs/icone.svg docs/paquets
+          test -z "$(git status --porcelain docs/paquets)"  # le plotly allégé est bien dans le dépôt
       - name: Empreintes (integrity) des scripts tiers
         run: python application/tools/verifier_sri.py

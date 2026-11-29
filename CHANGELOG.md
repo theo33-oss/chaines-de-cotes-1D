@@ -6,6 +6,8 @@ l'installateur Windows de chaque version est dans les [Releases](https://github.
 ## Non publié
 
 Site : ouverture plus rapide
+- Environ 7 Mo en moins à la première visite : graphiques dessinés par la version « basic » de Plotly ; paquet Python plotly allégé de son JavaScript pour Jupyter, fabriqué par `construire_web.py` et hébergé avec le site (`docs/paquets/`).
+- numpy et les dépendances de plotly se téléchargent pendant que Python s'ouvre ; l'installateur de paquets (micropip) ne se charge plus qu'au premier export Excel.
 - scipy n'est plus chargé : convolution, erfc, brentq et pchip sont écrits avec numpy seul (`core/numerique.py`, comparés à scipy par `tests/test_numerique.py`) ; environ 15 Mo en moins à télécharger, ouverture de ~6,8 s à ~3,2 s sur la machine de test.
 - Seules l'Accueil et l'Étude se préparent avant d'activer le site ; les autres pages se préparent ensuite en arrière-plan (ou aussitôt si on les ouvre).
 

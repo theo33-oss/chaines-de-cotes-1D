@@ -8,9 +8,12 @@ ligne) et le nom du cache du service worker (docs/sw.js, usage hors ligne).
 Usage : python construire_web.py
 """
 
+import base64
 import hashlib
+import io
 import re
 import shutil
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -23,6 +26,49 @@ EXTENSIONS = {".py", ".json", ".j2"}  # .j2 : gabarit du dossier de validation
 # le dossier de validation relit les valeurs MATLAB de référence des exemples (chemin relatif à application/)
 SUPPLEMENTS = ("tests/golden/golden_exemples.json",)
 DATE_FIXE = (2026, 1, 1, 0, 0, 0)  # même contenu → même zip, octet pour octet (pas de faux changement dans git)
+
+
+# plotly allégé : la roue officielle (9,9 Mo) sans le JavaScript destiné à Jupyter ni sa copie de plotly.js ; le site la
+# déballe directement. Pour changer de version : les trois constantes, puis relancer ce script (il télécharge la roue).
+PLOTLY = "6.9.0"
+ROUE_PLOTLY = "https://files.pythonhosted.org/packages/24/18/d8544811ab076f876c4892b3714f5b0dad335e1dc33aef826df431b8325d/plotly-6.9.0-py3-none-any.whl"
+SHA256_PLOTLY = "36bebe2f1bb13884774fe61689c329071446f6ce4a8927fb1f0d6fb24f581236"
+RETIRES = (f"plotly-{PLOTLY}.data/", "plotly/labextension/", "plotly/package_data/widgetbundle.js", "plotly/package_data/plotly.min.js")
+# dossier de validation : plotly relit plotly.min.js pour l'empreinte « integrity » du script du CDN ; calculée ici, une fois
+HTML_AVANT = "        plotlyjs_content = get_plotlyjs()\n        sri_hash = _generate_sri_hash(plotlyjs_content)\n"
+HTML_APRES = '        sri_hash = "{}"  # posée par construire_web.py : plotly.min.js est retiré du paquet\n'
+
+
+def paquet_plotly() -> str:
+    """Chemin (depuis docs/) du plotly allégé. Fabriqué seulement s'il manque : sinon rien n'est téléchargé."""
+    recette = hashlib.sha1("|".join((SHA256_PLOTLY, *RETIRES, HTML_AVANT, HTML_APRES)).encode()).hexdigest()[:8]
+    cible = docs / "paquets" / f"plotly-{PLOTLY}-{recette}.zip"  # un contenu différent a toujours un autre nom
+    if not cible.exists():
+        print(f"téléchargement de plotly {PLOTLY}…")
+        with urllib.request.urlopen(ROUE_PLOTLY, timeout=120) as reponse:  # noqa: S310 : adresse fixe, https
+            roue = reponse.read()
+        if hashlib.sha256(roue).hexdigest() != SHA256_PLOTLY:
+            raise SystemExit("plotly : le fichier téléchargé n'a pas l'empreinte attendue, rien n'est écrit")
+        tampon = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(roue)) as source, zipfile.ZipFile(tampon, "w") as z:
+            sri = "sha256-" + base64.b64encode(hashlib.sha256(source.read("plotly/package_data/plotly.min.js")).digest()).decode()
+            for nom in sorted(source.namelist()):
+                if nom.startswith(RETIRES):
+                    continue
+                contenu = source.read(nom)
+                if nom == "plotly/io/_html.py":
+                    texte = contenu.decode("utf-8")
+                    if texte.count(HTML_AVANT) != 1:
+                        raise SystemExit("plotly : plotly/io/_html.py a changé, adapter HTML_AVANT")
+                    contenu = texte.replace(HTML_AVANT, HTML_APRES.format(sri)).encode("utf-8")
+                z.writestr(zipfile.ZipInfo(nom, DATE_FIXE), contenu, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+        cible.parent.mkdir(exist_ok=True)
+        cible.write_bytes(tampon.getvalue())
+    for ancien in cible.parent.glob("plotly-*.zip"):
+        if ancien != cible:
+            ancien.unlink()
+    print(f"{cible.relative_to(racine)} : {cible.stat().st_size / 1024:.0f} Ko")
+    return cible.relative_to(docs).as_posix()
 
 
 def fichiers():
@@ -55,6 +101,7 @@ if contenu_actuel() != entrees:
 print(f"{sortie.relative_to(racine)} : {sortie.stat().st_size / 1024:.0f} Ko")
 
 shutil.copyfile(appli / "data" / "icone.svg", docs / "icone.svg")  # l'icône vient de l'application de bureau : une seule source
+plotly = paquet_plotly()
 
 
 def octets(chemin: str) -> bytes:
@@ -85,6 +132,7 @@ ecrire_si_change(sw, texte_sw, re.sub(r'const VERSION = "[^"]*";', f'const VERSI
 # numéro de build : change dès qu'un fichier du site change (le site affiche le sien et le compare à celui en ligne)
 build = hashlib.sha1(
     b"".join(octets(f) for f in sorted(["chainecotes.zip", "app.js", "style.css", "pont.py", *[f"js/{p.name}" for p in (docs / "js").glob("*.js")]]))
+    + plotly.encode()  # son nom change avec son contenu
 ).hexdigest()[:8]
 
 index = docs / "index.html"
@@ -98,6 +146,7 @@ def versionner(m: re.Match) -> str:
 nouvelle = re.sub(r'(src|href)="((?:app\.js|style\.css|js/[a-z0-9]+\.js))(?:\?v=[0-9a-f]+)?"', versionner, page)
 # le zip est lu par app.js : son empreinte est posée dans une balise <meta> que le script relit
 nouvelle = re.sub(r'(<meta name="zip" content=")[^"]*(")', rf"\g<1>{empreinte('chainecotes.zip')}\g<2>", nouvelle)
+nouvelle = re.sub(r'(<meta name="plotly" content=")[^"]*(")', rf"\g<1>{plotly}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<meta name="build" content=")[^"]*(")', rf"\g<1>{build}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<span id="version">)[^<]*(</span>)', rf"\g<1>{version}\g<2>", nouvelle)
 ecrire_si_change(index, page, nouvelle)

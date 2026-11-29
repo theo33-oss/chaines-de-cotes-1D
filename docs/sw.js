@@ -1,10 +1,11 @@
 "use strict";
 // Service worker : le site reste utilisable sans Internet après une première visite.
 // Fichiers du site : réseau d'abord (toujours la dernière version), copie gardée pour le hors ligne.
-// Bibliothèques des CDN (Pyodide, Plotly, html-to-image, roue plotly) : copie gardée d'abord, d'une version du site à l'autre.
+// Bibliothèques (CDN : Pyodide, Plotly, html-to-image, paquets PyPI ; dossier paquets/ : plotly allégé) : copie gardée
+// d'abord, d'une version du site à l'autre.
 // Le numéro change avec construire_web.py (empreinte du zip, de app.js et de style.css) : les anciennes copies sont effacées.
 
-const VERSION = "chainecotes-1.1.0-bf2f1fa0";
+const VERSION = "chainecotes-1.1.0-0228b7a4";
 const CDN_CACHE = "chainecotes-cdn"; // adresses à version figée : gardées d'une version du site à l'autre
 const CDN = ["https://cdn.jsdelivr.net/", "https://cdnjs.cloudflare.com/", "https://files.pythonhosted.org/", "https://pypi.org/"];
 
@@ -21,7 +22,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = req.url;
-  if (CDN.some((c) => url.startsWith(c))) {
+  if (CDN.some((c) => url.startsWith(c)) || url.startsWith(self.registration.scope + "paquets/")) {
     e.respondWith((async () => {
       const cache = await caches.open(CDN_CACHE);
       const garde = await cache.match(req);
