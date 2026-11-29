@@ -22,14 +22,18 @@
   }
 
   // Statut « Validé » : l'empreinte du problème est enregistrée (le bureau la compare à l'ouverture) ; sinon elle est retirée.
-  function majStatut() {
+  // Le statut est gardé tout de suite ; l'empreinte (étude au moment du choix) s'y ajoute à la réponse, si le statut est toujours « Validé ».
+  async function majStatut() {
     const c = cartoucheSaisi();
-    if (c.statut === "Validé") {
-      const p = App.analyser.probleme();
-      delete p.cartouche;
-      c.empreinte = pont.empreinteProbleme(JSON.stringify(p));
-    } else delete c.empreinte;
+    delete c.empreinte;
     App.analyser.poserCartouche(c);
+    if (c.statut !== "Validé") return;
+    const p = App.analyser.probleme();
+    delete p.cartouche;
+    let empreinte;
+    try { empreinte = await pont.empreinteProbleme(JSON.stringify(p)); } catch (e) { return App.message($("dos-erreur"), "erreur", "Empreinte impossible : " + e); }
+    const actuel = App.analyser.cartouche();
+    if (actuel && actuel.statut === "Validé") App.analyser.poserCartouche({ ...actuel, empreinte });
   }
 
   async function generer() {
@@ -46,7 +50,7 @@
         probleme.cartouche = { ...probleme.cartouche, revisions: revisions.map(({ indice, date, auteur, objet }) => ({ indice, date, auteur, objet })) };
       }
       await new Promise((r) => setTimeout(r, 30)); // laisse afficher le message avant le calcul
-      const r = JSON.parse(pont.dossier(JSON.stringify(probleme)));
+      const r = JSON.parse(await pont.dossier(JSON.stringify(probleme)));
       if (r.erreur) return App.message($("dos-erreur"), "erreur", r.erreur);
       html = r.html;
       $("dos-resultat").hidden = false;
@@ -61,8 +65,8 @@
   }
 
   async function apres(p) {
-    pont = p;
-    const c = JSON.parse(pont.cartouche());
+    const c = JSON.parse(await p.cartouche());
+    pont = p; // la page est prête : afficher() peut servir
     champs = c.champs;
     $("dos-champs").replaceChildren(...champs.map(({ cle, libelle }) => {
       const l = document.createElement("label");

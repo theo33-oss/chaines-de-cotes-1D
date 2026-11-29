@@ -40,21 +40,28 @@
     fig.dataset.cle = "exemple"; // même hauteur pour tous les exemples
     const leg = App.legende("");
     schema.append(fig, leg);
-    schema.addEventListener("toggle", () => {
+    schema.addEventListener("toggle", async () => {
       if (!schema.open || fig.dataset.fait) return;
       fig.dataset.fait = "1";
-      const s = JSON.parse(pont.schemaExemple(c.id));
-      App.tracer(fig, s.fig);
-      leg.textContent = s.legende;
+      try {
+        const s = JSON.parse(await pont.schemaExemple(c.id));
+        App.tracer(fig, s.fig);
+        leg.textContent = s.legende;
+      } catch (e) {
+        delete fig.dataset.fait; // redemandé à la prochaine ouverture
+        leg.textContent = "Schéma impossible : " + e;
+      }
     });
     art.append(schema);
     const b = document.createElement("button");
     b.type = "button";
     b.className = "primaire";
     b.textContent = "Ouvrir dans Étude";
-    b.addEventListener("click", () => {
+    b.addEventListener("click", async () => {
+      let probleme;
+      try { probleme = JSON.parse(await pont.charger(c.id)); } catch (e) { return App.messageFlottant("Exemple illisible : " + e, "erreur"); }
       App.afficherPage("analyser");
-      App.analyser.charger(JSON.parse(pont.charger(c.id)));
+      App.analyser.charger(probleme);
       window.scrollTo(0, 0);
     });
     art.append(b);
@@ -63,7 +70,7 @@
 
   async function apres(p) {
     pont = p;
-    $("exemples-liste").replaceChildren(...JSON.parse(pont.cartes()).map(carte));
+    $("exemples-liste").replaceChildren(...JSON.parse(await pont.cartes()).map(carte));
   }
 
   App.enregistrerPage({ id: "exemples", titre: "Exemples", apres });

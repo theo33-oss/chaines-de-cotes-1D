@@ -11,6 +11,7 @@ Site : ouverture plus rapide
 - Visite suivante : les fichiers à adresse versionnée sont relus dans la copie du navigateur, sans redemander chacun au serveur.
 - scipy n'est plus chargé : convolution, erfc, brentq et pchip sont écrits avec numpy seul (`core/numerique.py`, comparés à scipy par `tests/test_numerique.py`) ; environ 15 Mo en moins à télécharger, ouverture de ~6,8 s à ~3,2 s sur la machine de test.
 - Seules l'Accueil et l'Étude se préparent avant d'activer le site ; les autres pages se préparent ensuite en arrière-plan (ou aussitôt si on les ouvre).
+- Python tourne dans un fil à part (`docs/moteur.js`) : la page ne se fige plus pendant le chargement ni pendant un calcul, et l'étude se saisit avant que Python soit prêt. Un résultat dépassé par une saisie est signalé comme ancien.
 
 Site : nouvelle présentation
 - En-tête sur une ligne (logo, téléchargement, thème) et menu à plat ; cartes claires à liseré violet à la place des bandes pleines ; accueil recentré, « Mes études » repliable.

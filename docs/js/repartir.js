@@ -24,8 +24,9 @@
     App.message($("rp-at-message"), niveau, texte);
   }
 
-  function garderAtelier() {
-    const r = JSON.parse(pont.atelierExporter(JSON.stringify(atelier)));
+  async function garderAtelier() {
+    let r;
+    try { r = JSON.parse(await pont.atelierExporter(JSON.stringify(atelier))); } catch (e) { return messageAtelier("erreur", "Erreur inattendue : " + e); }
     if (r.erreur) return messageAtelier("erreur", r.erreur);
     try {
       localStorage.setItem(CLE_ATELIER, r.contenu);
@@ -35,11 +36,11 @@
     }
   }
 
-  function lireAtelierGarde() {
+  async function lireAtelierGarde(p) {
     try {
       const texte = localStorage.getItem(CLE_ATELIER);
       if (!texte) return;
-      const r = JSON.parse(pont.atelierImporter(texte));
+      const r = JSON.parse(await p.atelierImporter(texte));
       if (r.valeurs) atelier = r.valeurs;
     } catch (e) { /* stockage indisponible : valeurs indicatives */ }
   }
@@ -153,16 +154,20 @@
     ] : []));
   }
 
-  function calculer() {
+  // Les réglages sont lus au clic ; seule la réponse du dernier calcul demandé s'affiche.
+  let jeton = 0;
+  async function calculer() {
+    const mien = ++jeton;
     App.message($("rp-erreur"), "erreur", "");
     App.message($("rp-appliquee"), "succes", "");
     const probleme = App.analyser.probleme();
     $("rp-calculer").disabled = true;
-    setTimeout(() => {
+    {
       try {
-        const r = JSON.parse(pont.repartir(
+        const r = JSON.parse(await pont.repartir(
           JSON.stringify(probleme), choix("rp-methode"), choix("rp-critere"), JSON.stringify([...figes]),
           Number($("rp-reglage").value || 0), JSON.stringify(procedesMaillons), JSON.stringify(atelier), $("rp-arrondi").checked));
+        if (mien !== jeton) return;
         if (r.erreur) {
           $("rp-resultat").hidden = true;
           dernier = null;
@@ -172,12 +177,14 @@
           resultat(r);
         }
       } catch (e) {
-        App.message($("rp-erreur"), "erreur", "Erreur inattendue : " + e);
+        if (mien === jeton) App.message($("rp-erreur"), "erreur", "Erreur inattendue : " + e);
       } finally {
-        $("rp-calculer").disabled = false;
-        $("rp-appliquer").disabled = !dernier;
+        if (mien === jeton) {
+          $("rp-calculer").disabled = false;
+          $("rp-appliquer").disabled = !dernier;
+        }
       }
-    }, 30);
+    }
   }
 
   function appliquer() {
@@ -189,10 +196,10 @@
   }
 
   async function apres(p) {
-    pont = p;
-    const d = JSON.parse(pont.procedes());
+    const d = JSON.parse(await p.procedes());
     base = d.procedes;
-    lireAtelierGarde();
+    await lireAtelierGarde(p);
+    pont = p; // la page est prête : afficher() peut servir
     for (const id of ["rp-jmin", "rp-jmax"]) $(id).addEventListener("input", () => App.analyser.poserLimites($("rp-jmin").value, $("rp-jmax").value));
     for (const r of document.querySelectorAll('input[name="rp-methode"]')) r.addEventListener("change", procedesChoix);
     $("rp-calculer").addEventListener("click", calculer);
@@ -204,8 +211,9 @@
       champsAtelier();
       messageAtelier("info", "Valeurs indicatives rétablies.");
     });
-    $("rp-at-exporter").addEventListener("click", () => {
-      const r = JSON.parse(pont.atelierExporter(JSON.stringify(atelier)));
+    $("rp-at-exporter").addEventListener("click", async () => {
+      let r;
+      try { r = JSON.parse(await pont.atelierExporter(JSON.stringify(atelier))); } catch (e) { return messageAtelier("erreur", "Erreur inattendue : " + e); }
       if (r.erreur) return messageAtelier("erreur", r.erreur);
       App.telecharger("procedes_atelier.json", r.contenu);
       messageAtelier("succes", "Valeurs de l'atelier exportées : procedes_atelier.json.");
@@ -215,7 +223,8 @@
       const f = e.target.files[0];
       e.target.value = "";
       if (!f) return;
-      const r = JSON.parse(pont.atelierImporter(await f.text()));
+      let r;
+      try { r = JSON.parse(await pont.atelierImporter(await f.text())); } catch (e) { return messageAtelier("erreur", "Lecture impossible : " + e); }
       if (r.erreur) return messageAtelier("erreur", r.erreur);
       atelier = r.valeurs;
       champsAtelier();

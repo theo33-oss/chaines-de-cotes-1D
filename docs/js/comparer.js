@@ -15,26 +15,31 @@
   }
 
   // Problème du scénario B ; null (et message) s'il n'est pas disponible.
-  function scenarioB() {
+  async function scenarioB() {
     if (source() === "repartition") {
       const p = App.repartition.dernier();
       if (!p) App.message($("cp-erreur"), "erreur", "Aucune répartition calculée : ouvrez la bloc « Optimiser », cliquez sur « Calculer », puis revenez ici.");
       return p && { probleme: p, nom: "B (répartition)" };
     }
-    if (source() === "exemple") return { probleme: JSON.parse(pont.charger($("cp-exemple").value)), nom: "B (exemple)" };
+    if (source() === "exemple") return { probleme: JSON.parse(await pont.charger($("cp-exemple").value)), nom: "B (exemple)" };
     if (!fichierB) App.message($("cp-erreur"), "erreur", "Choisissez un exemple ou ouvrez un fichier valide pour le scénario B.");
     return fichierB && { probleme: fichierB.probleme, nom: "B (fichier)" };
   }
 
-  function comparer() {
+  // A (l'étude) et B sont lus au clic ; seule la réponse de la dernière demande s'affiche.
+  let jeton = 0;
+  async function comparer() {
+    const mien = ++jeton;
     App.message($("cp-erreur"), "erreur", "");
     $("cp-resultat").hidden = true;
-    const b = scenarioB();
-    if (!b) return;
+    const a = App.analyser.probleme();
     $("cp-calculer").disabled = true;
-    setTimeout(() => {
+    {
       try {
-        const r = JSON.parse(pont.comparer(JSON.stringify(App.analyser.probleme()), JSON.stringify(b.probleme), b.nom));
+        const b = await scenarioB();
+        if (!b || mien !== jeton) return;
+        const r = JSON.parse(await pont.comparer(JSON.stringify(a), JSON.stringify(b.probleme), b.nom));
+        if (mien !== jeton) return;
         if (r.erreur) return App.message($("cp-erreur"), "erreur", r.erreur);
         $("cp-resultat").hidden = false;
         $("cp-phrases").textContent = r.phrases.join(" ");
@@ -43,16 +48,17 @@
         App.tracer($("cp-fig"), r.fig);
         $("cp-legende").textContent = r.legende;
       } catch (e) {
-        App.message($("cp-erreur"), "erreur", "Erreur inattendue : " + e);
+        if (mien === jeton) App.message($("cp-erreur"), "erreur", "Erreur inattendue : " + e);
       } finally {
-        $("cp-calculer").disabled = false;
+        if (mien === jeton) $("cp-calculer").disabled = false;
       }
-    }, 30);
+    }
   }
 
   async function ouvrirFichier(f) {
     if (!f) return;
-    const o = JSON.parse(pont.ouvrir(await f.text()));
+    let o;
+    try { o = JSON.parse(await pont.ouvrir(await f.text())); } catch (e) { o = { erreur: "Lecture impossible : " + e }; }
     if (o.erreur) {
       fichierB = null;
       $("cp-fichier-nom").textContent = "";
@@ -65,7 +71,7 @@
 
   async function apres(p) {
     pont = p;
-    App.remplir($("cp-exemple"), JSON.parse(pont.exemples()).map((e) => [e.id, e.titre]));
+    App.remplir($("cp-exemple"), JSON.parse(await pont.exemples()).map((e) => [e.id, e.titre]));
     for (const r of document.querySelectorAll('input[name="cp-source"]')) r.addEventListener("change", majSource);
     $("cp-ouvrir").addEventListener("click", () => $("cp-fichier").click());
     $("cp-fichier").addEventListener("change", async (e) => { await ouvrirFichier(e.target.files[0]); e.target.value = ""; });

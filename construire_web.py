@@ -126,12 +126,12 @@ print(f"version {version}")
 # service worker : un nom de cache par version du site, les anciennes copies sont effacées
 sw = docs / "sw.js"
 texte_sw = open(sw, encoding="utf-8", newline="").read()
-cle = hashlib.sha1(b"".join(octets(f) for f in ("chainecotes.zip", "app.js", "style.css"))).hexdigest()[:8]
+cle = hashlib.sha1(b"".join(octets(f) for f in ("chainecotes.zip", "app.js", "moteur.js", "style.css"))).hexdigest()[:8]
 ecrire_si_change(sw, texte_sw, re.sub(r'const VERSION = "[^"]*";', f'const VERSION = "chainecotes-{version}-{cle}";', texte_sw))
 
 # numéro de build : change dès qu'un fichier du site change (le site affiche le sien et le compare à celui en ligne)
 build = hashlib.sha1(
-    b"".join(octets(f) for f in sorted(["chainecotes.zip", "app.js", "style.css", "pont.py", *[f"js/{p.name}" for p in (docs / "js").glob("*.js")]]))
+    b"".join(octets(f) for f in sorted(["chainecotes.zip", "app.js", "moteur.js", "style.css", "pont.py", *[f"js/{p.name}" for p in (docs / "js").glob("*.js")]]))
     + plotly.encode()  # son nom change avec son contenu
 ).hexdigest()[:8]
 
@@ -147,6 +147,8 @@ nouvelle = re.sub(r'(src|href)="((?:app\.js|style\.css|js/[a-z0-9]+\.js))(?:\?v=
 # le zip est lu par app.js : son empreinte est posée dans une balise <meta> que le script relit
 nouvelle = re.sub(r'(<meta name="zip" content=")[^"]*(")', rf"\g<1>{empreinte('chainecotes.zip')}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<meta name="pont" content=")[^"]*(")', rf"\g<1>{empreinte('pont.py')}\g<2>", nouvelle)
+# le moteur de calcul (moteur.js, lancé par app.js dans un fil à part) : même principe
+nouvelle = re.sub(r'(<meta name="moteur" content=")[^"]*(")', rf"\g<1>{empreinte('moteur.js')}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<meta name="plotly" content=")[^"]*(")', rf"\g<1>{plotly}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<meta name="build" content=")[^"]*(")', rf"\g<1>{build}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<span id="version">)[^<]*(</span>)', rf"\g<1>{version}\g<2>", nouvelle)

@@ -4,9 +4,10 @@
 // Les autres (la page elle-même…) : réseau d'abord (toujours la dernière version), copie gardée pour le hors ligne.
 // Bibliothèques (CDN : Pyodide, Plotly, html-to-image, paquets PyPI ; dossier paquets/ : plotly allégé) : copie gardée
 // d'abord, d'une version du site à l'autre.
-// Le numéro change avec construire_web.py (empreinte du zip, de app.js et de style.css) : les anciennes copies sont effacées.
+// Le numéro change avec construire_web.py (empreinte du zip, de app.js, de moteur.js et de style.css) : les anciennes copies sont effacées.
+// Le moteur de calcul (moteur.js, fil à part) passe aussi par ce service worker : ses demandes suivent les mêmes règles.
 
-const VERSION = "chainecotes-1.1.0-db5f9ce8";
+const VERSION = "chainecotes-1.1.0-a9d5a6e2";
 const CDN_CACHE = "chainecotes-cdn"; // adresses à version figée : gardées d'une version du site à l'autre
 const CDN = ["https://cdn.jsdelivr.net/", "https://cdnjs.cloudflare.com/", "https://files.pythonhosted.org/", "https://pypi.org/"];
 

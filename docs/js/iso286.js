@@ -18,11 +18,15 @@
     return `${c} ${lettre}${q}`;
   }
 
-  function lire() {
+  let jeton = 0; // seule la réponse de la dernière saisie s'affiche
+  async function lire() {
+    const mien = ++jeton;
     $("iso-listes").hidden = mode() !== "listes";
     $("iso-texte").hidden = mode() !== "texte";
     $("iso-autre-bloc").hidden = $("iso-cote").value !== AUTRE;
-    const r = JSON.parse(pont.iso286Lire(designation()));
+    let r;
+    try { r = JSON.parse(await pont.iso286Lire(designation())); } catch (e) { r = { erreur: "Erreur inattendue : " + e }; }
+    if (mien !== jeton) return;
     App.message($("iso-erreur"), "erreur", r.erreur || "");
     App.message($("iso-avertissement"), "avertissement", r.avertissement || "");
     $("iso-resultat").replaceChildren(...(r.valeurs || []).map((v) => {
@@ -50,7 +54,7 @@
 
   async function apres(p) {
     pont = p;
-    donnees = JSON.parse(pont.iso286Donnees());
+    donnees = JSON.parse(await pont.iso286Donnees());
     App.remplir($("iso-cote"), [...donnees.cotesUsuelles.map((c) => [c, fr(c)]), [AUTRE, "Autre valeur…"]], 50);
     App.remplir($("iso-qualite"), donnees.qualites.map((q) => [q.q, q.texte]), 7);
     lettres();
@@ -63,7 +67,7 @@
     fondamentaux();
     $("iso-delta").replaceChildren(App.matrice(donnees.delta, Object.keys(donnees.delta.colonnes)));
     $("iso-source").textContent = donnees.source;
-    lire();
+    await lire();
   }
 
   App.enregistrerPage({ id: "iso286", titre: "Tables ISO 286", apres });

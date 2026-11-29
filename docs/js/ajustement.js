@@ -13,7 +13,9 @@
     return $("aj-cote").value === AUTRE ? nombre($("aj-autre").value) : Number($("aj-cote").value);
   }
 
-  function afficher(choix = "") {
+  let jeton = 0; // seule la réponse de la dernière saisie s'affiche
+  async function afficher(choix = "") {
+    const mien = ++jeton;
     const c = cote();
     $("aj-autre-bloc").hidden = $("aj-cote").value !== AUTRE;
     $("aj-message").hidden = true;
@@ -23,7 +25,9 @@
       App.message($("aj-erreur"), "erreur", `Cote nominale hors des tables ISO 286 : 0 < d ≤ ${fr(borneMax)} mm.`);
       return;
     }
-    const r = JSON.parse(pont.ajustement(c, $("aj-fonction").value, $("aj-systeme").value, choix));
+    let r;
+    try { r = JSON.parse(await pont.ajustement(c, $("aj-fonction").value, $("aj-systeme").value, choix)); } catch (e) { r = { erreur: "Erreur inattendue : " + e }; }
+    if (mien !== jeton) return;
     courant = r.choisi ? { ...r, cote: c } : null;
     $("aj-resultat").hidden = !courant;
     if (r.erreur) App.message($("aj-erreur"), "erreur", r.erreur);
@@ -43,21 +47,23 @@
     $("aj-nature").textContent = r.choisi.nature;
   }
 
-  function utiliser() {
+  async function utiliser() {
     if (!courant) return;
-    const r = JSON.parse(pont.maillonsAjustement(courant.choisi.designation, courant.cote, JSON.stringify(App.analyser.noms()), App.analyser.tref()));
+    const choisi = courant.choisi;
+    let r;
+    try { r = JSON.parse(await pont.maillonsAjustement(choisi.designation, courant.cote, JSON.stringify(App.analyser.noms()), App.analyser.tref())); } catch (e) { r = { erreur: "Erreur inattendue : " + e }; }
     if (r.erreur) {
       App.message($("aj-message"), "erreur", r.erreur);
       return;
     }
     App.analyser.ajouterMaillons(r.maillons);
-    App.message($("aj-message"), "succes", `${courant.choisi.designation} ajouté à la chaîne (alésage en sens +, arbre en sens −). `
+    App.message($("aj-message"), "succes", `${choisi.designation} ajouté à la chaîne (alésage en sens +, arbre en sens −). `
       + "Ouvrez la page Étude : la chaîne doit se fermer, ajustez les autres maillons si besoin.");
   }
 
   async function apres(p) {
     pont = p;
-    const d = JSON.parse(pont.ajustementFonctions());
+    const d = JSON.parse(await pont.ajustementFonctions());
     cotes = d.cotes;
     borneMax = d.borneMax;
     App.remplir($("aj-cote"), [...cotes.map((c) => [c, fr(c)]), [AUTRE, "Autre valeur…"]], 50);
@@ -66,7 +72,7 @@
     for (const id of ["aj-cote", "aj-autre", "aj-fonction", "aj-systeme"]) $(id).addEventListener("input", () => afficher());
     $("aj-choix").addEventListener("change", (e) => afficher(e.target.value));
     $("aj-utiliser").addEventListener("click", utiliser);
-    afficher();
+    await afficher();
   }
 
   App.enregistrerPage({ id: "ajustement", titre: "Ajustements", apres });

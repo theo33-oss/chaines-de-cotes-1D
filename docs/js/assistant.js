@@ -78,10 +78,20 @@
   // Cotes envoyées au pont : nombres écrits « 0,25 » compris ; une case vide reste vide.
   const cotesPourPont = () => cotes.map((c) => ({ ...c, cote: nombre(c.cote), es: nombre(c.es), ei: nombre(c.ei) }));
 
-  function maj(choix = 0) {
+  // Seule la réponse de la dernière saisie s'affiche (jeton) ; rend vrai si elle a été affichée.
+  let jeton = 0;
+  async function maj(choix = 0) {
+    const mien = ++jeton;
     const jmin = nombre($("as-jmin").value), jmax = nombre($("as-jmax").value);
-    const r = JSON.parse(pont.assistant(JSON.stringify(cotesPourPont()), JSON.stringify(contacts), $("as-depart").value, $("as-arrivee").value,
-      $("as-nom").value, typeof jmin === "number" ? jmin : 0, typeof jmax === "number" ? jmax : 1, choix));
+    let r;
+    try {
+      r = JSON.parse(await pont.assistant(JSON.stringify(cotesPourPont()), JSON.stringify(contacts), $("as-depart").value, $("as-arrivee").value,
+        $("as-nom").value, typeof jmin === "number" ? jmin : 0, typeof jmax === "number" ? jmax : 1, choix));
+    } catch (e) {
+      if (mien === jeton) App.message($("as-erreur"), "erreur", "Erreur inattendue : " + e);
+      return false;
+    }
+    if (mien !== jeton) return false;
     const anciens = noeuds.join("|");
     noeuds = r.surfaces;
     if (noeuds.join("|") !== anciens) {
@@ -108,10 +118,11 @@
     App.tracer($("as-fig"), r.fig);
     $("as-legende").textContent = r.legende;
     $("as-utiliser").disabled = !r.utilisable;
+    return true;
   }
 
-  function charger() {
-    const d = JSON.parse(pont.assistantExemple());
+  async function charger() {
+    const d = JSON.parse(await pont.assistantExemple());
     cotes = d.cotes.map((c) => ({ ...c, iso: c.iso ?? "", es: c.es ?? "", ei: c.ei ?? "", nom: c.nom ?? "" }));
     contacts = d.contacts.map((c) => ({ ...c }));
     $("as-nom").value = d.condition.nom;
@@ -120,11 +131,11 @@
     noeuds = [];
     $("as-depart").replaceChildren();
     $("as-arrivee").replaceChildren();
-    maj(); // renvoie les surfaces ; les listes de départ et d'arrivée prennent la première et la deuxième
+    if (!(await maj())) return; // renvoie les surfaces ; les listes de départ et d'arrivée prennent la première et la deuxième
     $("as-depart").value = d.depart;
     $("as-arrivee").value = d.arrivee;
     tableaux();
-    maj();
+    await maj();
   }
 
   function vider() {
@@ -144,14 +155,14 @@
 
   async function apres(p) {
     pont = p;
-    $("as-exemple").addEventListener("click", charger);
+    $("as-exemple").addEventListener("click", () => charger().catch((e) => App.message($("as-erreur"), "erreur", "Erreur inattendue : " + e)));
     $("as-vider").addEventListener("click", vider);
     $("as-ajout-cote").addEventListener("click", () => { cotes.push({ loi: "normale" }); tableaux(); differe(); });
     $("as-ajout-contact").addEventListener("click", () => { contacts.push({}); tableaux(); differe(); });
     for (const id of ["as-depart", "as-arrivee", "as-nom", "as-jmin", "as-jmax"]) $(id).addEventListener("input", () => maj());
     $("as-choix").addEventListener("change", (e) => maj(Number(e.target.value)));
     $("as-utiliser").addEventListener("click", utiliser);
-    charger();
+    await charger();
   }
 
   App.enregistrerPage({ id: "assistant", titre: "Assistant de chaîne", apres });

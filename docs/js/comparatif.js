@@ -226,20 +226,19 @@
     minuterie = setTimeout(calculer, 250);
   }
 
-  function calculer() {
+  async function calculer() {
     if (!pont || !colonnes.length) return;
     const mien = ++jeton;
     $("cmp-sortie").hidden = false;
     $("cmp-phrases").className = "message info";
     $("cmp-phrases").textContent = "Calcul en cours…";
-    setTimeout(() => { // laisse afficher le message avant le calcul, qui occupe le processeur
-      if (mien !== jeton) return;
+    {
       let r;
       try {
         const ref = Math.max(0, colonnes.findIndex((c) => c.id === reference));
-        r = JSON.parse(pont.comparerN(JSON.stringify({ colonnes: colonnes.map((c) => ({ nom: c.nom, probleme: c.probleme })), reference: ref, n: N_TIRAGES })));
+        r = JSON.parse(await pont.comparerN(JSON.stringify({ colonnes: colonnes.map((c) => ({ nom: c.nom, probleme: c.probleme })), reference: ref, n: N_TIRAGES })));
       } catch (e) { r = { erreur: "Erreur inattendue : " + e }; }
-      if (mien !== jeton) return;
+      if (mien !== jeton) return; // colonnes changées entre-temps : un calcul plus récent est en route
       if (r.erreur) {
         resultat = null;
         $("cmp-phrases").className = "message erreur";
@@ -250,7 +249,7 @@
       }
       resultat = r;
       afficher();
-    }, 30);
+    }
   }
 
   const verdictTexte = { "conforme": "✓ conforme", "non conforme": "✗ non conforme", "indicatif": "• indicatif", "erreur": "! erreur" };
@@ -307,7 +306,7 @@
     for (const f of fichiers) {
       try {
         const texte = await f.text();
-        const m = JSON.parse(pont.mecaImporter(texte)); // un mécanisme apporte une colonne par chaîne ; une étude simple en apporte une
+        const m = JSON.parse(await pont.mecaImporter(texte)); // un mécanisme apporte une colonne par chaîne ; une étude simple en apporte une
         if (m.erreur) { dire("erreur", `${f.name} : ${m.erreur}`); continue; }
         const base = f.name.replace(/\.json$/i, "");
         const chaines = m.chaines || m.mecanisme?.chaines || [];
@@ -344,7 +343,7 @@
   async function apres(p) {
     pont = p;
     relire();
-    App.remplir($("cmp-exemple-n"), JSON.parse(pont.exemples()).map((e) => [e.id, e.titre]));
+    App.remplir($("cmp-exemple-n"), JSON.parse(await pont.exemples()).map((e) => [e.id, e.titre]));
     $("cmp-encours").addEventListener("click", () => {
       const etude = App.analyser.etudeComplete();
       ajouterProbleme(etude, nomLibre(etude.condition.nom || "Étude en cours"));
@@ -353,10 +352,12 @@
       const e = App.etudes.obtenir($("cmp-etudes").value);
       if (e) ajouterProbleme(e.probleme, e.nom);
     });
-    $("cmp-ajouter-exemple").addEventListener("click", () => {
+    $("cmp-ajouter-exemple").addEventListener("click", async () => {
       const id = $("cmp-exemple-n").value;
       const titre = $("cmp-exemple-n").selectedOptions[0]?.textContent || id;
-      ajouterProbleme(JSON.parse(pont.charger(id)), titre);
+      let probleme;
+      try { probleme = JSON.parse(await pont.charger(id)); } catch (e) { return dire("erreur", "Exemple illisible : " + e); }
+      ajouterProbleme(probleme, titre);
     });
     $("cmp-ajouter-fichier").addEventListener("click", () => $("cmp-fichier-n").click());
     $("cmp-fichier-n").addEventListener("change", async (e) => { await ajouterFichiers([...e.target.files]); e.target.value = ""; });

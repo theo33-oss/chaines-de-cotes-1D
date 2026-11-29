@@ -68,7 +68,8 @@
     const erreurs = [];
     const lus = [];
     for (const f of [...fichiers].slice(0, 20)) {
-      const r = JSON.parse(pont.mecaImporter(await f.text()));
+      let r;
+      try { r = JSON.parse(await pont.mecaImporter(await f.text())); } catch (e) { r = { erreur: "lecture impossible : " + e }; }
       if (r.erreur) erreurs.push(`${f.name} : ${r.erreur}`);
       else lus.push(r);
     }
@@ -91,8 +92,9 @@
     return { nom: $("mc-nom").value, chaines: chaines.map((c) => c.probleme) };
   }
 
-  function enregistrer() {
-    const r = JSON.parse(pont.mecaExporter(JSON.stringify(mecanisme())));
+  async function enregistrer() {
+    let r;
+    try { r = JSON.parse(await pont.mecaExporter(JSON.stringify(mecanisme()))); } catch (e) { return dire("erreur", "Enregistrement impossible : " + e); }
     if (r.erreur) return dire("erreur", r.erreur);
     App.telecharger("mecanisme.json", r.contenu);
     dire("succes", "Mécanisme enregistré : mecanisme.json (dossier des téléchargements).");
@@ -110,38 +112,43 @@
     csv = r.csv;
   }
 
-  function calculer() {
+  // Le mécanisme est lu au clic ; s'il change pendant le calcul, le résultat (qui ne le décrit plus) n'est pas affiché.
+  async function calculer() {
     App.message($("mc-erreur"), "erreur", "");
     if (!chaines.length) return dire("erreur", "Le mécanisme ne contient aucune chaîne.");
+    const graine = nombre($("mc-graine").value), seuil = nombre($("mc-seuil").value);
+    if (typeof graine !== "number" || typeof seuil !== "number") return App.message($("mc-erreur"), "erreur", "La graine et le seuil de Cpk doivent être des nombres.");
+    const signature = () => JSON.stringify([mecanisme(), $("mc-n").value, $("mc-graine").value, $("mc-seuil").value]);
+    const demande = signature();
     $("mc-calculer").disabled = true;
-    setTimeout(() => {
-      try {
-        const graine = nombre($("mc-graine").value), seuil = nombre($("mc-seuil").value);
-        if (typeof graine !== "number" || typeof seuil !== "number") return App.message($("mc-erreur"), "erreur", "La graine et le seuil de Cpk doivent être des nombres.");
-        const r = JSON.parse(pont.mecaCalculer(JSON.stringify(mecanisme()), Number($("mc-n").value), graine, seuil));
-        if (r.erreur) return App.message($("mc-erreur"), "erreur", r.erreur);
-        afficherResultat(r);
-      } catch (e) {
-        App.message($("mc-erreur"), "erreur", "Erreur inattendue : " + e);
-      } finally {
-        $("mc-calculer").disabled = false;
-      }
-    }, 30);
+    try {
+      const r = JSON.parse(await pont.mecaCalculer(JSON.stringify(mecanisme()), Number($("mc-n").value), graine, seuil));
+      if (signature() !== demande) return App.message($("mc-erreur"), "avertissement", "Le mécanisme a changé pendant le calcul : cliquez de nouveau sur « Calculer ».");
+      if (r.erreur) return App.message($("mc-erreur"), "erreur", r.erreur);
+      afficherResultat(r);
+    } catch (e) {
+      App.message($("mc-erreur"), "erreur", "Erreur inattendue : " + e);
+    } finally {
+      $("mc-calculer").disabled = false;
+    }
   }
 
   async function apres(p) {
     pont = p;
-    App.remplir($("mc-exemple"), JSON.parse(pont.exemples()).map((e) => [e.id, e.titre]));
+    App.remplir($("mc-exemple"), JSON.parse(await pont.exemples()).map((e) => [e.id, e.titre]));
     App.remplir($("mc-n"), TIRAGES.map((n) => [n, n.toLocaleString("fr-FR")]), TIRAGES[0]);
-    $("mc-ajout-exemple").addEventListener("click", () => {
-      const erreur = ajouter([JSON.parse(pont.charger($("mc-exemple").value))]);
+    $("mc-ajout-exemple").addEventListener("click", async () => {
+      let probleme;
+      try { probleme = JSON.parse(await pont.charger($("mc-exemple").value)); } catch (e) { return dire("erreur", "Exemple illisible : " + e); }
+      const erreur = ajouter([probleme]);
       erreur ? dire("erreur", erreur) : dire("succes", "Exemple ajouté.");
       liste();
     });
-    $("mc-ajout-etude").addEventListener("click", () => {
+    $("mc-ajout-etude").addEventListener("click", async () => {
       const valides = [];
-      for (const chaine of App.analyser.chaines()) { // une chaîne par cote condition de l'étude
-        const r = JSON.parse(pont.mecaChaine(JSON.stringify(chaine)));
+      for (const chaine of App.analyser.chaines()) { // une chaîne par cote condition de l'étude (lue au clic)
+        let r;
+        try { r = JSON.parse(await pont.mecaChaine(JSON.stringify(chaine))); } catch (e) { return dire("erreur", "Erreur inattendue : " + e); }
         if (r.erreur) return dire("erreur", "L'étude en cours n'est pas valide : " + r.erreur);
         valides.push(r.probleme);
       }

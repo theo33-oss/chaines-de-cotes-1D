@@ -7,7 +7,9 @@
   let pont = null;
   let etude = { cartouche: null, revisions: [] }; // reportés tels quels dans le fichier enregistré (cartouche, révisions)
   let materiaux = [];
+  let materiauxCharges = false; // la liste vient du calcul : avant son arrivée, le matériau saisi est gardé tel quel
   let ongletActif = "resultats";
+  let premier = null; // promesse du premier aperçu (et des listes du calcul), attendue par le démarrage
 
   const CHAMPS_CONNUS = ["nom", "sens", "cote", "iso", "es", "ei", "loi", "materiau", "alpha", "tservice", "image", "imageAngle", "sens2"];
   const MAILLON_VIDE = { nom: "", sens: "+", cote: "", iso: "", es: "", ei: "", loi: "normale", materiau: "", alpha: "", tservice: "", image: "", imageAngle: "", sens2: "" };
@@ -120,6 +122,20 @@
   // Sens d'une cote dans une chaîne : « + », « − » ; avec deux cotes condition, une cote peut aussi être hors de la chaîne.
   const optionsSens = (deux) => [["+", "+ (agrandit)"], ["-", "− (réduit)"], ...(deux ? [["", "— (hors chaîne)"]] : [])];
   const valeurSens = (v, deux) => (v === "-" ? "-" : v === "+" ? "+" : deux ? "" : "+");
+  const optionsMateriaux = (courant) => [["", "(aucun)"], ...(materiauxCharges || !courant ? materiaux : [courant]).map((n) => [n, n])];
+  const valeurMateriau = (v) => (materiauxCharges ? (materiaux.includes(v) ? v : "") : v || "");
+
+  // Liste des matériaux arrivée : les listes « Matériau » du tableau sont complétées sur place (la saisie en cours n'est pas refaite).
+  function majMateriaux() {
+    let change = false;
+    for (const s of document.querySelectorAll("#maillons .m-mat")) {
+      const v = s.value;
+      s.replaceChildren(...optionsMateriaux(v).map(([val, texte]) => Object.assign(document.createElement("option"), { value: val, textContent: texte })));
+      s.value = valeurMateriau(v);
+      if (s.value !== v) change = true;
+    }
+    if (change) apercuDiffere();
+  }
 
   function ligneMaillon(m, numero) {
     const deux = $("deux-cf").checked;
@@ -134,7 +150,7 @@
       ["Écart supérieur ES", champ(m.es, "m-es", true)],
       ["Écart inférieur EI", champ(m.ei, "m-ei", true)],
       ["Loi", liste("m-loi", [["normale", "normale"], ["uniforme", "uniforme"], ["triangulaire", "triangulaire"]], m.loi || "normale")],
-      ["Matériau", liste("m-mat", [["", "(aucun)"], ...materiaux.map((n) => [n, n])], materiaux.includes(m.materiau) ? m.materiau : "")],
+      ["Matériau", liste("m-mat", optionsMateriaux(m.materiau), valeurMateriau(m.materiau))],
       ["Coefficient de dilatation α", champ(m.alpha, "m-alpha", true)],
       ["Température de service", champ(m.tservice, "m-tserv", true)],
     ];
@@ -248,27 +264,40 @@
 
   // ---------- désignation ISO 286 : liste déroulante, écarts ES et EI remplis ----------
 
-  const cacheIso = new Map(); // cote → liste [désignation, texte] : un seul appel du pont par cote
+  const cacheIso = new Map(); // cote → promesse de la liste [désignation, texte] : un seul appel du pont par cote
+  let coteListeIso = null; // cote de la dernière liste demandée : une réponse plus ancienne ne la remplace pas
 
   function listeIso(coteTexte) {
     const c = nombre(coteTexte), dl = $("liste-iso");
+    coteListeIso = c;
     if (typeof c !== "number" || !(c > 0)) return dl.replaceChildren();
-    if (!cacheIso.has(c)) cacheIso.set(c, JSON.parse(pont.isoListe(c)));
-    dl.replaceChildren(...cacheIso.get(c).map(([d, texte]) => Object.assign(document.createElement("option"), { value: d, label: texte, textContent: texte })));
+    if (!cacheIso.has(c)) {
+      cacheIso.set(c, pont.isoListe(c).then((t) => JSON.parse(t)));
+      cacheIso.get(c).catch(() => cacheIso.delete(c)); // redemandée la prochaine fois
+    }
+    cacheIso.get(c).then((liste) => {
+      if (coteListeIso !== c) return;
+      dl.replaceChildren(...liste.map(([d, texte]) => Object.assign(document.createElement("option"), { value: d, label: texte, textContent: texte })));
+    }, (e) => console.warn("Liste ISO 286 indisponible :", e));
   }
 
   // Une désignation saisie ou choisie remplit ES et EI d'après la cote de la ligne ; une désignation fausse est signalée sur la case.
-  function appliquerIso(tr) {
-    const iso = tr.querySelector(".m-iso"), c = nombre(tr.querySelector(".m-cote").value), d = iso.value.trim();
+  async function appliquerIso(tr) {
+    const iso = tr.querySelector(".m-iso"), champCote = tr.querySelector(".m-cote"), c = nombre(champCote.value), d = iso.value.trim();
     iso.classList.remove("invalide");
     iso.title = "";
     if (!d) return;
     const signaler = (texte) => { iso.classList.add("invalide"); iso.title = texte; };
     if (typeof c !== "number") return signaler("Saisissez d'abord la cote nominale : les écarts en dépendent.");
-    const r = JSON.parse(pont.isoEcarts(d, c));
+    let r;
+    try { r = JSON.parse(await pont.isoEcarts(d, c)); } catch (e) { r = { erreur: "Désignation non vérifiée : " + e }; }
+    if (iso.value.trim() !== d || nombre(champCote.value) !== c) return; // saisie changée entre-temps : la nouvelle demande décide
     if (r.erreur) return signaler(r.erreur);
-    tr.querySelector(".m-es").value = String(r.es);
-    tr.querySelector(".m-ei").value = String(r.ei);
+    const es = tr.querySelector(".m-es"), ei = tr.querySelector(".m-ei");
+    if (es.value === String(r.es) && ei.value === String(r.ei)) return;
+    es.value = String(r.es);
+    ei.value = String(r.ei);
+    apercuDiffere(); // un aperçu déjà lancé avait les anciens écarts
   }
 
   // ---------- collage depuis un tableur ----------
@@ -519,13 +548,13 @@
     $("resume-maillons").textContent = `${$("maillons").tBodies[0].rows.length} maillon(s)`;
   }
 
+  // Demande d'aperçu d'une chaîne au calcul : sa réponse, ou { exception } si l'appel a échoué.
+  const demandeApercu = (probleme) => pont.apercu(JSON.stringify(probleme)).then((t) => JSON.parse(t)).catch((e) => ({ exception: e }));
+
   // Aperçu d'une chaîne : verdict du pire des cas, schéma (avec silhouettes si demandé). Renvoie la réponse du pont, ou null.
-  function apercuUne(probleme, lignes, ids) {
-    let r;
-    try {
-      r = JSON.parse(pont.apercu(JSON.stringify(probleme)));
-    } catch (e) {
-      App.message($(ids.verdict), "erreur", "Aperçu impossible : " + e);
+  function apercuUne(r, lignes, ids) {
+    if (r.exception) {
+      App.message($(ids.verdict), "erreur", "Aperçu impossible : " + r.exception);
       return null;
     }
     if (r.erreur) App.message($(ids.verdict), "avertissement", "Saisie à compléter : " + r.erreur);
@@ -536,16 +565,33 @@
     return r;
   }
 
+  // Un seul aperçu à la fois : une saisie faite pendant qu'il se calcule en relance un, sur l'état le plus récent.
+  // Rend la promesse de l'aperçu en cours.
+  let apercuEnCours = null, apercuARefaire = false;
   function apercu() {
     memoriser();
     majResumes();
+    if (apercuEnCours) {
+      apercuARefaire = true;
+      return apercuEnCours;
+    }
+    apercuEnCours = apercuCalcul().catch((e) => console.error("Aperçu :", e)).finally(() => {
+      apercuEnCours = null;
+      if (apercuARefaire) { apercuARefaire = false; apercu(); }
+    });
+    return apercuEnCours;
+  }
+
+  async function apercuCalcul() {
     const c = lireCommun(), deux = c.condition2 !== undefined;
     $("apercu-cf2").hidden = !deux;
     $("apercu-cf1-titre").hidden = !deux;
     $("apercu-cf1-titre").textContent = "CF1 : " + (c.condition.nom || "sans nom");
     if (deux) $("apercu-cf2-titre").textContent = "CF2 : " + (c.condition2.nom || "sans nom");
-    const r1 = apercuUne(chaineCF(c, 1), lignesCF(1), { verdict: "apercu-verdict", fig: "apercu-fig", legende: "apercu-legende" });
-    const r2 = deux ? apercuUne(chaineCF(c, 2), lignesCF(2), { verdict: "apercu-verdict2", fig: "apercu-fig2", legende: "apercu-legende2" }) : null;
+    const lignes1 = lignesCF(1), lignes2 = deux ? lignesCF(2) : null;
+    const [d1, d2] = await Promise.all([demandeApercu(chaineCF(c, 1)), deux ? demandeApercu(chaineCF(c, 2)) : null]);
+    const r1 = apercuUne(d1, lignes1, { verdict: "apercu-verdict", fig: "apercu-fig", legende: "apercu-legende" });
+    const r2 = deux ? apercuUne(d2, lignes2, { verdict: "apercu-verdict2", fig: "apercu-fig2", legende: "apercu-legende2" }) : null;
     if (!r1 || (deux && !r2)) return;
     const avec = (r, prefixe) => r.controles.map((x) => ({ ...x, message: prefixe + x.message }));
     $("controles").replaceChildren(...[...avec(r1, deux ? "CF1 : " : ""), ...(deux ? avec(r2, "CF2 : ") : [])].map((x) => {
@@ -659,13 +705,13 @@
     }
   }
 
-  function afficherResultats(r) {
+  // demande : l'état de la saisie au moment du calcul ; si elle a changé depuis, le résultat s'affiche « ancien ».
+  function afficherResultats(r, demande) {
     $("resultats").hidden = false;
-    instantaneCalcule = JSON.stringify(lireCommun());
-    $("resultats").classList.remove("ancien");
-    $("resultat-ancien").hidden = true;
+    instantaneCalcule = demande.instantane;
+    marquerAncien(JSON.stringify(lireCommun()));
     afficherDecision(r.decision);
-    $("t-resultats").textContent = $("deux-cf").checked ? `Résultats : CF${cfActive()} « ${lireProbleme().condition.nom || "sans nom"} »` : "Résultats";
+    $("t-resultats").textContent = demande.deux ? `Résultats : CF${demande.k} « ${demande.nom || "sans nom"} »` : "Résultats";
     App.message($("verdict"), r.niveau, r.titre);
     $("conseil").textContent = r.conseil ? "À faire : " + r.conseil : "";
     $("opt-invite").hidden = r.niveau !== "erreur"; // jeu non tenu : on propose d'optimiser les tolérances
@@ -680,30 +726,33 @@
     App.majBlocs();
   }
 
-  function calculer() {
+  // Le calcul se fait dans le moteur (la page reste fluide) ; un nouveau « Calculer » remplace celui en cours.
+  let jetonCalcul = 0;
+  async function calculer() {
+    const mien = ++jetonCalcul;
     App.message($("erreur"), "erreur", "");
     $("calculer").disabled = true;
     $("calculer").textContent = "Calcul en cours…";
-    // laisse le navigateur afficher le message avant le calcul, qui occupe le processeur quelques secondes
-    setTimeout(() => {
-      let r = null;
-      try {
-        r = JSON.parse(pont.calculer(JSON.stringify(lireProbleme())));
-        if (r.erreur) {
-          $("resultats").hidden = true;
-          App.message($("erreur"), "erreur", r.erreur);
-        } else {
-          afficherResultats(r);
-          // mode expert : le verdict est sous le tableau des maillons, on y amène l'utilisateur
-          if (!guide.actif && !$("page-analyser").hidden) $("resultats").scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-      } catch (e) {
-        App.message($("erreur"), "erreur", "Erreur inattendue : " + e);
-      } finally {
+    const commun = lireCommun(), k = cfActive(), probleme = chaineCF(commun, k); // la saisie au moment du clic
+    try {
+      const r = JSON.parse(await pont.calculer(JSON.stringify(probleme)));
+      if (mien !== jetonCalcul) return; // un calcul plus récent a été demandé : sa réponse seule s'affiche
+      if (r.erreur) {
+        $("resultats").hidden = true;
+        App.message($("erreur"), "erreur", r.erreur);
+      } else {
+        afficherResultats(r, { instantane: JSON.stringify(commun), deux: commun.condition2 !== undefined, k, nom: probleme.condition.nom });
+        // mode expert : le verdict est sous le tableau des maillons, on y amène l'utilisateur
+        if (!guide.actif && !$("page-analyser").hidden) $("resultats").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    } catch (e) {
+      if (mien === jetonCalcul) App.message($("erreur"), "erreur", "Erreur inattendue : " + e);
+    } finally {
+      if (mien === jetonCalcul) {
         $("calculer").disabled = false;
         $("calculer").textContent = "Calculer";
       }
-    }, 30);
+    }
   }
 
   // ---------- exemples, fichiers ----------
@@ -763,12 +812,12 @@
     let o;
     try {
       const texte = await fichier.text();
-      o = JSON.parse(pont.ouvrir(texte));
+      o = JSON.parse(await pont.ouvrir(texte));
       if (o.erreur) { // pas une étude : peut-être un fichier de mécanisme (une ou deux chaînes)
-        const m = JSON.parse(pont.mecaImporter(texte));
+        const m = JSON.parse(await pont.mecaImporter(texte));
         if (!m.erreur && m.chaines && m.chaines.length === 1) o = { probleme: m.chaines[0], revisions: [] };
         else if (!m.erreur && m.chaines && m.chaines.length === 2) {
-          const f = JSON.parse(pont.cfFusionner(JSON.stringify({ chaines: m.chaines })));
+          const f = JSON.parse(await pont.cfFusionner(JSON.stringify({ chaines: m.chaines })));
           if (f.erreur) return messageFichier("erreur", f.erreur);
           etude = { cartouche: f.commun.cartouche || null, revisions: [] };
           poserProbleme(f.commun);
@@ -795,37 +844,41 @@
     apercu();
   }
 
-  function enregistrer() {
-    const c = lireCommun();
-    if (c.condition2 !== undefined) { // deux cotes condition : fichier de mécanisme à deux chaînes, lisible aussi par le bureau
-      const chaines = [];
-      for (const chaine of [chaineCF(c, 1), chaineCF(c, 2)]) { // chaque chaîne est d'abord nettoyée et validée, comme dans la page Mécanisme
-        const v = JSON.parse(pont.mecaChaine(JSON.stringify(chaine)));
-        if (v.erreur) return messageFichier("erreur", "Enregistrement impossible : " + v.erreur);
-        chaines.push(v.probleme);
+  // L'étude et son nom de fichier sont lus au clic ; le téléchargement suit la réponse du calcul.
+  async function enregistrer() {
+    const c = lireCommun(), nom = nomFichier(), revisions = etude.revisions;
+    try {
+      if (c.condition2 !== undefined) { // deux cotes condition : fichier de mécanisme à deux chaînes, lisible aussi par le bureau
+        const chaines = [];
+        for (const chaine of [chaineCF(c, 1), chaineCF(c, 2)]) { // chaque chaîne est d'abord nettoyée et validée, comme dans la page Mécanisme
+          const v = JSON.parse(await pont.mecaChaine(JSON.stringify(chaine)));
+          if (v.erreur) return messageFichier("erreur", "Enregistrement impossible : " + v.erreur);
+          chaines.push(v.probleme);
+        }
+        const m = JSON.parse(await pont.mecaExporter(JSON.stringify({ nom: "Étude à deux cotes condition", chaines })));
+        if (m.erreur) return messageFichier("erreur", "Enregistrement impossible : " + m.erreur);
+        App.telecharger(nom + "_2_CF.json", m.contenu);
+        messageFichier("succes", `Étude à deux cotes condition enregistrée au format Mécanisme : ${nom}_2_CF.json. Les révisions du dossier ne sont gardées qu'avec une seule cote condition.`);
+        return;
       }
-      const m = JSON.parse(pont.mecaExporter(JSON.stringify({ nom: "Étude à deux cotes condition", chaines })));
-      if (m.erreur) return messageFichier("erreur", "Enregistrement impossible : " + m.erreur);
-      App.telecharger(nomFichier() + "_2_CF.json", m.contenu);
-      messageFichier("succes", `Étude à deux cotes condition enregistrée au format Mécanisme : ${nomFichier()}_2_CF.json. Les révisions du dossier ne sont gardées qu'avec une seule cote condition.`);
-      return;
+      const r = JSON.parse(await pont.sauver(JSON.stringify(chaineCF(c, cfActive())), JSON.stringify(revisions)));
+      if (r.erreur) {
+        messageFichier("erreur", "Enregistrement impossible : " + r.erreur);
+        return;
+      }
+      App.telecharger(nom + ".json", r.contenu);
+      messageFichier("succes", `Étude enregistrée : ${nom}.json (dossier des téléchargements).`);
+    } catch (e) {
+      messageFichier("erreur", "Enregistrement impossible : " + e);
     }
-    const r = JSON.parse(pont.sauver(JSON.stringify(lireProbleme()), JSON.stringify(etude.revisions)));
-    if (r.erreur) {
-      messageFichier("erreur", "Enregistrement impossible : " + r.erreur);
-      return;
-    }
-    App.telecharger(nomFichier() + ".json", r.contenu);
-    messageFichier("succes", `Étude enregistrée : ${nomFichier()}.json (dossier des téléchargements).`);
   }
 
   async function apres(p) {
     pont = p;
-    materiaux = JSON.parse(pont.materiaux());
-    const exemples = JSON.parse(pont.exemples());
+    let exemples = [];
     const choix = $("exemple");
-    choix.replaceChildren(...exemples.map((e) => Object.assign(document.createElement("option"), { value: e.id, textContent: e.titre })));
-    choix.prepend(Object.assign(document.createElement("option"), { value: "", textContent: "Cas de base : 6 cotes (modifiable)" }));
+    const casDeBase = () => Object.assign(document.createElement("option"), { value: "", textContent: "Cas de base : 6 cotes (modifiable)" });
+    choix.replaceChildren(casDeBase());
     choix.value = "";
     const decrire = () => {
       $("description").textContent = (exemples.find((e) => e.id === choix.value) || {}).description
@@ -833,10 +886,28 @@
     };
     choix.addEventListener("change", decrire);
     decrire();
-    $("charger").addEventListener("click", () => {
+    // Listes venues du calcul (matériaux, exemples) : remplies à l'arrivée de Python, sans toucher à ce qui est saisi.
+    const listes = Promise.all([pont.materiaux(), pont.exemples()]).then(([m, ex]) => {
+      materiaux = JSON.parse(m);
+      materiauxCharges = true;
+      majMateriaux();
+      exemples = JSON.parse(ex);
+      const garde = choix.value;
+      choix.replaceChildren(...exemples.map((e) => Object.assign(document.createElement("option"), { value: e.id, textContent: e.titre })));
+      choix.prepend(casDeBase());
+      choix.value = garde;
+      decrire();
+    });
+    listes.catch((e) => console.warn("Listes du calcul indisponibles :", e)); // le bandeau du haut dit pourquoi
+    let jetonExemple = 0;
+    $("charger").addEventListener("click", async () => {
+      const mien = ++jetonExemple;
       if (!choix.value) return poserProbleme(CAS_DE_BASE), $("resultats").hidden = true, apercu(); // retour au cas de base
+      let probleme;
+      try { probleme = JSON.parse(await pont.charger(choix.value)); } catch (e) { return messageFichier("erreur", "Exemple illisible : " + e); }
+      if (mien !== jetonExemple) return; // un autre chargement a été demandé entre-temps
       etude = { cartouche: null, revisions: [] };
-      poserProbleme(JSON.parse(pont.charger(choix.value)));
+      poserProbleme(probleme);
       $("resultats").hidden = true;
       App.message($("erreur"), "erreur", "");
       messageFichier("info", "");
@@ -1076,15 +1147,16 @@
     window.addEventListener("hashchange", ouvrirLien); // lien collé dans la barre d'adresse de la page déjà ouverte
     document.addEventListener("themechange", () => { if (pont) apercu(); }); // silhouettes du schéma aux couleurs du thème
     // texte de l'étude (données, résultats, démarche) : fabriqué par le calcul, pour le bloc-notes et pour une IA
-    const texteDeLEtude = (ia) => {
-      const r = JSON.parse(ia ? pont.texteIA(JSON.stringify(lireProbleme())) : pont.texteEtude(JSON.stringify(lireProbleme())));
+    // (l'étude est lue au clic, avant la réponse du calcul)
+    const texteDeLEtude = async (ia, probleme) => {
+      const r = JSON.parse(await (ia ? pont.texteIA(JSON.stringify(probleme)) : pont.texteEtude(JSON.stringify(probleme))));
       if (r.erreur) throw new Error(r.erreur);
       return r.texte;
     };
-    $("export-txt").addEventListener("click", () => {
-      const b = $("export-txt");
+    $("export-txt").addEventListener("click", async () => {
+      const b = $("export-txt"), nom = nomFichier();
       try {
-        App.telecharger(nomFichier() + ".txt", texteDeLEtude(false), "text/plain;charset=utf-8");
+        App.telecharger(nom + ".txt", await texteDeLEtude(false, lireProbleme()), "text/plain;charset=utf-8");
         App.retour(b, true, "Enregistré", "");
       } catch (e) {
         App.confirmer(b, false, "", "Export impossible", "Export impossible : " + e.message);
@@ -1113,8 +1185,8 @@
     iaBouton.addEventListener("click", async () => {
       if (iaConteneur.classList.contains("range")) { ranger(false); return; } // un premier clic sur la languette la remet en place
       iaBouton.disabled = true;
-      // le texte se prépare après le clic (30 ms pour afficher l'état) mais la copie est demandée dans le clic même
-      const texte = new Promise((r) => setTimeout(r, 30)).then(() => texteDeLEtude(true));
+      // le texte se prépare après le clic (réponse du calcul) mais la copie est demandée dans le clic même
+      const texte = texteDeLEtude(true, lireProbleme());
       let ok = false, erreur = "";
       try { ok = await App.copierDiffere(texte); } catch (e) { erreur = e.message; }
       iaBouton.disabled = false;
@@ -1127,14 +1199,15 @@
     document.addEventListener("click", (e) => { if (!$("ia-flottant").contains(e.target)) iaFermer(); });
     $("export-excel").addEventListener("click", async () => {
       const b = $("export-excel"), etat = $("export-excel-etat");
+      const probleme = lireProbleme(), nom = nomFichier(); // l'étude au moment du clic
       b.disabled = true;
       etat.textContent = "Préparation du classeur (la première fois, le module Excel se charge : quelques secondes)…";
       try {
         await App.pip("openpyxl>=3.1,<4"); // absent de Pyodide : pris sur PyPI à la première utilisation
-        const r = JSON.parse(pont.exporterExcel(JSON.stringify(lireProbleme())));
+        const r = JSON.parse(await pont.exporterExcel(JSON.stringify(probleme)));
         if (r.erreur) { etat.textContent = r.erreur; return; }
-        App.telecharger(nomFichier() + ".xlsx", Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        etat.textContent = `Classeur enregistré : ${nomFichier()}.xlsx (dossier des téléchargements).`;
+        App.telecharger(nom + ".xlsx", Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        etat.textContent = `Classeur enregistré : ${nom}.xlsx (dossier des téléchargements).`;
       } catch (e) {
         etat.textContent = "Export impossible : " + e;
       } finally {
@@ -1153,7 +1226,8 @@
     } catch (e) { reprise = false; } // étude gardée illisible : on repart du cas de base
     if (!reprise) poserProbleme(CAS_DE_BASE);
     colonnesThermiques();
-    apercu();
+    premier = Promise.all([listes, apercu()]);
+    premier.catch(() => {}); // attendue par le démarrage, qui affiche l'erreur
   }
 
   // Points d'entrée pour les autres pages (exemples, assistant d'ajustement) : elles alimentent la chaîne de cette page.
@@ -1187,7 +1261,8 @@
       messageFichier("info", "");
       apercu();
     },
-    ouvrirLien, // appelé une fois toutes les pages prêtes : un lien « #etude=… » ouvre l'étude partagée
+    ouvrirLien, // appelé dès que la page est prête (avant Python) : un lien « #etude=… » ouvre l'étude partagée
+    premierApercu: () => premier,
     noms: () => lignesCF(cfActive()).map((m) => m.nom),
     tref: () => nombre($("r-tref").value) || 20,
     probleme: lireProbleme,

@@ -2,12 +2,51 @@
 // Socle de la page « Chaînes de cotes 1D » : démarrage de Pyodide et outils communs à toutes les pages.
 // Le calcul est le Python de l'application de bureau (pont.py), exécuté dans le navigateur ; ici, seulement l'affichage.
 // Chaque page (js/<outil>.js) s'enregistre avec App.enregistrerPage({ id, titre, apres(pont) }).
+// Python tourne dans un fil à part (moteur.js) : chaque fonction du pont rend une promesse, la page ne se fige jamais.
 
 const App = (() => {
   const $ = (id) => document.getElementById(id);
   const pages = [];
-  let pont = null;
-  let pyodide = null;
+  let actif = false; // menu et pages utilisables (avant même que Python soit prêt : seuls les calculs attendent)
+  let calculPret = false; // Python et le calcul chargés dans le moteur
+
+  // ---------- moteur de calcul (docs/moteur.js) ----------
+
+  let moteur = null, numero = 0, panneMoteur = null;
+  const attentes = new Map(); // demande en cours → { ok, ko }
+
+  function demande(type, donnees = {}) {
+    if (panneMoteur) return Promise.reject(panneMoteur);
+    return new Promise((ok, ko) => {
+      const id = ++numero;
+      attentes.set(id, { ok, ko });
+      moteur.postMessage({ id, type, ...donnees });
+    });
+  }
+
+  // pont.calculer(texte) rend la promesse du texte JSON que pont.py renvoie ; une erreur Python la rejette (même message qu'avant).
+  // Les demandes sont traitées dans l'ordre ; envoyées avant que Python soit prêt, elles attendent.
+  const pont = new Proxy({}, { get: (_, nom) => (typeof nom === "string" && nom !== "then" ? (...args) => demande("appel", { nom, args }) : undefined) });
+
+  function creerMoteur(adresse) {
+    moteur = new Worker(adresse, { type: "module" }); // Pyodide n'accepte que les fils « module »
+    moteur.onmessage = (e) => {
+      const d = e.data;
+      if (d.etat) return avancement(d.etat);
+      const a = attentes.get(d.id);
+      if (!a) return;
+      attentes.delete(d.id);
+      if (d.erreur) a.ko(Object.assign(new Error(d.erreur.message), { name: d.erreur.nom }));
+      else a.ok(d.valeur);
+    };
+    moteur.onerror = (e) => { // script introuvable ou moteur arrêté : toute demande, en cours ou à venir, reçoit l'erreur
+      e.preventDefault();
+      panneMoteur = new Error("le moteur de calcul s'est arrêté" + (e.message ? " (" + e.message + ")" : ""));
+      for (const a of attentes.values()) a.ko(panneMoteur);
+      attentes.clear();
+      erreurChargement(panneMoteur);
+    };
+  }
 
   // ---------- nombres et textes ----------
 
@@ -396,6 +435,10 @@ const App = (() => {
   // Figure Plotly du pont : titre sur plusieurs lignes et légende sous le graphique pour tenir sur un téléphone.
   function tracer(div, f) {
     div._figure = f; // gardée pour redessiner au changement de thème
+    if (!window.Plotly) { // plotly.js encore en route : la figure est dessinée à son arrivée (la dernière demandée)
+      bibliotheque("plotly").then(() => { if (div._figure === f) tracer(div, f); }, () => {});
+      return;
+    }
     if (sombre()) f = { data: enSombre(f.data), layout: { ...enSombre(f.layout), hoverlabel: { bgcolor: "#241F36", font: { color: "#EDE6F7" } } } };
     const layout = { ...f.layout, autosize: true };
     delete layout.width;
@@ -495,18 +538,13 @@ const App = (() => {
   }
 
   // Paquets Python lourds, chargés à la première utilisation seulement (ex. jinja2 pour le dossier de validation).
-  async function paquets(noms) {
-    await pyodide.loadPackage(noms);
-  }
+  const paquets = (noms) => demande("paquets", { noms });
 
   // Paquet Python pur absent de Pyodide, pris sur PyPI à la première utilisation (ex. openpyxl pour l'export Excel).
-  const installes = new Set();
-  async function pip(nom) {
-    if (installes.has(nom)) return;
-    await pyodide.loadPackage(["micropip"]); // l'installateur lui-même n'est pas chargé au démarrage
-    await pyodide.pyimport("micropip").install(nom);
-    installes.add(nom);
-  }
+  const pip = (nom) => demande("pip", { nom });
+
+  // Code Python exécuté dans le moteur (essais, console) : await App.python("1 + 1").
+  const python = (code) => demande("python", { code });
 
   // ---------- pages et démarrage ----------
 
@@ -567,22 +605,35 @@ const App = (() => {
   let courantePrecedente = null;
   function afficherPage(id) {
     const page = pages.find((p) => p.id === id);
-    if (pont && page && !pretes.has(id)) { // page pas encore préparée : on la prépare en priorité, puis on l'affiche
-      etat("Préparation de la page…");
-      preparer(page).then(() => { etat(""); afficherPage(id); }, (e) => { $("etat").className = "message erreur"; $("etat-texte").textContent = "Cette page n'a pas pu se préparer : " + e; });
-      return;
+    const bloc = page && !page.module ? $("page-" + id) : null;
+    if (page && bloc && !pretes.has(id) && !bloc.inert) {
+      // page pas encore préparée (elle attend peut-être Python) : affichée tout de suite, inactive jusqu'à ce qu'elle soit prête
+      bloc.inert = true;
+      bloc.setAttribute("aria-busy", "true");
+      if (calculPret) etat("Préparation de la page…");
+      preparer(page).then(() => {
+        bloc.inert = false;
+        bloc.removeAttribute("aria-busy");
+        if (calculPret && !panneMoteur) etat("");
+      }, (e) => {
+        bloc.inert = false;
+        bloc.removeAttribute("aria-busy");
+        $("etat").hidden = false;
+        $("etat").className = "message erreur";
+        $("etat-texte").textContent = "Cette page n'a pas pu se préparer : " + e;
+      });
     }
     const ecran = page && page.dans ? page.dans : id; // les blocs de l'étude s'affichent dans la page Étude
     for (const p of pages) if (!p.dans && !p.module) $("page-" + p.id).hidden = p.id !== ecran;
     if (AIDES.includes(id)) derniereAide = id;
     courante = id;
-    $("etude-cours").hidden = !(pont && UTILISENT_ETUDE.includes(id));
+    $("etude-cours").hidden = !(actif && UTILISENT_ETUDE.includes(id));
     if (!$("etude-cours").hidden) {
       const p = exposition.analyser.probleme();
       $("etude-texte").textContent = `Étude en cours : « ${p.condition.nom || "sans nom"} », ${p.maillons.length} maillon(s).`;
     }
     majMenu();
-    if (pont && courantePrecedente !== id) { // navigation : le focus va au titre de la page (lecteur d'écran, clavier)
+    if (actif && courantePrecedente !== id) { // navigation : le focus va au titre de la page (lecteur d'écran, clavier)
       const h = [...$("page-" + (page && page.dans ? id : ecran)).querySelectorAll("h2, summary h2")].find((x) => x.offsetParent !== null);
       if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
     }
@@ -620,9 +671,9 @@ const App = (() => {
     const h = haut(courante);
     for (const b of document.querySelectorAll("#menu .principal button")) b.setAttribute("aria-current", String(b.dataset.id === h));
     const sous = document.querySelector("#menu .sous");
-    const bouton = (texte, clic, actif) => {
-      const b = Object.assign(document.createElement("button"), { type: "button", textContent: texte, disabled: !pont });
-      b.setAttribute("aria-current", String(actif));
+    const bouton = (texte, clic, enCoursDAffichage) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: texte, disabled: !actif });
+      b.setAttribute("aria-current", String(enCoursDAffichage));
       b.addEventListener("click", clic);
       return b;
     };
@@ -683,7 +734,7 @@ const App = (() => {
         try { localStorage.setItem("chainecotes.bandeaux", JSON.stringify(memo)); } catch (e) { /* stockage bloqué : sans mémoire */ }
         const page = pages.find((p) => p.dans && "page-" + p.id === d.id);
         if (d.open) ajusterGraphiques(d);
-        if (d.open && page && page.afficher && pont && pretes.has(page.id)) page.afficher();
+        if (d.open && page && page.afficher && pretes.has(page.id)) page.afficher();
       });
     }
   }
@@ -825,10 +876,33 @@ const App = (() => {
   // Paquets de Pyodide nécessaires au démarrage (plotly demande narwhals et packaging), pris pendant que Python s'ouvre.
   const PAQUETS_DEPART = ["numpy", "narwhals", "packaging"];
 
+  // Avancement du chargement, envoyé par le moteur.
+  function avancement(pas) {
+    if (panneMoteur || calculPret) return;
+    if (pas === 2) etat("Préparation 2/3 : graphiques (plotly)…", 2);
+    if (pas === 3) etat("Préparation 3/3 : tables ISO 286, matériaux et exemples…", 3);
+  }
+
+  // Chargement impossible ou moteur arrêté : message et « Réessayer » (la saisie est gardée dans ce navigateur).
+  let horloge = 0;
+  function erreurChargement(e) {
+    calculPret = false;
+    $("etat").hidden = false;
+    $("etat").className = "message erreur";
+    $("etat").setAttribute("role", "alert");
+    $("etat-texte").textContent = "Le calcul n'a pas pu se charger (la connexion Internet est nécessaire la première fois). Vérifiez la connexion, puis réessayez. Détail : " + e;
+    $("avance").hidden = true; clearInterval(horloge);
+    if (!$("etat-reessayer")) {
+      const b = Object.assign(document.createElement("button"), { id: "etat-reessayer", type: "button", className: "secondaire petit", textContent: "Réessayer" });
+      b.addEventListener("click", () => location.reload());
+      $("etat").append(b);
+    }
+  }
+
   async function demarrer() {
     const debut = performance.now();
-    const plotlyPret = bibliotheque("plotly"), pyodideJs = bibliotheque("pyodide"); // en route avant tout le reste, en parallèle
-    plotlyPret.catch(() => {}); pyodideJs.catch(() => {}); // l'erreur est traitée à l'attente, plus bas
+    const plotlyPret = bibliotheque("plotly"); // en route avant tout le reste
+    plotlyPret.catch(() => {}); // l'erreur est traitée à l'attente, plus bas
     const build = document.querySelector('meta[name="build"]')?.content || "";
     if (build) $("version").textContent += " · édition " + build;
     $("actualiser").addEventListener("click", actualiserSite);
@@ -837,7 +911,7 @@ const App = (() => {
     document.querySelector(".evitement")?.addEventListener("click", (e) => { e.preventDefault(); $("contenu").focus(); });
     verifierMiseAJour(build);
     // secondes écoulées pendant la préparation : on voit que ça avance (aria-hidden : pas d'annonce toutes les secondes)
-    const horloge = setInterval(() => { $("etat-temps").textContent = ` ${Math.round((performance.now() - debut) / 1000)} s`; }, 1000);
+    horloge = setInterval(() => { $("etat-temps").textContent = ` ${Math.round((performance.now() - debut) / 1000)} s`; }, 1000);
     // « Actualiser le site » recharge avec ?maj=… (contourne le cache) : une fois chargée, l'adresse redevient propre
     // (sinon elle se retrouve dans les liens copiés)
     if (/[?&]maj=/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
@@ -854,57 +928,46 @@ const App = (() => {
       $("avance").hidden = true; clearInterval(horloge);
       return;
     }
-    // Les téléchargements partent tout de suite, en parallèle du moteur Python ; ils sont lus plus tard, déjà arrivés.
+    // Le moteur (moteur.js, fil à part) charge Python et le calcul ; la page reste utilisable pendant ce temps.
     // Adresses propres à chaque contenu (?v=empreinte, posée dans la page par construire_web.py) : jamais un ancien calcul,
     // et le service worker les relit dans sa copie sans redemander au serveur.
     const empreinte = (nom) => document.querySelector(`meta[name="${nom}"]`)?.content || Date.now();
-    const lire = (r, quoi) => { if (!r.ok) throw new Error(`${quoi} : réponse ${r.status}`); return r; }; // une page d'erreur n'est pas un zip
-    const archiveZip = fetch("chainecotes.zip?v=" + empreinte("zip")).then((r) => lire(r, "chainecotes.zip").arrayBuffer());
-    const textePont = fetch("pont.py?v=" + empreinte("pont")).then((r) => lire(r, "pont.py").text());
-    // plotly allégé (fabriqué par construire_web.py) : son nom change avec son contenu, le service worker le garde
-    const archivePlotly = fetch(document.querySelector('meta[name="plotly"]')?.content).then((r) => lire(r, "plotly").arrayBuffer());
-    archiveZip.catch(() => {}); // l'erreur est traitée à l'attente, plus bas
-    textePont.catch(() => {});
-    archivePlotly.catch(() => {});
+    const adresse = (chemin) => new URL(chemin, location.href).href;
+    const [srcPyodide, integrityPyodide] = BIBLIOTHEQUES.pyodide;
+    creerMoteur("moteur.js?v=" + empreinte("moteur"));
+    const moteurPret = demande("demarrer", {
+      pyodideJs: { adresse: srcPyodide, integrity: integrityPyodide }, // empreinte vérifiée par le moteur avant exécution
+      indexURL: srcPyodide.slice(0, srcPyodide.lastIndexOf("/") + 1),
+      paquets: PAQUETS_DEPART,
+      zip: adresse("chainecotes.zip?v=" + empreinte("zip")),
+      textePont: adresse("pont.py?v=" + empreinte("pont")),
+      // plotly allégé (fabriqué par construire_web.py) : son nom change avec son contenu, le service worker le garde
+      plotly: adresse(document.querySelector('meta[name="plotly"]')?.content),
+    });
+    moteurPret.catch(() => {}); // l'erreur est traitée à l'attente, plus bas
+    // L'accueil et l'étude se préparent sans attendre Python : on peut naviguer et saisir tout de suite.
     try {
-      pyodide = await chronometre("python", async () => { await pyodideJs; return loadPyodide({ packages: PAQUETS_DEPART }); });
-      etat("Préparation 2/3 : graphiques (plotly)…", 2);
-      await chronometre("plotly", async () => {
-        const paquets = pyodide.runPython("import site; site.getsitepackages()[0]");
-        pyodide.unpackArchive(await archivePlotly, "zip", { extractDir: paquets });
-        pyodide.runPython("import importlib; importlib.invalidate_caches()");
-      });
-      etat("Préparation 3/3 : tables ISO 286, matériaux et exemples…", 3);
-      await chronometre("chainecotes", async () => {
-        pyodide.unpackArchive(await archiveZip, "zip", { extractDir: "/app" });
-        pyodide.FS.writeFile("/app/pont.py", await textePont);
-        pyodide.runPython("import sys; sys.path.insert(0, '/app')");
-        pont = pyodide.pyimport("pont");
-      });
-      exposition.pyodide = pyodide; // pour les essais et la console (App.pyodide)
-      await plotlyPret; // les pages dessinent des figures dès leur préparation
-      // Départ : l'accueil et l'étude seulement (ou toutes les pages si l'adresse porte un lien d'étude « #… », qui peut en ouvrir plusieurs).
-      const depart = location.hash.length > 1 ? pages : pages.filter((p) => p.id === "accueil" || p.id === "analyser");
-      await chronometre("pages", async () => { for (const p of depart) await preparer(p); });
+      await chronometre("pages", async () => { for (const p of pages.filter((x) => x.id === "accueil" || x.id === "analyser")) await preparer(p); });
     } catch (e) {
-      pont = null;
-      $("etat").className = "message erreur";
-      $("etat").setAttribute("role", "alert");
-      $("etat-texte").textContent = "Le calcul n'a pas pu se charger (la connexion Internet est nécessaire la première fois). Vérifiez la connexion, puis réessayez. Détail : " + e;
-      $("avance").hidden = true; clearInterval(horloge);
-      if (!$("etat-reessayer")) {
-        const b = Object.assign(document.createElement("button"), { id: "etat-reessayer", type: "button", className: "secondaire petit", textContent: "Réessayer" });
-        b.addEventListener("click", () => location.reload());
-        $("etat").append(b);
-      }
+      erreurChargement(e);
       return;
     }
+    actif = true;
     for (const b of document.querySelectorAll("#menu button, #page-accueil button")) b.disabled = false;
     majMenu();
+    exposition.analyser.ouvrirLien(); // lien « #etude=… » : ouvert avant toute saisie
+    try {
+      Object.assign(mesures, await moteurPret);
+      await plotlyPret;
+      await exposition.analyser.premierApercu(); // premier aperçu de l'étude dessiné
+    } catch (e) {
+      if (!panneMoteur) { panneMoteur = new Error("le calcul n'a pas pu se charger"); erreurChargement(e); }
+      return;
+    }
+    calculPret = true;
     majBlocs();
     etat("");
     $("pret").hidden = false;
-    exposition.analyser.ouvrirLien();
     // usage hors ligne : le service worker garde une copie du site et des bibliothèques (https ou localhost seulement)
     if ("serviceWorker" in navigator && window.isSecureContext) {
       navigator.serviceWorker.register("sw.js").catch((e) => console.warn("Hors ligne indisponible :", e));
@@ -923,6 +986,6 @@ const App = (() => {
     })();
   }
 
-  const exposition = { $, mesures, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, majBlocs, demarrer };
+  const exposition = { $, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, majBlocs, demarrer };
   return exposition; // les pages ajoutent leurs propres points d'entrée (App.analyser)
 })();
