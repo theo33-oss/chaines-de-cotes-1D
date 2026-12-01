@@ -22,6 +22,8 @@ from chainecotes.services.calcul import apercuChaine
 
 # Largeur minimale visible d'une zone de tolérance, en fraction de l'étendue du dessin
 _FRACTION_MIN = 0.008
+# Hauteur réservée entre la flèche du jeu et l'axe des positions (pixels), pour le texte placé dessous
+_SOUS_JEU = 40
 
 
 def _maillonsCalcules(res: dict) -> list[dict]:
@@ -244,8 +246,12 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
     )
     fig.update_layout(shapes=formes, annotations=notes)
 
-    miseEnPage(fig, "Schéma de la chaîne (cotes nominales à l'échelle)", min(1100, max(320, 150 + 30 * (n + 1))))
+    hauteur = min(1100, max(320, 150 + 30 * (n + 1)))
+    miseEnPage(fig, "Schéma de la chaîne (cotes nominales à l'échelle)", hauteur)
     fig.update_xaxes(title="Position (mm)", range=[min(xs) - marge, max(xs) + marge], zeroline=False)
-    fig.update_yaxes(visible=False, range=[yCond - 0.8, 0.8])
+    # place sous la flèche du jeu : assez de pixels pour que son texte ne touche pas l'axe, quel que soit n
+    trace = hauteur - fig.layout.margin.t - fig.layout.margin.b
+    bas = max(0.8, _SOUS_JEU * (0.8 - yCond) / (trace - _SOUS_JEU))
+    fig.update_yaxes(visible=False, range=[yCond - bas, 0.8])
     fig.update_layout(showlegend=False)
     return fig, legende

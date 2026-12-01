@@ -63,7 +63,8 @@ def _val(v, quoi: str) -> float:
 
 
 def _js(it: float, q: int) -> float:
-    """Demi-intervalle de js/JS : IT/2, IT ramené au pair inférieur s'il est impair pour les qualités 7 à 11."""
+    """Demi-intervalle arrondi de js/JS (permis par l'ISO 286-1:1988, annulée) : IT/2, un IT impair étant ramené au
+    pair inférieur pour les qualités 7 à 11. L'ISO 286-1:2010 donne ± IT/2 sans arrondi (voir lireDesignation)."""
     if 7 <= q <= 11 and it % 2 == 1:
         it -= 1
     return it / 2
@@ -121,6 +122,7 @@ def holeDeviations(d: float, lettre: str, q: int) -> dict:
 
     Entrées : d (mm), lettre (A à ZC, JS), q (qualité 1 à 18).
     Sortie : dict ES, EI, IT, delta (µm, correction Δ ajoutée à ES, 0 sinon), plage, fondamental (« EI » ou « ES »).
+    Cas particulier de l'ISO 286-1 : M6 au-delà de 250 jusqu'à 315 mm a ES = -9 µm (et non -11 µm).
     Erreur : ErreurChaine.
     """
     t = _table()
@@ -151,6 +153,8 @@ def holeDeviations(d: float, lettre: str, q: int) -> dict:
         if avec_delta:
             delta = _val(t["delta"][str(q)][i], f"Δ pour {nom}")
             ES += delta
+        if lettre == "M" and q == 6 and 250 < d <= 315:
+            ES = -9.0  # exception notée dans l'ISO 286-1 ; le calcul général donnerait -20 + 9 = -11 µm
         EI, fond = ES - it, "ES"
     return {"ES": ES, "EI": EI, "IT": it, "delta": delta, "plage": _plage(t, i), "fondamental": fond}
 
@@ -159,11 +163,11 @@ def lireDesignation(texte: str, cote: float | None = None, arrondiJs: bool = Fal
     """Lit une désignation ISO 286 (« 40 h7 », « H7 », « 40JS6 ») et calcule ses écarts.
 
     Entrées : texte de la désignation ; cote (mm) utilisée si le texte ne contient pas de cote ;
-    arrondiJs : False (défaut) = js/JS à ± IT/2 exactement, comme ajustementISO.m (référence MATLAB) ;
-    True = arrondi ISO 286-1 de MecaStruct (IT impair ramené au pair inférieur pour les qualités 7 à 11).
+    arrondiJs : False (défaut) = js/JS à ± IT/2 exactement (ISO 286-1:2010) ; True = arrondi permis par
+    l'édition de 1988 (IT impair ramené au pair inférieur pour les qualités 7 à 11).
     Sortie : dict designation (normalisée, ex. « 40 h7 »), cote (mm), lettre, qualite, type (« arbre » ou
     « alésage »), es, ei (mm, écart supérieur et inférieur), IT (µm), plage (texte), avertissement (texte,
-    vide sauf écart connu entre MATLAB et la norme).
+    vide sauf js/JS d'IT impair en qualités 7 à 11, quand arrondiJs est False).
     Erreur : ErreurChaine si le texte est illisible, sans cote, ou hors des tables.
     """
     m = _DESIGNATION.match(str(texte or ""))
@@ -190,9 +194,9 @@ def lireDesignation(texte: str, cote: float | None = None, arrondiJs: bool = Fal
     if lettre in ("js", "JS") and 7 <= q <= 11 and r["IT"] % 2 == 1:
         demi = r["IT"] / 2
         avertissement = (
-            f"{lettre}{q} : IT{q} = {fr(r['IT'], 'g')} µm est impair. La norme ISO 286-1 arrondit les écarts à "
-            f"± {fr(demi - 0.5, 'g')} µm ; l'application MATLAB de référence, et donc ce calcul, garde "
-            f"± {fr(demi, 'g')} µm."
+            f"{lettre}{q} : IT{q} = {fr(r['IT'], 'g')} µm est impair. L'ISO 286-1:2010 donne ± {fr(demi, 'g')} µm, "
+            f"valeur gardée par le calcul. L'édition de 1988 permettait d'arrondir à ± {fr(demi - 0.5, 'g')} µm : "
+            "certains tableaux l'impriment encore."
         )
         if not arrondiJs:
             es, ei = demi, -demi

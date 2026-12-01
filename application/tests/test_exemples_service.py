@@ -7,8 +7,8 @@ from chainecotes.core.errors import ErreurChaine
 from chainecotes.services.calcul import calculerChaine
 from chainecotes.services.exemples import chargerExemple, listeExemples
 
-IDS = [e["id"] for e in chargerJson("exemples.json")["exemples"]]  # exemples MATLAB (avec golden)
-IDS_ATELIER = [e["id"] for e in chargerJson("exemples_atelier.json")["exemples"]]  # exemples du site, sans golden
+IDS = [e["id"] for e in chargerJson("exemples.json")["exemples"]]  # exemples d'origine
+IDS_ATELIER = [e["id"] for e in chargerJson("exemples_atelier.json")["exemples"]]  # exemples d'atelier
 
 
 def test_liste_exemples():

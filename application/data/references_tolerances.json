@@ -1,0 +1,369 @@
+{
+  "commentaire": "Références de l'onglet Tolérances. Valeurs recoupées sur au moins deux sources (voir « sources ») ; tout ce qui n'est qu'un ordre de grandeur porte « indicatif ». Pour un plan réel, la norme citée sur le plan fait foi.",
+  "consulte": "2026-11-30",
+
+  "generales": {
+    "titre": "Tolérances générales ISO 2768",
+    "avertissement": "Les tableaux ci-dessous sont ceux de l'édition 1989, aujourd'hui retirée mais encore citée sur de nombreux plans. Les valeurs de l'édition ISO 2768:2026 n'ont pas été vérifiées.",
+    "statut": [
+      {"norme": "ISO 2768-1:1989", "objet": "Dimensions linéaires et angulaires", "etat": "retirée", "remplacee_par": "ISO 2768:2026", "sources": ["iso-2768-1"]},
+      {"norme": "ISO 2768:2026", "objet": "Tailles linéaires (0,5 à 4000 mm) et angulaires", "etat": "en vigueur (publiée en novembre 2026)", "remplacee_par": null, "sources": ["iso-2768-2026"]},
+      {"norme": "ISO 2768-2:1989", "objet": "Tolérances géométriques générales", "etat": "retirée", "remplacee_par": "ISO 22081:2021", "sources": ["iso-2768-2", "csl"]},
+      {"norme": "ISO 22081:2021", "objet": "Spécifications générales, géométriques et dimensionnelles ; ne fournit pas de tableaux de valeurs", "etat": "en vigueur (confirmée en 2026)", "remplacee_par": null, "sources": ["iso-22081", "goba"]}
+    ],
+    "changements_2026": {
+      "indicatif": true,
+      "points": [
+        "Le champ se limite aux tailles : les distances et les autres types de dimensions en sont exclus (résumé officiel de l'ISO).",
+        "D'après une source secondaire non confirmée sur le texte officiel : le tableau des arêtes abattues disparaît, ainsi que la règle de non-rebut automatique d'une pièce hors tolérance générale ; les quatre classes f, m, c et v sont conservées."
+      ],
+      "sources": ["iso-2768-2026", "makerverse"]
+    },
+    "designation": "Au cartouche : ISO 2768, suivi de la classe dimensionnelle (f, m, c, v) puis de la classe géométrique (H, K, L). Exemple : ISO 2768-mK.",
+    "lineaires_complement": {
+      "titre": "Dimensions linéaires au-delà de 1000 mm (jusqu'à 1000 mm : voir iso2768.json)",
+      "unite": "mm",
+      "valeur": "écart ±",
+      "inferieure": 1000,
+      "bornes": [2000, 4000],
+      "ecarts": {
+        "f": [0.5, null],
+        "m": [1.2, 2.0],
+        "c": [3.0, 4.0],
+        "v": [6.0, 8.0]
+      },
+      "sources": ["csl", "goba", "wevolver-2768"]
+    },
+    "aretes_abattues": {
+      "titre": "Rayons extérieurs et hauteurs de chanfrein (arêtes abattues), édition 1989",
+      "unite": "mm",
+      "valeur": "écart ±",
+      "choix_plage": "Cote nominale du rayon ou du chanfrein. Sous 0,5 mm, les écarts sont à indiquer sur la cote.",
+      "inferieure": 0.5,
+      "bornes": [3, 6, null],
+      "ecarts": {
+        "f": [0.2, 0.5, 1.0],
+        "m": [0.2, 0.5, 1.0],
+        "c": [0.4, 1.0, 2.0],
+        "v": [0.4, 1.0, 2.0]
+      },
+      "sources": ["csl", "goba", "wevolver-2768", "cours-iso-2768"]
+    },
+    "angles": {
+      "titre": "Dimensions angulaires, édition 1989",
+      "unite": "minute d'angle",
+      "valeur": "écart ±",
+      "choix_plage": "Longueur en mm du plus court côté de l'angle.",
+      "inferieure": 0,
+      "bornes": [10, 50, 120, 400, null],
+      "ecarts": {
+        "f": [60, 30, 20, 10, 5],
+        "m": [60, 30, 20, 10, 5],
+        "c": [90, 60, 30, 15, 10],
+        "v": [180, 120, 60, 30, 20]
+      },
+      "sources": ["csl", "goba", "wevolver-2768", "cours-iso-2768"]
+    },
+    "geometriques_2768_2": {
+      "titre": "Tolérances géométriques générales ISO 2768-2:1989 (retirée)",
+      "unite": "mm",
+      "valeur": "largeur t de la zone de tolérance",
+      "classes": ["H", "K", "L"],
+      "rectitude_planeite": {
+        "choix_plage": "Rectitude : longueur de la ligne concernée. Planéité : plus grand côté de la surface, ou son diamètre.",
+        "inferieure": 0,
+        "bornes": [10, 30, 100, 300, 1000, 3000],
+        "ecarts": {
+          "H": [0.02, 0.05, 0.1, 0.2, 0.3, 0.4],
+          "K": [0.05, 0.1, 0.2, 0.4, 0.6, 0.8],
+          "L": [0.1, 0.2, 0.4, 0.8, 1.2, 1.6]
+        },
+        "sources": ["csl", "goba", "wevolver-2768"]
+      },
+      "perpendicularite": {
+        "choix_plage": "Le plus long côté de l'angle droit sert de référence ; la plage se lit avec le plus court.",
+        "inferieure": 0,
+        "bornes": [100, 300, 1000, 3000],
+        "ecarts": {
+          "H": [0.2, 0.3, 0.4, 0.5],
+          "K": [0.4, 0.6, 0.8, 1.0],
+          "L": [0.6, 1.0, 1.5, 2.0]
+        },
+        "sources": ["csl", "goba", "wevolver-2768", "cours-iso-2768"]
+      },
+      "symetrie": {
+        "choix_plage": "Le plus long des deux éléments sert de référence et fixe la plage ; à longueurs égales, l'un ou l'autre.",
+        "inferieure": 0,
+        "bornes": [100, 300, 1000, 3000],
+        "ecarts": {
+          "H": [0.5, 0.5, 0.5, 0.5],
+          "K": [0.6, 0.6, 0.8, 1.0],
+          "L": [0.6, 1.0, 1.5, 2.0]
+        },
+        "sources": ["csl", "goba", "wevolver-2768", "madearia", "cours-iso-2768"]
+      },
+      "battement_circulaire": {
+        "choix_plage": "Une seule valeur par classe, quelle que soit la dimension (radial et axial).",
+        "valeurs": {"H": 0.1, "K": 0.2, "L": 0.5},
+        "sources": ["csl", "goba", "wevolver-2768", "cours-iso-2768"]
+      },
+      "regles": [
+        {"caracteristique": "circularite", "regle": "Pas de tableau : la valeur est celle de la tolérance sur le diamètre (largeur totale), plafonnée au battement circulaire radial de la classe.", "sources": ["iteh-2768-2", "madearia"]},
+        {"caracteristique": "parallelisme", "regle": "Pas de tableau : la plus grande des deux valeurs entre la tolérance dimensionnelle et la planéité ou rectitude générale ; l'élément le plus long sert de référence.", "sources": ["iteh-2768-2", "madearia"]},
+        {"caracteristique": "cylindricite", "regle": "Aucune tolérance générale : à indiquer sur le plan si la fonction l'exige.", "sources": ["iteh-2768-2", "madearia", "haizol"]},
+        {"caracteristique": "coaxialite", "regle": "Aucune valeur générale propre ; le battement circulaire est le repère pratique.", "sources": ["madearia", "metricmech-2768"]}
+      ]
+    }
+  },
+
+  "geometriques": {
+    "titre": "Tolérances géométriques ISO 1101",
+    "norme": "ISO 1101:2017, en vigueur (confirmée en 2022).",
+    "cadre": "Le cadre se lit de gauche à droite : symbole, largeur de zone t en mm (précédée de Ø si la zone est cylindrique ou circulaire), puis la ou les références.",
+    "note_affichage": "Les symboles sont dessinés d'après le tableau 2 de l'ISO 1101:2017. La copie d'un symbole donne le caractère Unicode le plus proche (↗ pour le battement circulaire, qui n'en a pas de dédié).",
+    "modificateurs": {
+      "titre": "Symboles complémentaires (ISO 1101:2017, tableaux 3 et 4)",
+      "note": "Les lettres entourées s'écrivent ainsi sur le plan.",
+      "groupes": [
+        {"nom": "Combinaison et position de la zone", "symboles": [
+          {"symbole": "CZ", "cercle": false, "sens": "Zone combinée (appelée « zone commune » dans l'ancienne édition)", "norme": "ISO 1101"},
+          {"symbole": "SZ", "cercle": false, "sens": "Zones séparées", "norme": "ISO 1101"},
+          {"symbole": "UZ", "cercle": false, "sens": "Décalage spécifié de la zone de tolérance", "norme": "ISO 1101"},
+          {"symbole": "OZ", "cercle": false, "sens": "Décalage linéaire non spécifié de la zone", "norme": "ISO 1101"},
+          {"symbole": "VA", "cercle": false, "sens": "Décalage angulaire non spécifié de la zone (angle variable)", "norme": "ISO 1101"}
+        ]},
+        {"nom": "Élément tolérancé associé ou dérivé", "symboles": [
+          {"symbole": "C", "cercle": true, "sens": "Élément minimax (Tchebychev)", "norme": "ISO 1101"},
+          {"symbole": "G", "cercle": true, "sens": "Élément des moindres carrés (Gauss)", "norme": "ISO 1101"},
+          {"symbole": "N", "cercle": true, "sens": "Élément minimal circonscrit", "norme": "ISO 1101"},
+          {"symbole": "T", "cercle": true, "sens": "Élément tangent", "norme": "ISO 1101"},
+          {"symbole": "X", "cercle": true, "sens": "Élément maximal inscrit", "norme": "ISO 1101"},
+          {"symbole": "A", "cercle": true, "sens": "Élément dérivé (axe, ligne ou surface médiane)", "norme": "ISO 1101"},
+          {"symbole": "P", "cercle": true, "sens": "Zone de tolérance projetée", "norme": "ISO 1101"}
+        ]},
+        {"nom": "Matière, état et enveloppe", "symboles": [
+          {"symbole": "M", "cercle": true, "sens": "Exigence du maximum de matière", "norme": "ISO 2692"},
+          {"symbole": "L", "cercle": true, "sens": "Exigence du minimum de matière", "norme": "ISO 2692"},
+          {"symbole": "R", "cercle": true, "sens": "Exigence de réciprocité", "norme": "ISO 2692"},
+          {"symbole": "F", "cercle": true, "sens": "Condition à l'état libre (pièces non rigides)", "norme": "ISO 10579"},
+          {"symbole": "E", "cercle": true, "sens": "Exigence de l'enveloppe (tolérance dimensionnelle)", "norme": "ISO 14405-1"},
+          {"symbole": "CF", "cercle": false, "sens": "Élément de contact (référence spécifiée)", "norme": "ISO 5459"}
+        ]},
+        {"nom": "Éléments concernés", "symboles": [
+          {"symbole": "↔", "cercle": false, "sens": "Entre deux repères", "norme": "ISO 1101"},
+          {"symbole": "UF", "cercle": false, "sens": "Élément unifié", "norme": "ISO 1101"},
+          {"symbole": "LD", "cercle": false, "sens": "Diamètre intérieur (d'un filetage ou d'une denture)", "norme": "ISO 1101"},
+          {"symbole": "MD", "cercle": false, "sens": "Diamètre extérieur", "norme": "ISO 1101"},
+          {"symbole": "PD", "cercle": false, "sens": "Diamètre primitif", "norme": "ISO 1101"},
+          {"symbole": "ACS", "cercle": false, "sens": "Toute section droite", "norme": "ISO 1101"}
+        ]},
+        {"nom": "Paramètre évalué (spécification de forme)", "symboles": [
+          {"symbole": "T", "cercle": false, "sens": "Étendue totale des écarts", "norme": "ISO 1101"},
+          {"symbole": "P", "cercle": false, "sens": "Hauteur de pic", "norme": "ISO 1101"},
+          {"symbole": "V", "cercle": false, "sens": "Profondeur de creux", "norme": "ISO 1101"},
+          {"symbole": "Q", "cercle": false, "sens": "Écart-type", "norme": "ISO 1101"}
+        ]}
+      ],
+      "sources": ["iso-1101-tableaux"]
+    },
+    "familles": [
+      {"id": "forme", "nom": "Forme", "description": "Défaut de l'élément par rapport à sa propre géométrie idéale."},
+      {"id": "orientation", "nom": "Orientation", "description": "Direction de l'élément par rapport à une référence."},
+      {"id": "position", "nom": "Position", "description": "Emplacement de l'élément, le plus souvent par rapport à des références."},
+      {"id": "battement", "nom": "Battement", "description": "Variation relevée quand la pièce tourne autour d'un axe de référence."}
+    ],
+    "symboles": [
+      {"id": "rectitude", "nom": "Rectitude", "famille": "forme", "symbole": "⏤", "unicode": "U+23E4", "reference": "non",
+        "zone": "La ligne reste entre deux droites parallèles écartées de t, dans le plan considéré ; pour un axe, avec Ø, il reste dans un cylindre de diamètre t.",
+        "exemple": ["⏤", "Ø0,08"], "lecture": "L'axe tient dans un cylindre de 0,08 mm de diamètre."},
+      {"id": "planeite", "nom": "Planéité", "famille": "forme", "symbole": "⏥", "unicode": "U+23E5", "reference": "non",
+        "zone": "Toute la surface reste entre deux plans parallèles écartés de t, orientés au mieux sur elle.",
+        "exemple": ["⏥", "0,05"], "lecture": "La surface tient entre deux plans distants de 0,05 mm."},
+      {"id": "circularite", "nom": "Circularité", "famille": "forme", "symbole": "○", "unicode": "U+25CB", "reference": "non",
+        "zone": "Dans chaque section, le contour reste entre deux cercles concentriques dont les rayons diffèrent de t.",
+        "exemple": ["○", "0,02"], "lecture": "Chaque section tient dans une couronne de 0,02 mm."},
+      {"id": "cylindricite", "nom": "Cylindricité", "famille": "forme", "symbole": "⌭", "unicode": "U+232D", "reference": "non",
+        "zone": "La surface entière reste entre deux cylindres de même axe dont les rayons diffèrent de t.",
+        "exemple": ["⌭", "0,05"], "lecture": "La surface tient entre deux cylindres coaxiaux écartés de 0,05 mm au rayon."},
+      {"id": "profil_ligne", "nom": "Profil d'une ligne quelconque", "famille": "forme", "autres_familles": ["orientation", "position"], "symbole": "⌒", "unicode": "U+2312", "reference": "selon le cas",
+        "zone": "Dans chaque section, la ligne reste dans une bande de largeur t centrée sur le profil théorique exact (enveloppe de cercles de diamètre t).",
+        "exemple": ["⌒", "0,1"], "lecture": "Chaque ligne de coupe tient dans une bande de 0,1 mm autour du profil théorique."},
+      {"id": "profil_surface", "nom": "Profil d'une surface quelconque", "famille": "forme", "autres_familles": ["orientation", "position"], "symbole": "⌓", "unicode": "U+2313", "reference": "selon le cas",
+        "zone": "La surface reste dans un volume d'épaisseur t centré sur la surface théorique exacte (enveloppe de sphères de diamètre t).",
+        "exemple": ["⌓", "0,2", "A"], "lecture": "La surface tient dans une zone de 0,2 mm autour de sa forme théorique, située par rapport à A."},
+      {"id": "parallelisme", "nom": "Parallélisme", "famille": "orientation", "symbole": "∥", "unicode": "U+2225", "reference": "oui",
+        "zone": "La surface reste entre deux plans écartés de t et parallèles à la référence ; un axe, avec Ø, dans un cylindre de diamètre t parallèle à la référence.",
+        "exemple": ["∥", "0,05", "A"], "lecture": "La surface tient entre deux plans distants de 0,05 mm, parallèles à A."},
+      {"id": "perpendicularite", "nom": "Perpendicularité", "famille": "orientation", "symbole": "⟂", "unicode": "U+27C2", "reference": "oui",
+        "zone": "La surface reste entre deux plans écartés de t et à 90° de la référence ; un axe, avec Ø, dans un cylindre de diamètre t à 90° de la référence.",
+        "exemple": ["⟂", "Ø0,02", "A"], "lecture": "L'axe tient dans un cylindre de 0,02 mm de diamètre, perpendiculaire à A."},
+      {"id": "inclinaison", "nom": "Inclinaison", "famille": "orientation", "symbole": "∠", "unicode": "U+2220", "reference": "oui",
+        "zone": "L'élément reste entre deux plans écartés de t, inclinés de l'angle théorique exact par rapport à la référence.",
+        "exemple": ["∠", "0,1", "A"], "lecture": "La surface tient entre deux plans distants de 0,1 mm, à l'angle théorique par rapport à A."},
+      {"id": "localisation", "nom": "Localisation (position)", "famille": "position", "symbole": "⌖", "unicode": "U+2316", "reference": "selon le cas",
+        "zone": "Centrée sur l'emplacement théorique exact : un cylindre de diamètre t pour un axe (avec Ø), ou deux plans écartés de t pour une surface ou un plan médian. Le plus souvent avec références.",
+        "exemple": ["⌖", "Ø0,2", "A", "B", "C"], "lecture": "L'axe du trou tient dans un cylindre de 0,2 mm placé par rapport à A, B puis C."},
+      {"id": "coaxialite", "nom": "Coaxialité / concentricité", "famille": "position", "symbole": "◎", "unicode": "U+25CE", "reference": "oui",
+        "zone": "Coaxialité : l'axe reste dans un cylindre de diamètre t centré sur l'axe de référence. Concentricité : dans une section, le centre reste dans un cercle de diamètre t centré sur la référence.",
+        "exemple": ["◎", "Ø0,03", "A"], "lecture": "L'axe tient dans un cylindre de 0,03 mm de diamètre centré sur l'axe A."},
+      {"id": "symetrie", "nom": "Symétrie", "famille": "position", "symbole": "⌯", "unicode": "U+232F", "reference": "oui",
+        "zone": "La surface médiane reste entre deux plans écartés de t, placés symétriquement autour du plan de référence.",
+        "exemple": ["⌯", "0,08", "A"], "lecture": "Le plan médian tient entre deux plans distants de 0,08 mm, centrés sur A."},
+      {"id": "battement", "nom": "Battement circulaire", "famille": "battement", "symbole": "↗", "unicode": "U+2197", "reference": "oui",
+        "zone": "Pour chaque position de mesure prise séparément, pendant la rotation autour de la référence, la variation reste dans t : couronne dans une section (radial) ou intervalle suivant l'axe (axial).",
+        "exemple": ["↗", "0,05", "A"], "lecture": "À chaque section, le comparateur ne varie pas de plus de 0,05 mm quand la pièce tourne autour de A."},
+      {"id": "battement_total", "nom": "Battement total", "famille": "battement", "symbole": "⌰", "unicode": "U+2330", "reference": "oui",
+        "zone": "La surface entière, pendant la rotation, reste entre deux cylindres coaxiaux à la référence dont les rayons diffèrent de t (radial), ou entre deux plans perpendiculaires à l'axe écartés de t (axial).",
+        "exemple": ["⌰", "0,05", "A-B"], "lecture": "Toute la surface tient dans 0,05 mm, par rapport à l'axe commun A-B."}
+    ],
+    "sources": ["iso-1101", "wikipedia-gdt", "baouch", "metronq"]
+  },
+
+  "rugosite": {
+    "titre": "Rugosité (état de surface)",
+    "unite": "µm",
+    "parametres": [
+      {"id": "Ra", "nom": "Écart moyen arithmétique", "definition": "Moyenne des distances, prises en valeur absolue, entre le profil de rugosité et sa ligne moyenne. Peu sensible à un défaut isolé.", "sources": ["travail-industrie", "wevolver-rugosite"]},
+      {"id": "Rz", "nom": "Hauteur maximale du profil", "definition": "Hauteur entre le plus haut sommet et le plus profond creux, évaluée sur des tronçons successifs (cinq par défaut) puis moyennée. Suit les extrêmes.", "sources": ["rapiddirect", "digitalsurf", "travail-industrie"]}
+    ],
+    "ra_serie_preferee": [0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.3, 12.5, 25, 50],
+    "ra_serie_note": "Série qui double d'une valeur à la suivante, identique aux valeurs des classes N1 à N12.",
+    "ra_courants": [0.4, 0.8, 1.6, 3.2, 6.3, 12.5],
+    "classes": [
+      {"classe": "N1", "ra": 0.025, "rz_indicatif": [0.1, 0.175]},
+      {"classe": "N2", "ra": 0.05, "rz_indicatif": [0.2, 0.35]},
+      {"classe": "N3", "ra": 0.1, "rz_indicatif": [0.4, 0.7]},
+      {"classe": "N4", "ra": 0.2, "rz_indicatif": [0.8, 1.4]},
+      {"classe": "N5", "ra": 0.4, "rz_indicatif": [1.6, 2.8]},
+      {"classe": "N6", "ra": 0.8, "rz_indicatif": [3.2, 5.6]},
+      {"classe": "N7", "ra": 1.6, "rz_indicatif": [6.4, 11.2]},
+      {"classe": "N8", "ra": 3.2, "rz_indicatif": [12.8, 22.4]},
+      {"classe": "N9", "ra": 6.3, "rz_indicatif": [25.2, 44.1]},
+      {"classe": "N10", "ra": 12.5, "rz_indicatif": [50, 87.5]},
+      {"classe": "N11", "ra": 25, "rz_indicatif": [100, 175]},
+      {"classe": "N12", "ra": 50, "rz_indicatif": [200, 350]}
+    ],
+    "classes_note": "Les classes N viennent des anciennes éditions de l'ISO 1302. On les lit encore sur des plans ; pour un plan neuf, écrire la valeur de Ra ou de Rz.",
+    "classes_sources": ["mechanical-engineering", "wevolver-rugosite", "metricmech-rugosite"],
+    "correspondance_ra_rz": {
+      "indicative": true,
+      "facteur_min": 4,
+      "facteur_max": 7,
+      "avertissement": "Il n'existe pas de conversion exacte entre Ra et Rz. Rz vaut souvent de 4 à 7 fois Ra, mais peut s'en écarter bien davantage selon le procédé et le profil. Mesurer le paramètre demandé par le plan.",
+      "sources": ["metricmech-rugosite", "mmsonline", "qualitymag", "travail-industrie", "wevolver-rugosite"]
+    },
+    "usages": [
+      {"ra": 50, "usage": "Surfaces brutes sans fonction (fonderie).", "sources": ["jlccnc", "cncmachiningshops"]},
+      {"ra": 25, "usage": "Découpe et ébauche grossière.", "sources": ["jlccnc", "rapiddirect"]},
+      {"ra": 12.5, "usage": "Ébauche, sciage, surfaces préparées pour le soudage.", "sources": ["jlccnc", "rapiddirect", "cncmachiningshops"]},
+      {"ra": 6.3, "usage": "Dégagements et surfaces sans contact, pièces de structure.", "sources": ["jlccnc", "rapiddirect", "cncmachiningshops"]},
+      {"ra": 3.2, "usage": "Usinage courant : faces non ajustées, supports, pièces chargées sans glissement.", "sources": ["jlccnc", "rapiddirect", "xometry"]},
+      {"ra": 1.6, "usage": "Surfaces d'assemblage et logements ; mouvements lents peu chargés.", "sources": ["jlccnc", "rapiddirect", "xometry"]},
+      {"ra": 0.8, "usage": "Portées, surfaces d'étanchéité, composants hydrauliques.", "sources": ["jlccnc", "rapiddirect", "xometry"]},
+      {"ra": 0.4, "usage": "Surfaces rapides ou très chargées : roulements, tiges de vérin, arbres de précision.", "sources": ["jlccnc", "rapiddirect", "xometry"]},
+      {"ra": 0.2, "usage": "Étanchéité de précision : sièges de soupape, contact glissant de joints.", "sources": ["jlccnc", "rapiddirect"]},
+      {"ra": 0.1, "usage": "Instruments de mesure et portées d'étanchéité très fines.", "sources": ["jlccnc", "rapiddirect"]},
+      {"ra": 0.05, "usage": "Très haute précision : cales, moules polis.", "sources": ["jlccnc", "rapiddirect"]},
+      {"ra": 0.025, "usage": "Optique de précision, cales étalons.", "sources": ["jlccnc", "rapiddirect"]}
+    ],
+    "procedes_note": "Ordres de grandeur, sans garantie : matière, outil, machine et réglages comptent. La plage retenue est celle que donne la majorité des relevés (avec deux relevés, leur partie commune). « faible » : recoupement fragile, les deux sources semblant reprendre le même tableau d'origine.",
+    "procedes": [
+      {"id": "tournage", "nom": "Tournage", "famille": "usinage", "ra_min": 0.4, "ra_max": 6.3, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.4, 6.3], "aobosteel": [0.4, 6.3], "jlccnc": [0.8, 6.3], "travail-industrie": [0.2, 6.3], "metricmech-rugosite": [0.4, 6.3]}},
+      {"id": "fraisage", "nom": "Fraisage", "famille": "usinage", "ra_min": 0.8, "ra_max": 6.3, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.8, 6.3], "aobosteel": [0.8, 6.3], "jlccnc": [0.8, 6.3], "travail-industrie": [0.8, 6.3], "metricmech-rugosite": [0.8, 6.3]}},
+      {"id": "percage", "nom": "Perçage", "famille": "usinage", "ra_min": 1.6, "ra_max": 6.3, "indicatif": true,
+        "releves": {"aobosteel": [1.6, 6.3], "jlccnc": [3.2, 12.5], "travail-industrie": [1.6, 6.3], "metricmech-rugosite": [1.6, 6.3]}},
+      {"id": "alesage_outil", "nom": "Alésage à l'outil", "famille": "usinage", "ra_min": 0.4, "ra_max": 6.3, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.4, 6.3], "aobosteel": [0.4, 6.3], "jlccnc": [0.8, 3.2], "travail-industrie": [0.2, 6.3], "metricmech-rugosite": [0.4, 6.3]}},
+      {"id": "alesage_alesoir", "nom": "Alésage à l'alésoir", "famille": "usinage", "ra_min": 0.8, "ra_max": 1.6, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.8, 6.3], "aobosteel": [0.8, 3.2], "jlccnc": [0.4, 1.6], "metricmech-rugosite": [0.4, 1.6]}},
+      {"id": "brochage", "nom": "Brochage", "famille": "usinage", "ra_min": 0.8, "ra_max": 3.2, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.8, 6.3], "aobosteel": [0.8, 3.2], "metricmech-rugosite": [0.8, 1.6]}},
+      {"id": "rabotage", "nom": "Rabotage, mortaisage", "famille": "usinage", "ra_min": 1.6, "ra_max": 25, "indicatif": true,
+        "releves": {"mechanical-engineering": [1.6, 25], "travail-industrie": [0.8, 25]}},
+      {"id": "sciage", "nom": "Sciage", "famille": "découpe", "ra_min": 1.6, "ra_max": 25, "indicatif": true, "faible": true,
+        "releves": {"mechanical-engineering": [1.6, 25], "aobosteel": [1.6, 25]}},
+      {"id": "oxycoupage", "nom": "Oxycoupage", "famille": "découpe", "ra_min": 12.5, "ra_max": 25, "indicatif": true, "faible": true,
+        "releves": {"mechanical-engineering": [12.5, 25], "aobosteel": [12.5, 25]}},
+      {"id": "laser", "nom": "Découpe laser", "famille": "découpe", "ra_min": 0.8, "ra_max": 6.3, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.8, 6.3], "metricmech-rugosite": [0.8, 6.3]}},
+      {"id": "electroerosion", "nom": "Électroérosion par enfonçage", "famille": "usinage", "ra_min": 1.6, "ra_max": 6.3, "indicatif": true,
+        "releves": {"mechanical-engineering": [1.6, 25], "metricmech-rugosite": [0.4, 6.3], "openlearn": [1.6, 4.8]}},
+      {"id": "rectification", "nom": "Rectification", "famille": "finition", "ra_min": 0.1, "ra_max": 1.6, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.1, 1.6], "aobosteel": [0.1, 1.6], "jlccnc": [0.2, 1.6], "travail-industrie": [0.03, 1.6], "metricmech-rugosite": [0.025, 1.6]}},
+      {"id": "pierrage", "nom": "Pierrage (honing)", "famille": "finition", "ra_min": 0.1, "ra_max": 0.8, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.1, 1.6], "aobosteel": [0.1, 0.8], "jlccnc": [0.1, 0.8], "travail-industrie": [0.05, 0.8], "metricmech-rugosite": [0.05, 0.4]}},
+      {"id": "rodage", "nom": "Rodage (lapping)", "famille": "finition", "ra_min": 0.025, "ra_max": 0.4, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.05, 0.4], "aobosteel": [0.05, 0.4], "jlccnc": [0.025, 0.2], "travail-industrie": [0.015, 0.4], "metricmech-rugosite": [0.013, 0.1]}},
+      {"id": "polissage", "nom": "Polissage", "famille": "finition", "ra_min": 0.1, "ra_max": 0.4, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.1, 1.6], "aobosteel": [0.1, 0.4], "travail-industrie": [0.01, 0.4], "metricmech-rugosite": [0.025, 0.4]}},
+      {"id": "superfinition", "nom": "Superfinition", "famille": "finition", "ra_min": 0.025, "ra_max": 0.2, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.025, 0.2], "aobosteel": [0.025, 0.2], "travail-industrie": [0.01, 0.2], "metricmech-rugosite": [0.013, 0.1]}},
+      {"id": "fonderie_sable", "nom": "Fonderie au sable", "famille": "brut", "ra_min": 12.5, "ra_max": 25, "indicatif": true,
+        "releves": {"mechanical-engineering": [12.5, 25], "aobosteel": [12.5, 25], "jlccnc": [12.5, 50], "metricmech-rugosite": [12.5, 25]}},
+      {"id": "fonderie_sous_pression", "nom": "Fonderie sous pression", "famille": "brut", "ra_min": 0.8, "ra_max": 6.3, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.8, 6.3], "aobosteel": [0.8, 1.6], "metricmech-rugosite": [1.6, 6.3]}},
+      {"id": "cire_perdue", "nom": "Fonderie à la cire perdue", "famille": "brut", "ra_min": 1.6, "ra_max": 6.3, "indicatif": true,
+        "releves": {"mechanical-engineering": [1.6, 25], "jlccnc": [1.6, 6.3], "metricmech-rugosite": [1.6, 3.2]}},
+      {"id": "forgeage", "nom": "Forgeage (matriçage à chaud)", "famille": "brut", "ra_min": 3.2, "ra_max": 12.5, "indicatif": true,
+        "releves": {"mechanical-engineering": [3.2, 12.5], "aobosteel": [3.2, 12.5], "metricmech-rugosite": [3.2, 12.5]}},
+      {"id": "laminage_chaud", "nom": "Laminage à chaud", "famille": "brut", "ra_min": 12.5, "ra_max": 25, "indicatif": true,
+        "releves": {"mechanical-engineering": [12.5, 25], "aobosteel": [12.5, 25], "metricmech-rugosite": [12.5, 25]}},
+      {"id": "etirage", "nom": "Étirage, tréfilage", "famille": "brut", "ra_min": 0.8, "ra_max": 3.2, "indicatif": true,
+        "releves": {"mechanical-engineering": [0.8, 6.3], "aobosteel": [0.8, 3.2], "travail-industrie": [0.8, 3.2]}}
+    ],
+    "normes": [
+      {"norme": "ISO 1302:2002", "objet": "Indication des états de surface sur les plans", "etat": "retirée", "remplacee_par": "ISO 21920-1:2021", "sources": ["iso-1302", "wevolver-rugosite"]},
+      {"norme": "ISO 4287:1997", "objet": "Termes et paramètres du profil (Ra, Rz)", "etat": "retirée", "remplacee_par": "ISO 21920-2:2021", "sources": ["iso-4287", "digitalsurf"]},
+      {"norme": "ISO 4288", "objet": "Règles et procédure de mesure", "etat": "retirée", "remplacee_par": "ISO 21920-3:2021", "sources": ["digitalsurf", "travail-industrie"]},
+      {"norme": "ISO 21920-1:2021", "objet": "Indication des états de surface", "etat": "en vigueur, révision en cours", "remplacee_par": null, "sources": ["iso-21920-1"]},
+      {"norme": "ISO 21920-2:2021", "objet": "Termes, définitions et paramètres", "etat": "en vigueur, révision en cours", "remplacee_par": null, "sources": ["iso-21920-2"]}
+    ],
+    "notes_normes": [
+      {"texte": "Avec l'ISO 21920, la règle d'acceptation par défaut est celle du maximum ; la règle des 16 % doit être demandée explicitement.", "sources": ["travail-industrie", "wevolver-rugosite"]},
+      {"texte": "Ra et Rz existent toujours, mais leur calcul a changé : un même profil peut donner des résultats un peu différents. Un ancien plan se lit avec les normes qu'il cite.", "sources": ["digitalsurf", "travail-industrie"]}
+    ]
+  },
+
+  "sources": [
+    {"id": "iso-2768-1", "titre": "ISO 2768-1:1989 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/7748.html", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "iso-2768-2026", "titre": "ISO 2768:2026 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/85741.html", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "iso-2768-2", "titre": "ISO 2768-2:1989 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/7749.html", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "iso-22081", "titre": "ISO 22081:2021 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/72514.html", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "csl", "titre": "ISO 2768 Tolerance Calculator and Tables", "editeur": "CSL Industrielle Messtechnik", "url": "https://www.csl-imt.ch/en/knowledge/iso-2768-tolerance-tables/", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "goba", "titre": "DIN ISO 2768 Tolerances: All Tables and Calculator", "editeur": "GOBA", "url": "https://www.goba.de/en/glossary/din-iso-2768", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "wevolver-2768", "titre": "ISO 2768 General Tolerances: Tables, Classes, Current Status", "editeur": "Wevolver", "url": "https://www.wevolver.com/article/iso-2768-general-tolerances-tables-classes-current-status", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "madearia", "titre": "ISO 2768: The General Tolerances in CNC Machining", "editeur": "Madearia", "url": "https://www.madearia.com/blog/iso-2768/", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "metricmech-2768", "titre": "ISO 2768 General Tolerances: mK and fH Explained", "editeur": "MetricMech", "url": "https://metricmech.com/articles/iso-2768-general-tolerances", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "haizol", "titre": "ISO 2768 Tolerance: Classes, Tables and How to Apply", "editeur": "Haizol", "url": "https://www.haizol.com/blog/iso-2768-tolerance", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "iteh-2768-2", "titre": "ISO 2768-2:1989, aperçu (lu par les extraits du moteur de recherche)", "editeur": "iTeh Standards", "url": "https://cdn.standards.iteh.ai/samples/7749/c1c039eef2644dba9b773257aeef988b/ISO-2768-2-1989.pdf", "consulte": "2026-11-30", "sert_a": ["generales"]},
+    {"id": "makerverse", "titre": "ISO 2768 General Tolerances: Tables, Classes and the mK Note", "editeur": "Makerverse", "url": "https://www.makerverse.com/resources/cnc-machining-guides/iso-2768/", "consulte": "2026-11-30", "sert_a": ["generales"]},
+
+    {"id": "cours-iso-2768", "titre": "Tolérances générales ISO 2768-1 et ISO 2768-2 (tableaux de synthèse)", "editeur": "Document de cours", "url": "", "consulte": "2026-12-01", "sert_a": ["generales"]},
+
+    {"id": "iso-1101-tableaux", "titre": "NF EN ISO 1101 (avril 2017), tolérancement géométrique : tableaux 2 à 4 des symboles", "editeur": "AFNOR", "url": "", "consulte": "2026-12-01", "sert_a": ["geometriques"]},
+    {"id": "iso-1101", "titre": "ISO 1101:2017 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/66777.html", "consulte": "2026-11-30", "sert_a": ["geometriques"]},
+    {"id": "wikipedia-gdt", "titre": "Geometric dimensioning and tolerancing", "editeur": "Wikipédia", "url": "https://en.wikipedia.org/wiki/Geometric_dimensioning_and_tolerancing", "consulte": "2026-11-30", "sert_a": ["geometriques"]},
+    {"id": "baouch", "titre": "GD&T Symbols Chart: the 14 Geometric Tolerances (ISO 1101)", "editeur": "Baouch", "url": "https://www.baouch.fr/en/blog/tolerances-geometriques-symboles-iso-1101/", "consulte": "2026-11-30", "sert_a": ["geometriques"]},
+    {"id": "metronq", "titre": "Form and Position Tolerances: Symbols and Types per ISO 1101", "editeur": "Metronq", "url": "https://metronq.com/en/blog/form-and-position-tolerances", "consulte": "2026-11-30", "sert_a": ["geometriques"]},
+
+    {"id": "mechanical-engineering", "titre": "Surface Roughness Chart", "editeur": "mechanical-engineering.com", "url": "https://mechanical-engineering.com/surface-roughness-chart/", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "aobosteel", "titre": "Surface Roughness Chart", "editeur": "Aobo Steel", "url": "https://aobosteel.com/surface-roughness-chart/", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "jlccnc", "titre": "Surface Roughness: Chart, Ra Values, Units and Applications", "editeur": "JLCCNC", "url": "https://jlccnc.com/blog/surface-roughness", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "travail-industrie", "titre": "Rugosité Ra, Rz, Rt : lire un état de surface", "editeur": "Travail-Industrie", "url": "https://travail-industrie.com/blog/article-titre/rugosite-ra-rz-rt-lire-etat-de-surface-plan-valeurs-procede", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "metricmech-rugosite", "titre": "Surface Finish Chart: Ra by Process", "editeur": "MetricMech", "url": "https://metricmech.com/reference/surface-finish-chart", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "openlearn", "titre": "Electrical discharge machining (EDM) and grinding", "editeur": "The Open University (OpenLearn)", "url": "https://www.open.edu/openlearn/science-maths-technology/engineering-technology/manupedia/electrical-discharge-machining-edm-and-grinding-edg", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "wevolver-rugosite", "titre": "Surface Finish Chart: Ra, Rq and N Grade Conversions", "editeur": "Wevolver", "url": "https://www.wevolver.com/article/surface-finish-chart-ra-rq-and-n-grade-conversions", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "rapiddirect", "titre": "Surface Roughness Chart", "editeur": "RapidDirect", "url": "https://www.rapiddirect.com/blog/surface-roughness-chart/", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "xometry", "titre": "CNC Machining Surface Roughness", "editeur": "Xometry", "url": "https://xometry.pro/en/articles/cnc-machining-surface-roughness/", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "cncmachiningshops", "titre": "Surface Roughness Chart: Ra Values and Process Guide", "editeur": "CNC Machining Shops", "url": "https://www.cncmachiningshops.com/surface-roughness-chart/", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "qualitymag", "titre": "Apples, Oranges and Surface Finish Parameters", "editeur": "Quality Magazine", "url": "https://www.qualitymag.com/articles/84224-apples-oranges-and-surface-finish-parameters", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "mmsonline", "titre": "Surface Texture from Ra to Rz (lu par les extraits du moteur de recherche)", "editeur": "Modern Machine Shop", "url": "https://mmsonline.com/columns/surface-texture-from-ra-to-rz", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "digitalsurf", "titre": "What are the differences between ISO 4287 and ISO 21920?", "editeur": "Digital Surf", "url": "https://www.digitalsurf.com/blog/what-are-the-differences-between-iso-4287-and-iso-21920/", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "iso-1302", "titre": "ISO 1302:2002 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/28089.html", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "iso-4287", "titre": "ISO 4287:1997 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/10132.html", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "iso-21920-1", "titre": "ISO 21920-1:2021 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/72196.html", "consulte": "2026-11-30", "sert_a": ["rugosite"]},
+    {"id": "iso-21920-2", "titre": "ISO 21920-2:2021 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/72226.html", "consulte": "2026-11-30", "sert_a": ["rugosite"]}
+  ]
+}

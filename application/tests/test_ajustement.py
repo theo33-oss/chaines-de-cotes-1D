@@ -2,7 +2,7 @@
 
 import pytest
 
-from chainecotes.core.ajustement import choisirAjustement, fonctionsDisponibles
+from chainecotes.core.ajustement import choisirAjustement, detailAjustement, fonctionsDisponibles
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.iso286 import holeDeviations, shaftDeviations, toleranceIT
 
@@ -36,7 +36,7 @@ def test_fonctionsDonnentLeBonTypeDAjustement():
 
 
 def test_jsImpairArrondi():
-    # IT7 = 21 µm à 25 mm (impair) : JS7 = ±10,5 (MATLAB) ou ±10 (ISO arrondi)
+    # IT7 = 21 µm à 25 mm (impair) : JS7 = ±10,5 (ISO 286-1:2010) ou ±10 (arrondi permis en 1988)
     k = lambda a: {c["designation"]: c for c in choisirAjustement(25, "main", "arbre", a)}["JS7/h6"]  # noqa: E731
     assert k(False)["jeuMini"] == pytest.approx(-0.0105)
     assert k(True)["jeuMini"] == pytest.approx(-0.010)
@@ -55,3 +55,18 @@ def test_pieceInexistanteEcartee():
 def test_erreurs(args):
     with pytest.raises(ErreurChaine):
         choisirAjustement(*args)
+
+
+def test_detailAjustementLibre():
+    # H8/f7 à 50 mm : H8 = 0/+39 µm, f7 = -25/-50 µm -> jeu 0,025 à 0,089 mm (valeurs ISO 286-2)
+    r = detailAjustement("H8/f7", 50)
+    assert (r["jeuMini"], r["jeuMaxi"], r["jeuMoyen"]) == pytest.approx((0.025, 0.089, 0.057))
+    assert (r["Dmini"], r["Dmaxi"], r["dmini"], r["dmaxi"]) == pytest.approx((50, 50.039, 49.95, 49.975))
+    assert r["nature"] == "avec jeu"
+    assert detailAjustement("H7/s6", 50)["nature"] == "serré"
+
+
+@pytest.mark.parametrize("designation", ["H8", "f7/H8", "H8/F7", "H8/f7/g6", "H8/zz"])
+def test_detailAjustementErreurs(designation):
+    with pytest.raises(ErreurChaine):
+        detailAjustement(designation, 50)

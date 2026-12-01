@@ -78,6 +78,32 @@ def pieces(designation: str, cote: float) -> tuple[dict, dict]:
     return trou, arbre
 
 
+def detailAjustement(designation: str, cote: float) -> dict:
+    """Jeux et diamètres limites d'un ajustement quelconque « alésage/arbre » (ex. « H8/e7 ») à une cote.
+
+    Entrées : designation (texte « alésage/arbre »), cote (mm). Sortie : dict designation, cote (mm), alesage et
+    arbre (dicts de lireDesignation), jeuMini, jeuMaxi, jeuMoyen (mm, alésage - arbre ; négatif = serrage),
+    nature (« avec jeu », « incertain », « serré »), Dmini, Dmaxi (alésage), dmini, dmaxi (arbre) en mm,
+    avertissement (vide sauf js/JS de qualité impaire). Erreur : ErreurChaine si la désignation est illisible,
+    hors table, ou si l'alésage et l'arbre ne sont pas dans cet ordre.
+    """
+    if designation.count("/") != 1:
+        raise ErreurChaine(_ID, f"Ajustement illisible : {designation!r} (exemple : « H7/g6 »).")
+    trou, arbre = pieces(designation, cote)
+    if (trou["type"], arbre["type"]) != ("alésage", "arbre"):
+        raise ErreurChaine(_ID, f"Écrire l'alésage (majuscules) puis l'arbre (minuscules) : {designation!r}.")
+    jeuMini, jeuMaxi = round(trou["ei"] - arbre["es"], 9), round(trou["es"] - arbre["ei"], 9)
+    d = trou["cote"]
+    return {
+        "designation": designation, "cote": d, "alesage": trou, "arbre": arbre,
+        "jeuMini": jeuMini, "jeuMaxi": jeuMaxi, "jeuMoyen": round((jeuMini + jeuMaxi) / 2, 9),
+        "nature": _nature(jeuMini, jeuMaxi),
+        "Dmini": round(d + trou["ei"], 9), "Dmaxi": round(d + trou["es"], 9),
+        "dmini": round(d + arbre["ei"], 9), "dmaxi": round(d + arbre["es"], 9),
+        "avertissement": " ".join(x for x in (trou["avertissement"], arbre["avertissement"]) if x),
+    }  # fmt: skip
+
+
 def _nomLibre(nom: str, pris: set[str]) -> str:
     """Nom de maillon qui n'existe pas encore : « Arbre », puis « Arbre (2) », « Arbre (3) »…"""
     candidat, i = nom, 2

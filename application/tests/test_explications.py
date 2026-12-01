@@ -49,7 +49,8 @@ def test_valeurs_dans_formules(calculs):
     assert "100{,}0175" in f3  # cote moyenne de 100 H7
     f4 = " ".join(sections["4."]["formules"])
     assert _tex(res["CF_min"]) in f4 and _tex(res["CF_max"]) in f4
-    assert "1{,}008" in f4 and "1{,}084" in f4  # valeurs de l'aide MATLAB, page 04
+    # Jmin = 100 − 50 − 48,992 = 1,008 ; Jmax = 100,035 − 49,984 − 48,967 = 1,084 (100 H7, 50 h6, 49 N7)
+    assert "1{,}008" in f4 and "1{,}084" in f4
     f5 = " ".join(sections["5."]["formules"])
     assert _tex(res["CF_sigma"], 6) in f5
     f6 = " ".join(sections["6."]["formules"])

@@ -31,8 +31,9 @@ def figureZones(designation: str, cote: float) -> tuple[go.Figure, str]:
         y=0, line={"color": GRIS, "width": 2}, annotation_text="cote nominale", annotation_position="top left"
     )
     miseEnPage(fig, f"Zones de tolérance de {designation} à {fr(cote, 'g')} mm", 380)
-    fig.update_yaxes(title_text="Écart par rapport à la cote nominale (µm)")
-    fig.update_layout(bargap=0.55)
+    # titre court : un titre long dépasse un graphique peu haut et recouvre le titre de la figure
+    fig.update_yaxes(title_text="Écart (µm)")
+    fig.update_layout(bargap=0.55, showlegend=False)  # pas de place réservée à une légende sous le tracé
     jeuMini = round(trou["ei"] - arbre["es"], 9)
     jeuMaxi = round(trou["es"] - arbre["ei"], 9)
     return fig, (

@@ -5,6 +5,33 @@ import plotly.graph_objects as go
 from chainecotes.core.construction import positions
 from chainecotes.plots._common import BLEU, GRIS, VERMILLON, fr, miseEnPage, teinte
 
+# Largeur de tracé supposée et largeur d'un caractère (pixels), pour repérer deux noms de surfaces trop proches
+_LARGEUR_TRACE = 500
+_LARGEUR_CARACTERE = 6
+
+
+def _nommerSurfaces(fig: go.Figure, cotes: list[dict], pos: dict, ligne: dict) -> None:
+    """Nom de chaque surface sous son point, une seule fois ; descendu d'un étage s'il toucherait son voisin."""
+    etendue = (max(pos.values()) - min(pos.values())) or 1.0
+    for piece, y in ligne.items():
+        surfaces = {}
+        for c in cotes:
+            if c["piece"] == piece:
+                surfaces[c["de"]] = pos[c["noeudDe"]]
+                surfaces[c["vers"]] = pos[c["noeudVers"]]
+        etages = []  # dernier nom posé à chaque étage : (abscisse en pixels, demi-largeur en pixels)
+        for nom, x in sorted(surfaces.items(), key=lambda s: s[1]):
+            px, demi = x / etendue * _LARGEUR_TRACE, len(nom) * _LARGEUR_CARACTERE / 2
+            libres = [k for k, (avant, d) in enumerate(etages) if px - avant >= demi + d + 4]
+            etage = libres[0] if libres else len(etages)
+            if etage == len(etages):
+                etages.append((px, demi))
+            else:
+                etages[etage] = (px, demi)
+            fig.add_annotation(
+                x=x, y=y, text=nom, showarrow=False, yshift=-16 - 13 * min(etage, 1), font={"size": 11}
+            )
+
 
 def figureConstruction(
     cotes: list[dict], contacts: list[tuple[str, str]], depart: str, arrivee: str, chaine: dict | None = None
@@ -55,8 +82,7 @@ def figureConstruction(
                 showlegend=False,
             )
         )
-        fig.add_annotation(x=x0, y=y, text=c["de"], showarrow=False, yshift=-16, font={"size": 11})
-        fig.add_annotation(x=x1, y=y, text=c["vers"], showarrow=False, yshift=-16, font={"size": 11})
+    _nommerSurfaces(fig, cotes, pos, ligne)
     for a, b in contacts:
         pa = next((c for c in cotes if a in (c["noeudDe"], c["noeudVers"])), None)
         pb = next((c for c in cotes if b in (c["noeudDe"], c["noeudVers"])), None)
@@ -73,6 +99,9 @@ def figureConstruction(
             )
     jeu = pos[arrivee] - pos[depart]
     haut = -0.9
+    # texte du jeu tourné vers l'intérieur près d'un bord : centré, il serait coupé sur un graphique étroit
+    place = (pos[arrivee] - min(pos.values())) / ((max(pos.values()) - min(pos.values())) or 1.0)
+    cote_texte = "top right" if place < 0.25 else "top left" if place > 0.75 else "top center"
     fig.add_trace(
         go.Scatter(
             x=[pos[depart], pos[arrivee]],
@@ -81,17 +110,18 @@ def figureConstruction(
             line={"color": "#17692F", "width": 3},
             marker={"size": 10, "symbol": "diamond", "color": "#17692F"},
             text=["", f"J = {fr(jeu, 'g')} mm"],
-            textposition="top center",
+            textposition=cote_texte,
             hoverinfo="skip",
             showlegend=False,
         )
     )
     miseEnPage(fig, "Plan de la chaîne (positions nominales)", 150 + 70 * len(pieces))
+    fig.update_layout(showlegend=False)  # sans quoi la page web réserve la place d'une légende sous le plan
     fig.update_yaxes(
         tickvals=list(range(len(pieces))),
         ticktext=pieces,
-        autorange="reversed",
-        range=[-1.6, len(pieces) - 0.4],
+        # première pièce en haut ; bornes fixes : place pour le texte du jeu (haut) et deux étages de noms (bas)
+        range=[len(pieces) - 0.2, -1.6],
         gridcolor="rgba(0,0,0,0)",
     )
     fig.update_xaxes(title_text="Position le long de l'axe de la chaîne (mm)")

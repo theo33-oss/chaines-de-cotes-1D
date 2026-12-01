@@ -46,7 +46,7 @@ _CLES_GOLDEN = ("CF_nom", "CF_moy", "CF_min", "CF_max", "CF_sigma", "dJ_th")
 
 
 def _isoMain(texte: str, cote: float) -> dict:
-    """Écarts ISO 286 relus dans data/iso286.json (règle js/JS de MATLAB : ± IT/2), en mm."""
+    """Écarts ISO 286 relus dans data/iso286.json (js/JS : ± IT/2, ISO 286-1:2010), en mm."""
     t = chargerJson("iso286.json")
     m = _DESIGNATION.match(str(texte))
     if not m:
@@ -61,7 +61,7 @@ def _isoMain(texte: str, cote: float) -> dict:
     arbres = list(t["arbre"])
     alesages = list(t["alesage"])
     if lettre.lower() == "js":
-        es, ei, lu = it / 2, -it / 2, "± IT/2 (règle MATLAB)"
+        es, ei, lu = it / 2, -it / 2, "± IT/2 (ISO 286-1:2010)"
     elif lettre.islower():
         if lettre in arbres[: arbres.index("h") + 1]:
             es = t["arbre"][lettre][i]
@@ -83,6 +83,8 @@ def _isoMain(texte: str, cote: float) -> dict:
                 delta = t["delta"][str(q)][i]
                 es += delta
                 lu += f" + Δ = {delta:g} µm"
+            if lettre == "M" and q == 6 and 250 < d <= 315:
+                es, lu = -9, "exception de l'ISO 286-1 pour M6 : ES = -9 µm"
             ei = es - it
     else:
         raise ValueError(f"position {lettre!r} : casse mêlée")
