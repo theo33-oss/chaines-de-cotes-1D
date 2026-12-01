@@ -63,7 +63,8 @@ et un dossier qui **refait le calcul à la main**. Tout est calculé sur votre o
 | | **Comparer** : jusqu'à 12 chaînes ou cotes condition côte à côte (écart à la référence, plages de jeu, Cpk, distributions, copie vers Excel, CSV, enregistrement), et deux scénarios A/B |
 | | **Dossier** : dossier de validation, résumé court ou complet (Word, Excel, texte, HTML, image), chaque grandeur refaite à la main puis comparée au solveur (32 contrôles sur le réducteur, références MATLAB comprises) |
 | **Mécanisme** | Plusieurs chaînes d'un même assemblage : tableau de bord des Cpk, chaîne la plus fragile, export CSV |
-| **Aides** | **Assistant de chaîne** (des pièces et de leurs contacts à la chaîne minimale, avec le plan), **Exemples** (9, avec leur méthodologie), **Ajustements** (ISO 286 classés selon la fonction, avec jeux et schéma), **Tables ISO 286** (écarts, IT, écarts fondamentaux), **Matériaux** (93 : α, domaine d'emploi, courbes de dilatation) |
+| **Tolérances** | **Arbre / alésage** (jeu et serrage), **Choisir selon la fonction** (ajustements ISO 286 classés, avec jeux et schéma), **Tables ISO 286** (écarts, IT, écarts fondamentaux), **Générales** (ISO 2768), **Géométriques** (ISO 1101), **Filetage** (M, MF, G), **Rugosité** (Ra, Rz, classes N), **Rotulage** et **Angles** (rotulage d'une liaison, convertisseur d'angles) |
+| **Aides** | **Assistant de chaîne** (des pièces et de leurs contacts à la chaîne minimale, avec le plan), **Exemples** (9, avec leur méthodologie), **Matériaux** (93 : α, domaine d'emploi, courbes de dilatation), **Sources** (bibliographie de toute l'application) |
 
 | Méthode | Question | Principe |
 |---|---|---|
@@ -86,7 +87,7 @@ Les tolérances viennent de l'ISO 286 (IT1 à IT18, positions a à zc et A à ZC
 
 Aucune cote n'est envoyée sur Internet. Une étude enregistrée dans une version s'ouvre dans l'autre ; les champs que
 le site ne modifie pas (dérive, mesures d'atelier, levier, angle, géométrie) sont conservés et réenregistrés tels quels.
-Le bureau a le même menu et les mêmes noms de pages, avec « À propos » en plus sous Aides.
+Le bureau n'a pas encore l'onglet Tolérances ; il a « À propos » en plus sous Aides.
 
 **Dans les deux versions** : thème clair ou sombre, bulles d'aide, liste ISO 286 qui remplit ES et EI, dupliquer ou
 déplacer un maillon, saisie « ±0,1 », copie des tableaux vers Excel, collage depuis Excel, export Excel à formules pour
