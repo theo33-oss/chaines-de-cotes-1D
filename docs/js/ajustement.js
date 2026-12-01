@@ -1,5 +1,5 @@
 "use strict";
-// Page « Assistant d'ajustement » : ajustements ISO 286 classés selon la fonction souhaitée, jeux calculés par le pont.
+// Page « Choisir selon la fonction » (onglet Tolérances) : ajustements ISO 286 classés selon la fonction souhaitée, jeux calculés par le pont.
 
 (() => {
   const { $, nombre, fr } = App;
@@ -75,5 +75,5 @@
     await afficher();
   }
 
-  App.enregistrerPage({ id: "ajustement", titre: "Ajustements", apres });
+  App.enregistrerPage({ id: "ajustement", titre: "Choisir selon la fonction", apres });
 })();

@@ -12,12 +12,15 @@ from datetime import datetime
 
 from chainecotes.core import ajustement as ajust
 from chainecotes.core import cout as cout_mod
+from chainecotes.core import filetage as filet
+from chainecotes.core import rotulage as rot
 from chainecotes.core.chaine import capabilitesMaillons, libelleVerdict
 from chainecotes.core.donnees import chargerJson
 from chainecotes.core.construction import construireChaines, exempleAssistant, lireSaisie, surfaces
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.formules import texVersHtml
 from chainecotes.core.inertiel import analyseInertielle, verdictBender
+from chainecotes.core.iso2768 import tolGenerale
 from chainecotes.core.iso286 import (
     COTES_USUELLES,
     LETTRES_ALESAGE,
@@ -45,6 +48,7 @@ from chainecotes.plots.ajustement import figureZones
 from chainecotes.plots.assistant import figureConstruction
 from chainecotes.plots.materiaux import figureDilatation
 from chainecotes.plots.optimisation import figureCoutsMaillons, figureITAvantApres, figureScenarios
+from chainecotes.plots.rotulage import figureRotulage
 from chainecotes.plots.schema import figureSchema
 from chainecotes.plots.comparatif import figuresComparatif
 from chainecotes.plots.mecanisme import figureCpkMecanisme
@@ -614,20 +618,20 @@ def iso286Donnees() -> str:
 
 
 def iso286Lire(texte: str) -> str:
-    """Lit une désignation (« 50 H7 ») : valeur de l'application MATLAB et valeur normalisée ISO 286-1 (JSON)."""
+    """Lit une désignation (« 50 H7 ») : valeur ISO 286-1:2010 et, si elle diffère (js, JS), valeur arrondie de 1988 (JSON)."""
     try:
-        matlab, norme = lireDesignation(texte, arrondiJs=False), lireDesignation(texte, arrondiJs=True)
+        exacte, arrondie = lireDesignation(texte, arrondiJs=False), lireDesignation(texte, arrondiJs=True)
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
-    if (matlab["es"], matlab["ei"]) == (norme["es"], norme["ei"]):
-        titre = f"{matlab['designation']} : valeur normalisée, identique à l'application MATLAB"
-        return json.dumps({"avertissement": "", "valeurs": [_ecarts(matlab, titre)]})
+    if (exacte["es"], exacte["ei"]) == (arrondie["es"], arrondie["ei"]):
+        titre = f"{exacte['designation']} : valeur ISO 286-1:2010"
+        return json.dumps({"avertissement": "", "valeurs": [_ecarts(exacte, titre)]})
     return json.dumps(
         {
-            "avertissement": matlab["avertissement"],
+            "avertissement": exacte["avertissement"],
             "valeurs": [
-                _ecarts(matlab, "Valeur de l'application MATLAB (utilisée par le calcul de la chaîne)"),
-                _ecarts(norme, "Valeur normalisée ISO 286-1"),
+                _ecarts(exacte, "Valeur ISO 286-1:2010, ± IT/2 (utilisée par le calcul de la chaîne)"),
+                _ecarts(arrondie, "Valeur arrondie, permise par l'édition de 1988"),
             ],
         }
     )
@@ -718,6 +722,737 @@ def maillonsAjustement(designation: str, cote: float, nomsPris: str = "[]", tref
         return json.dumps({"maillons": ajust.maillonsAjustement(designation, float(cote), json.loads(nomsPris), float(tref))})
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
+
+
+# ---------- arbre / alésage ----------
+
+_SAISIE = "Chaine:Pont:saisie"
+# nature d'un ajustement (core/ajustement.py) → couleur du message et phrase
+NATURES = {
+    "avec jeu": ("succes", "Ajustement avec jeu : l'arbre ne serre jamais dans l'alésage."),
+    "incertain": ("avertissement", "Ajustement incertain : jeu ou serrage selon les pièces."),
+    "serré": ("info", "Ajustement serré : serrage garanti, quelles que soient les pièces."),
+}
+
+
+def _nombreSaisi(v, nom: str) -> float:
+    """Nombre saisi dans la page (la page envoie le texte tel quel s'il n'est pas un nombre), sinon ErreurChaine."""
+    if isinstance(v, (int, float)) and math.isfinite(v):
+        return float(v)
+    raise ErreurChaine(_SAISIE, f"{nom} : saisir un nombre.")
+
+
+def _positifSaisi(v, nom: str) -> float:
+    """Nombre saisi strictement positif, sinon ErreurChaine."""
+    x = _nombreSaisi(v, nom)
+    if x <= 0:
+        raise ErreurChaine(_SAISIE, f"{nom} : saisir une valeur strictement positive.")
+    return x
+
+
+def _mm(v: float) -> str:
+    """Longueur en mm à 4 décimales, 5 pour les demi-microns et les moyennes qui en ont besoin."""
+    return fr(v, ".5f" if abs(v * 1e4 - round(v * 1e4)) > 1e-6 else ".4f")
+
+
+def _jeu(nom: str, serrage: str, j: float) -> dict:
+    """Un jeu en mm et en µm ; négatif : le serrage est nommé (« serrage maxi » pour le jeu mini, et inversement)."""
+    um = round(j * 1000, 6)
+    if um > 0:
+        detail = f"jeu de {fr(um, '.10g')} µm"
+    elif um < 0:
+        detail = f"{serrage} de {fr(-um, '.10g')} µm"
+    else:
+        detail = "0 µm : ni jeu ni serrage"
+    return {"nom": nom, "valeur": f"{_mm(j)} mm", "detail": detail, "serrage": um < 0}
+
+
+def ajustementsCourants() -> str:
+    """Raccourcis de la page « Arbre / alésage » : les ajustements recommandés en alésage normal (JSON [[désignation, famille], …])."""
+    return json.dumps([[a["alesageNormal"], a["famille"]] for a in chargerJson("ajustements.json")["ajustements"]])
+
+
+@_traduireArithmetique
+def arbreAlesage(cote, designation: str) -> str:
+    """Un ajustement « H7/g6 » à un diamètre : nature, jeux, diamètres limites, écarts, IT et schéma des zones (JSON)."""
+    try:
+        d = ajust.detailAjustement(designation, _nombreSaisi(cote, "Diamètre nominal (mm)"))
+        fig, legende = figureZones(designation, d["cote"])
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    alesage, arbre = d["alesage"], d["arbre"]
+    cotes = f"{fr(d['cote'], '.10g')} mm"
+    niveau, nature = NATURES[d["nature"]]
+    if d["nature"] == "avec jeu" and d["jeuMini"] == 0:
+        nature = "Ajustement avec jeu : jamais de serrage, mais le jeu peut être nul."
+    # titre sur deux lignes sur un écran étroit (App.tracer coupe sur « | ») ; repère de la cote nominale entre les deux zones
+    fig.update_layout(title_text=f"Zones de tolérance | {designation} à {cotes}")
+    fig.update_annotations(text="cote<br>nominale", x=0.5, xanchor="center", align="center")
+    trou, tige = designation.split("/")
+    lignes = [
+        ["Écart supérieur ES / es (mm)", fr(alesage["es"], "+g"), fr(arbre["es"], "+g")],
+        ["Écart inférieur EI / ei (mm)", fr(alesage["ei"], "+g"), fr(arbre["ei"], "+g")],
+        ["IT (µm)", fr(alesage["IT"], "g"), fr(arbre["IT"], "g")],
+        ["Diamètre maxi (mm)", _mm(d["Dmaxi"]), _mm(d["dmaxi"])],
+        ["Diamètre mini (mm)", _mm(d["Dmini"]), _mm(d["dmini"])],
+    ]
+    return json.dumps(
+        {
+            "erreur": None,
+            "designation": designation,
+            "cote": d["cote"],
+            "titre": f"{designation} à {cotes}",
+            "nature": {"niveau": niveau, "texte": nature},
+            "jeux": [
+                _jeu("Jeu mini", "serrage maxi", d["jeuMini"]),
+                _jeu("Jeu maxi", "serrage mini", d["jeuMaxi"]),
+                _jeu("Jeu moyen", "serrage moyen", d["jeuMoyen"]),
+            ],
+            "ecarts": _table(["Grandeur", f"Alésage {trou}", f"Arbre {tige}"], lignes),
+            "avertissement": d["avertissement"],
+            "fig": json.loads(fig.to_json()),
+            "legende": legende,
+        },
+        allow_nan=False,
+    )
+
+
+# ---------- rotulage et angles ----------
+
+
+def _lignesAngle(angles: list[dict]) -> list[list[str]]:
+    """Un même angle par colonne (dicts de convertirAngle), écrit dans chaque unité, une par ligne."""
+
+    def ecrire(x: float) -> str:  # 4 chiffres ; à partir de 10 000 (secondes), l'entier plutôt qu'une puissance de dix
+        return fr(x, ".0f" if abs(x) >= 1e4 else ".4g")
+
+    return [
+        ["Degrés décimaux (°)", *(ecrire(a["deg"]) for a in angles)],
+        ["Minutes d'angle (′)", *(ecrire(a["arcmin"]) for a in angles)],
+        ["Secondes d'angle (″)", *(ecrire(a["deg"] * 3600) for a in angles)],
+        ["Radians (rad)", *(ecrire(a["rad"]) for a in angles)],
+        ["Milliradians (mrad)", *(ecrire(a["mrad"]) for a in angles)],
+        ["Degrés, minutes, secondes", *(a["texteDMS"] for a in angles)],
+    ]
+
+
+@_traduireArithmetique
+def rotulageLiaison(texte: str) -> str:
+    """Rotulage aux jeux mini et maxi d'une liaison arbre / alésage, avec schéma et liaison équivalente (JSON).
+
+    Entrée JSON : mode (« iso » : designation « H7/g6 » ; « main » : jeuMini et jeuMaxi en mm), diametre, longueur (mm),
+    dessin (« mini » ou « maxi » : le jeu du schéma). Sortie : {"erreur": message} ou les textes, tableaux et la figure.
+    """
+    s = json.loads(texte)
+    try:
+        diametre = _positifSaisi(s.get("diametre"), "Diamètre D (mm)")
+        longueur = _positifSaisi(s.get("longueur"), "Longueur L (mm)")
+        if s.get("mode") == "iso":
+            r = rot.rotulageAjustement(s["designation"], diametre, longueur)
+            jeu = f"{s['designation']} à {fr(diametre, '.10g')} mm ({r['nature']}) : jeu de {_mm(r['jeuMini'])} à {_mm(r['jeuMaxi'])} mm."
+        else:
+            r = rot.rotulageJeux(
+                _nombreSaisi(s.get("jeuMini"), "Jeu mini (mm)"), _nombreSaisi(s.get("jeuMaxi"), "Jeu maxi (mm)"), longueur, diametre
+            )
+            jeu = f"Jeu saisi : de {_mm(r['mini']['jeu'])} à {_mm(r['maxi']['jeu'])} mm."
+        cote = "mini" if s.get("dessin") == "mini" else "maxi"
+        fig, legende = figureRotulage(r[cote]["jeu"], longueur, diametre, f"jeu {cote}")
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    # les valeurs que la figure écrit au-dessus du dessin sont déjà dans la page : retirées, elles ne peuvent pas chevaucher
+    # le titre quand l'écran est bas ou étroit (le message « pas de rotulage », centré, reste)
+    fig.layout.annotations = [a for a in fig.layout.annotations if not (a.yref == "paper" and a.yanchor == "bottom")]
+    if fig.data:
+        fig.update_layout(title_text=f"Rotulage au jeu {cote}", height=450, margin={"t": 50, "b": 150})
+    deux = (r["mini"], r["maxi"])
+    entetes = ["Au jeu mini", "Au jeu maxi"]
+    jeux = [["Jeu J (mm)", *(_mm(x["jeu"]) + ("" if x["rotulage"] else " (serrage)" if x["jeu"] < 0 else " (nul)") for x in deux)]]
+
+    def exact(x: dict, cle: str) -> str:
+        return "arbre non arrêté" if x[cle] is None else fr(1000 * x[cle], ".6g")
+
+    critere = r["critere"]
+    return json.dumps(
+        {
+            "erreur": None,
+            "message": r["message"],
+            "jeu": jeu,
+            "avertissement": r.get("avertissement", ""),
+            "angles": _table(["Angle depuis l'axe (±θ)", *entetes], jeux + _lignesAngle([x["unites"] for x in deux])),
+            "debattement": _table(
+                ["Débattement total (2θ)", *entetes], _lignesAngle([rot.convertirAngle(x["debattement"], "rad") for x in deux])
+            ),
+            "exacts": _table(
+                ["Valeur de ±θ (mrad)", *entetes],
+                [
+                    ["Retenue : θ = J / L", *(fr(1000 * x["angle"], ".6g") for x in deux)],
+                    ["Exacte, alésage de longueur L", *(exact(x, "angleExact") for x in deux)],
+                    ["Exacte, arbre de longueur L", *(exact(x, "angleExactArbreCourt") for x in deux)],
+                ],
+            ),
+            "critere": {
+                "valeurs": [["Rapport L/D", fr(critere["rapport"], ".4g")], ["Liaison équivalente", critere["liaison"]]],
+                "explication": critere["explication"],
+                "tranche": critere["type"] != "intermediaire",
+                "source": f"Source du critère : {critere['source']}.",
+            },
+            "fig": json.loads(fig.to_json()),
+            "legende": legende,
+        },
+        allow_nan=False,
+    )
+
+
+def _champAngle(x: float) -> str:
+    """Valeur remise dans un champ du convertisseur : 10 chiffres, virgule, jamais de puissance de dix (resaisissable)."""
+    if abs(x) < 1e-12:
+        return "0"
+    t = format(x, ".10g")
+    if "e" in t:
+        t = format(x, f".{max(0, 9 - math.floor(math.log10(abs(x))))}f")
+        if "." in t:
+            t = t.rstrip("0").rstrip(".")
+    return t.replace(".", ",")
+
+
+@_traduireArithmetique
+def convertisseurAngle(unite: str, valeurs: str) -> str:
+    """Un angle saisi dans une unité (« deg », « arcmin », « arcsec », « rad », « mrad », « dms ») rendu dans les autres.
+
+    Entrées : unite, valeurs (JSON : un nombre, ou pour « dms » la liste degrés, minutes, secondes ; "" : zéro).
+    Sortie (JSON) : {"erreur"} ou deg, arcmin, arcsec, rad, mrad, d, m, s (textes prêts pour les champs), texte (résumé)
+    et table (une ligne par unité).
+    """
+    v = json.loads(valeurs)
+    noms = ("Degrés", "Minutes", "Secondes")
+    try:
+        if unite == "dms":
+            v = [_nombreSaisi(0 if x == "" else x, n) for x, n in zip(v, noms)]
+        else:
+            v = _nombreSaisi(v, "Angle")
+        if any(abs(x) > 1e12 for x in (v if isinstance(v, list) else [v])):
+            raise ErreurChaine(_SAISIE, "Angle trop grand : vérifiez la saisie.")
+        # secondes d'angle seules : la forme degrés-minutes-secondes avec zéro degré et zéro minute
+        a = rot.convertirAngle((0, 0, v), "dms") if unite == "arcsec" else rot.convertirAngle(v, unite)
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    dms = a["dms"]
+    parts = [dms["degres"], dms["minutes"], dms["secondes"]]
+    textes = [_champAngle(x) for x in parts]
+    if dms["negatif"]:  # le signe se met sur la première valeur non nulle (-0° 30′ s'écrit 0, -30, 0)
+        i = next(i for i, x in enumerate(parts) if x)
+        textes[i] = "-" + textes[i]
+    deg, arcmin, rad, mrad = (_champAngle(a[k]) for k in ("deg", "arcmin", "rad", "mrad"))
+    arcsec = _champAngle(a["deg"] * 3600)
+    lignes = [
+        ["Degrés décimaux (°)", deg], ["Minutes d'angle (′)", arcmin], ["Secondes d'angle (″)", arcsec],
+        ["Radians (rad)", rad], ["Milliradians (mrad)", mrad], ["Degrés, minutes, secondes", a["texteDMS"]],
+    ]  # fmt: skip
+    return json.dumps(
+        {
+            "erreur": None, "deg": deg, "arcmin": arcmin, "arcsec": arcsec, "rad": rad, "mrad": mrad,
+            "d": textes[0], "m": textes[1], "s": textes[2], "table": _table(["Unité", "Valeur"], lignes),
+            "texte": f"{deg}° = {a['texteDMS']} = {arcmin}′ = {arcsec}″ = {rad} rad = {mrad} mrad",
+        }
+    )  # fmt: skip
+
+
+# ---------- filetage ----------
+
+
+def filetageDonnees() -> str:
+    """Listes de la page « Filetage » : standards, diamètres, pas et classes (core/filetage.py), en JSON."""
+    liste = []
+    for s in filet.standards():
+        code = s["code"]
+        diametres = [
+            {
+                "valeur": str(d),
+                "texte": f"G {d}" if code == "G" else f"M{fr(d, 'g')}",
+                "pas": [[str(p), fr(p, "g")] for p in filet.pasDisponibles(code, d)],
+            }
+            for d in filet.diametres(code)
+        ]
+        liste.append({**s, "diametres": diametres, "classes": {e: filet.classes(code, e) for e in filet.ELEMENTS}})
+    return json.dumps({"standards": liste, "defauts": {"M": "10", "MF": "10", "G": "1/2"}})  # diamètre proposé à l'ouverture
+
+
+@_traduireArithmetique
+def filetageCalculer(standard: str, diametre: str, pas: str, element: str, classe: str = "") -> str:
+    """Un filetage, côté écrou ou vis : repères, tableau des diamètres, profil, perçage et remarques (JSON ou {"erreur"}).
+
+    Entrées : valeurs des listes de filetageDonnees (classe : "" pour l'écrou G, qui n'en a pas).
+    """
+    try:
+        r = filet.calculFiletage(standard, diametre, pas, element, classe or None)
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    ecrou = r["element"] == "ecrou"
+    percage = fr(r["percage"], "g")  # « — » s'il n'y en a pas
+    reperes = [["Désignation", r["designation"]], ["Pas", f"{fr(r['pas'], 'g')} mm"]]
+    if r["filetsParPouce"]:
+        reperes.append(["Filets par pouce", fr(r["filetsParPouce"], "g")])
+    if ecrou:
+        reperes.append(["Perçage avant taraudage", percage if r["percage"] is None else f"{percage} mm"])
+    diametres = [
+        [nom, fr(r["base"][cle], ".3f"), fr(r[cle]["min"], ".3f"), fr(r[cle]["max"], ".3f")]
+        for nom, cle in (("Ø extérieur", "exterieur"), ("Ø sur flancs", "flancs"), ("Ø intérieur", "interieur"))
+    ]
+    profil = [
+        ["Profondeur du filet (mm)", fr(r["profondeurFilet"], ".3f")],
+        ["Rayon à fond de filet (mm)", fr(r["rayonFond"], ".3f")],
+    ]
+    if r["rayonFondMin"] is not None:
+        profil.append(["Rayon minimal à fond de filet (mm)", fr(r["rayonFondMin"], ".3f")])
+    profil += [
+        ["Angle d'hélice (°)", fr(r["angleHelice"], ".3f")],
+        ["Perçage avant taraudage (mm)", percage if ecrou else "sans objet (vis)"],
+    ]
+    absent = any("—" in ligne for ligne in diametres + profil)
+    # dessin à l'échelle : trou de perçage de l'écrou, ou fond de filet de la vis (None : valeur absente, non dessinée)
+    interieur = r["percage"] if ecrou else r["base"]["interieur"]
+    nomInterieur = "Ø perçage" if ecrou else "Ø fond de filet"
+    dessin = {
+        "designation": r["designation"], "ecrou": ecrou, "diametre": r["diametre"], "interieur": interieur,
+        "textes": [
+            f"Ø nominal {fr(r['diametre'], 'g')} mm",
+            f"{nomInterieur} : non disponible" if interieur is None else f"{nomInterieur} {fr(interieur, 'g')} mm",
+            f"Pas {fr(r['pas'], 'g')} mm",
+        ],
+    }  # fmt: skip
+    return json.dumps(
+        {
+            "erreur": None,
+            "titre": f"{r['designation']} : {'écrou (taraudage)' if ecrou else 'vis'}",
+            "reperes": reperes,
+            "diametres": _table(["Diamètre", "Nominal (mm)", "Min (mm)", "Max (mm)"], diametres),
+            "profil": _table(["Grandeur", "Valeur"], profil),
+            "absence": "« — » : valeur non normalisée, ou non recoupée sur deux sources concordantes ; elle n'est pas "
+            "extrapolée. Les remarques précisent le cas." if absent else "",
+            "remarques": r["remarques"],
+            "dessin": dessin,
+        },
+        allow_nan=False,
+    )
+
+
+# ---------- tolérances générales ISO 2768 ----------
+
+# caractéristique de la calculette → (libellé, libellé de la dimension, valeur proposée, titre du tableau)
+_GENERALES = {
+    "lineaires": ("Dimension linéaire", "Cote nominale (mm)", "50", "Dimensions linéaires : écart ± (mm)"),
+    "aretes_abattues": ("Arête abattue (rayon, chanfrein)", "Rayon ou chanfrein (mm)", "2", "Arêtes abattues : écart ± (mm)"),
+    "angles": ("Dimension angulaire", "Plus court côté de l'angle (mm)", "50", "Dimensions angulaires : écart ±"),
+    "rectitude_planeite": ("Rectitude ou planéité", "Longueur concernée (mm)", "100", "Rectitude et planéité : t (mm)"),
+    "perpendicularite": ("Perpendicularité", "Plus court côté de l'angle droit (mm)", "100", "Perpendicularité : t (mm)"),
+    "symetrie": ("Symétrie", "Longueur du plus long élément (mm)", "100", "Symétrie : t (mm)"),
+    "battement_circulaire": ("Battement circulaire", "", "", "Battement circulaire : t (mm)"),
+}
+
+
+def _references() -> dict:
+    return chargerJson("references_tolerances.json")
+
+
+def _tableGenerale(nature: str) -> dict:
+    """Table d'une caractéristique ISO 2768 : inferieure, bornes, ecarts (par classe) et choix_plage s'il y en a un."""
+    t = _references()["generales"]
+    if nature == "lineaires":  # jusqu'à 1000 mm : iso2768.json, au-delà : le complément des références
+        base, suite = chargerJson("iso2768.json"), t["lineaires_complement"]
+        return {
+            "inferieure": base["inferieure"],
+            "bornes": base["bornes"] + suite["bornes"],
+            "ecarts": {c: base["ecarts"][c] + suite["ecarts"][c] for c in base["ecarts"]},
+        }
+    return t[nature] if nature in t else t["geometriques_2768_2"][nature]
+
+
+def _plages(inferieure: float, bornes: list) -> list[str]:
+    """Libellés des plages d'une table (borne haute incluse ; None : sans limite haute)."""
+    sortie = []
+    for bas, haut in zip([inferieure, *bornes[:-1]], bornes):
+        if haut is None:
+            sortie.append(f"plus de {fr(bas, 'g')}")
+        elif sortie:
+            sortie.append(f"plus de {fr(bas, 'g')} à {fr(haut, 'g')}")
+        else:
+            sortie.append(f"{fr(bas, 'g')} à {fr(haut, 'g')}" if bas else f"jusqu'à {fr(haut, 'g')}")
+    return sortie
+
+
+def _ecartGeneral(nature: str, v: float | None) -> str:
+    """Valeur d'une table ISO 2768, écrite comme sur un plan (angles : minutes d'angle → degrés et minutes)."""
+    if v is None:
+        return "—"
+    if nature == "angles":
+        degres, minutes = divmod(int(v), 60)
+        return "± " + " ".join(([f"{degres}°"] if degres else []) + ([f"{minutes}′"] if minutes else []))
+    return f"± {fr(v, 'g')}" if nature in ("lineaires", "aretes_abattues") else fr(v, "g")
+
+
+def generalesDonnees() -> str:
+    """Page « Générales » : avertissement d'édition, listes de la calculette, tableaux, règles et statut des normes (JSON)."""
+    t = _references()["generales"]
+    geo = t["geometriques_2768_2"]
+    noms = chargerJson("iso2768.json")["classes"]
+    natures, tableaux = [], []
+    for ident, (nom, libelle, defaut, titre) in _GENERALES.items():
+        table = _tableGenerale(ident)
+        if ident == "battement_circulaire":
+            classes = list(table["valeurs"])
+            aide = table["choix_plage"]
+            corps = _table(["Classe", "t (mm)"], [[c, _ecartGeneral(ident, v)] for c, v in table["valeurs"].items()])
+        else:
+            classes = list(table["ecarts"])
+            plages = _plages(table["inferieure"], table["bornes"])
+            aide = table.get("choix_plage") or f"Cote nominale de {fr(table['inferieure'], 'g')} à {fr(table['bornes'][-1], 'g')} mm."
+            entetes = ["Plage (mm)", *(f"{c} ({noms[c]})" if c in noms else c for c in classes)]
+            corps = _table(entetes, [[p, *(_ecartGeneral(ident, table["ecarts"][c][i]) for c in classes)] for i, p in enumerate(plages)])
+        natures.append(
+            {
+                "id": ident, "nom": nom, "libelle": libelle, "defaut": defaut, "aide": aide,
+                "classes": [[c, f"{c} ({noms[c]})" if c in noms else c] for c in classes],
+                "classeDefaut": "m" if "m" in classes else "K",
+            }
+        )  # fmt: skip
+        vide = any("—" in ligne for ligne in corps["lignes"])
+        legende = f"{aide} « — » : pas de valeur pour cette classe dans cette plage." if vide else aide
+        tableaux.append({"titre": titre, "legende": legende, "table": corps})
+    statut = {x["norme"]: x for x in t["statut"]}
+    partie1, partie2 = statut["ISO 2768-1:1989"]["remplacee_par"], statut["ISO 2768-2:1989"]["remplacee_par"]
+    caracteristiques = {s["id"]: s["nom"] for s in _references()["geometriques"]["symboles"]}
+    return json.dumps(
+        {
+            "titre": t["titre"],
+            "avertissement": f"{t['avertissement']} Pour la partie 1, la fiche ISO annonce {partie1} en remplacement "
+            f": {statut[partie1]['etat']}. Pour la partie 2, c'est l'{partie2} qui est citée.",
+            "designation": t["designation"],
+            "classesGeometriques": geo["classes"],
+            "natures": natures,
+            "tableaux": tableaux,
+            "regles": _table(
+                ["Caractéristique", "Règle (édition 1989)"],
+                [[caracteristiques[r["caracteristique"]], r["regle"]] for r in geo["regles"]],
+            ),
+            "statut": _table(
+                ["Norme", "Objet", "État", "Remplacée par"],
+                [[x["norme"], x["objet"], x["etat"], x["remplacee_par"] or "—"] for x in t["statut"]],
+            ),
+            "changements": t["changements_2026"],
+        }
+    )
+
+
+@_traduireArithmetique
+def generalesCalculer(nature: str, classe: str, dimension) -> str:
+    """Tolérance générale ISO 2768 d'une caractéristique pour une classe et une dimension (JSON ou {"erreur"})."""
+    try:
+        if nature not in _GENERALES:
+            raise ErreurChaine(_SAISIE, f"Caractéristique ISO 2768 inconnue : {nature!r}.")
+        table = _tableGenerale(nature)
+        valeurs = table["valeurs"] if nature == "battement_circulaire" else table["ecarts"]
+        if classe not in valeurs:
+            raise ErreurChaine(_SAISIE, f"Classe {classe!r} inconnue (attendu : {', '.join(valeurs)}).")
+        if nature == "battement_circulaire":
+            v = valeurs[classe]
+            return json.dumps({"erreur": None, "valeurs": [["Largeur de zone t", f"{_ecartGeneral(nature, v)} mm"], ["Dimension", "toutes"]]})
+        libelle = _GENERALES[nature][1]
+        x = _nombreSaisi(dimension, libelle)
+        bas, bornes = table["inferieure"], table["bornes"]
+        if x <= 0 or x < bas or (bornes[-1] is not None and x > bornes[-1]):
+            domaine = f"de {fr(bas, 'g')} à {fr(bornes[-1], 'g')} mm" if bornes[-1] is not None else (
+                f"à partir de {fr(bas, 'g')} mm" if bas else "pour une longueur positive")
+            raise ErreurChaine(_SAISIE, f"{libelle} : la table est définie {domaine}. Hors de ce domaine, indiquez la tolérance sur le plan.")
+        i = next(k for k, b in enumerate(bornes) if b is None or x <= b)
+        plage = f"{_plages(bas, bornes)[i]} mm"
+        if nature == "lineaires" and x <= chargerJson("iso2768.json")["bornes"][-1]:
+            v = tolGenerale(x, classe)  # même valeur et mêmes refus que le calcul de la chaîne
+        else:
+            v = valeurs[classe][i]
+        if v is None:
+            raise ErreurChaine(_SAISIE, f"La classe {classe} n'a pas de valeur pour la plage « {plage} ».")
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    ecrit = _ecartGeneral(nature, v)
+    if nature == "angles":
+        lignes = [["Écart", ecrit]]
+    elif nature in ("lineaires", "aretes_abattues"):
+        mini, maxi = (fr(round(c, 6), ".10g") for c in (x - v, x + v))
+        lignes = [["Écart", f"{ecrit} mm"], ["Cote admise", f"{mini} à {maxi} mm"]]
+    else:
+        lignes = [["Largeur de zone t", f"{ecrit} mm"]]
+    return json.dumps({"erreur": None, "valeurs": [*lignes, ["Plage de la table", plage]]})
+
+
+# ---------- tolérances géométriques et rugosité ----------
+
+
+def geometriquesDonnees() -> str:
+    """Page « Géométriques » : symboles ISO 1101 rangés par famille, puis symboles complémentaires (JSON)."""
+    g = _references()["geometriques"]
+    noms = {f["id"]: f["nom"].lower() for f in g["familles"]}
+    references = {"oui": "Référence nécessaire", "non": "Sans référence", "selon le cas": "Référence selon le cas"}
+    familles = [
+        {
+            **f,
+            "symboles": [
+                {**s, "referenceTexte": references[s["reference"]], "aussi": ", ".join(noms[a] for a in s.get("autres_familles", []))}
+                for s in g["symboles"]
+                if s["famille"] == f["id"]
+            ],
+        }
+        for f in g["familles"]
+    ]
+    return json.dumps(
+        {
+            "norme": g["norme"], "cadre": g["cadre"], "affichage": g["note_affichage"], "familles": familles,
+            "modificateurs": g["modificateurs"],
+        }
+    )  # fmt: skip
+
+
+def rugositeDonnees() -> str:
+    """Page « Rugosité » : paramètres, série de Ra, classes N, usages, procédés et normes (JSON)."""
+    r = _references()["rugosite"]
+
+    def g(v: float) -> str:
+        return fr(v, "g")
+
+    procedes = [
+        [p["nom"], p["famille"].capitalize(), g(p["ra_min"]), g(p["ra_max"]), "faible" if p.get("faible") else "indicative"]
+        for p in r["procedes"]
+    ]
+    return json.dumps(
+        {
+            "parametres": r["parametres"],
+            "serie": [{"texte": g(v), "courant": v in r["ra_courants"]} for v in r["ra_serie_preferee"]],
+            "serieNote": r["ra_serie_note"],
+            "classes": _table(
+                ["Classe", "Ra (µm)", "Rz indicatif (µm)"],
+                [[c["classe"], g(c["ra"]), " à ".join(g(v) for v in c["rz_indicatif"])] for c in r["classes"]],
+            ),
+            "classesNote": r["classes_note"],
+            "correspondance": r["correspondance_ra_rz"]["avertissement"],
+            "usages": _table(["Ra (µm)", "Usage courant"], [[g(u["ra"]), u["usage"]] for u in r["usages"]]),
+            "procedesNote": r["procedes_note"],
+            "procedes": _table(
+                ["Procédé", "Famille", "Ra mini (µm)", "Ra maxi (µm)", "Fiabilité"],
+                procedes,
+                ["avertissement" if ligne[-1] == "faible" else "info" for ligne in procedes],
+            ),
+            "normes": _table(
+                ["Norme", "Objet", "État", "Remplacée par"],
+                [[n["norme"], n["objet"], n["etat"], n["remplacee_par"] or "—"] for n in r["normes"]],
+            ),
+            "notes": [n["texte"] for n in r["notes_normes"]],
+        }
+    )
+
+
+# ---------- sources (bibliographie) ----------
+
+_COURS = "Un cours de théorie des mécanismes"
+
+
+def _appuis() -> dict[str, list[str]]:
+    """Pour chaque source de references_tolerances.json : les parties qui la citent (identifiant → libellés)."""
+    t = _references()
+    sortie: dict[str, dict[str, None]] = {}  # dict : sans doublon, dans l'ordre
+
+    def noter(identifiants, quoi: str):
+        for i in identifiants:
+            sortie.setdefault(i, {})[quoi] = None
+
+    gen, geo, rug = t["generales"], t["geometriques"], t["rugosite"]
+    noms = {s["id"]: s["nom"].lower() for s in geo["symboles"]}
+    for x in gen["statut"]:
+        noter(x["sources"], f"statut de l'{x['norme']}")
+    noter(gen["changements_2026"]["sources"], "changements annoncés pour 2026")
+    noter(gen["lineaires_complement"]["sources"], "dimensions linéaires au-delà de 1000 mm")
+    noter(gen["aretes_abattues"]["sources"], "arêtes abattues")
+    noter(gen["angles"]["sources"], "dimensions angulaires")
+    partie2 = gen["geometriques_2768_2"]
+    for cle, quoi in (("rectitude_planeite", "rectitude et planéité"), ("perpendicularite", "perpendicularité"),
+                      ("symetrie", "symétrie"), ("battement_circulaire", "battement circulaire")):
+        noter(partie2[cle]["sources"], f"{quoi} (partie 2)")
+    for r in partie2["regles"]:
+        noter(r["sources"], f"règle de {noms[r['caracteristique']]} (partie 2)")
+    noter(geo["sources"], "symboles, zones de tolérance et cadre de tolérance")
+    noter(geo["modificateurs"]["sources"], "dessin des symboles (tableau 2) et symboles complémentaires (tableaux 3 et 4)")
+    for p in rug["parametres"]:
+        noter(p["sources"], f"définition de {p['id']}")
+    noter(rug["classes_sources"], "classes N")
+    noter(rug["correspondance_ra_rz"]["sources"], "correspondance indicative entre Ra et Rz")
+    for u in rug["usages"]:
+        noter(u["sources"], "usages de Ra")
+    for p in rug["procedes"]:
+        noter(p["releves"], "plages de Ra par procédé")
+    for n in rug["normes"]:
+        noter(n["sources"], f"statut de l'{n['norme']}")
+    for n in rug["notes_normes"]:
+        noter(n["sources"], "notes sur les normes de rugosité")
+    return {i: list(v) for i, v in sortie.items()}
+
+
+# Logiciels chargés par le site : (nom et version, adresse chargée, rôle, licence). Versions : celles de app.js,
+# js/dossier.js et de la distribution Pyodide ; licences lues dans le dépôt (LICENSE, paquets/plotly-*.zip) ou dans les
+# fichiers chargés (en-tête, package.json, métadonnées des paquets). À reprendre quand une version change.
+_LOGICIELS = (
+    ("Chaînes de cotes 1D (ce projet), Théo Brun", "https://github.com/theo33-oss/chaines-de-cotes-1D/blob/main/LICENSE",
+     "Calcul et pages du site", "PolyForm Noncommercial 1.0.0"),
+    ("Pyodide 314.0.8", "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js",
+     "Python dans le navigateur, chargé au démarrage", "MPL-2.0"),
+    ("Python 3.14.2", "", "Interpréteur fourni par Pyodide", "PSF-2.0"),
+    ("NumPy 2.4.6", "", "Calcul numérique, chargé au démarrage", "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"),
+    ("plotly pour Python 6.9.0", "", "Construction des graphiques (paquet allégé, copié avec le site)", "MIT"),
+    ("narwhals 2.18.1", "", "Demandé par plotly, chargé au démarrage", "MIT"),
+    ("packaging 26.1", "", "Demandé par plotly, chargé au démarrage", "Apache-2.0 OR BSD-2-Clause"),
+    ("plotly.js (version basic) 3.0.1", "https://cdn.jsdelivr.net/npm/plotly.js-basic-dist-min@3.0.1/plotly-basic.min.js",
+     "Dessin des graphiques", "MIT"),
+    ("html-to-image 1.11.11", "https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js",
+     "Copie d'un bloc en image, chargé à la première utilisation", "MIT"),
+    ("Jinja2 3.1.6", "", "Dossier de validation, chargé à la première utilisation", "BSD"),
+    ("MarkupSafe 3.0.3", "", "Demandé par Jinja2", "BSD-3-Clause"),
+    ("micropip 0.11.1", "", "Installation des paquets pris sur PyPI à la première utilisation", "MPL-2.0"),
+    ("openpyxl 3.1.5", "", "Fichiers Excel, pris sur PyPI à la première utilisation (3.1 ou suivante ; version relevée)", "MIT"),
+    ("et_xmlfile 2.0.0", "", "Demandé par openpyxl (version relevée)", "MIT"),
+    ("python-docx 1.2.0", "", "Fichiers Word, pris sur PyPI à la première utilisation (1.1 ou suivante ; version relevée)", "MIT"),
+    ("lxml 6.1.3", "", "Demandé par python-docx", "BSD-3-Clause"),
+    ("typing_extensions 4.15.0", "", "Demandé par python-docx (version relevée)", "PSF-2.0"),
+)
+
+
+def sourcesDonnees() -> str:
+    """Bibliographie de toute l'application, rangée par partie du site (JSON). Chaque rubrique : sources (documents
+    référencés), normes (nommées par le projet, sans exemplaire indiqué) et manques (sans source dans le projet)."""
+    refs, appuis = _references(), _appuis()
+
+    def source(titre: str, appuie: str, editeur: str = "", url: str = "", consulte: str = "") -> dict:
+        date = datetime.fromisoformat(consulte).strftime("%d/%m/%Y") if consulte else ""
+        return {"titre": titre, "editeur": editeur, "url": url, "consulte": date, "appuie": appuie}
+
+    def rubrique(ident: str, titre: str, sources=(), normes=(), manques=(), note: str = "") -> dict:
+        return {"id": ident, "titre": titre, "note": note, "sources": list(sources), "normes": list(normes),
+                "manques": list(manques)}
+
+    def referencees(cle: str) -> list[dict]:
+        sortie = []
+        for s in refs["sources"]:
+            if cle in s["sert_a"]:
+                texte = " ; ".join(appuis.get(s["id"], [])) or refs[cle]["titre"]
+                sortie.append(source(s["titre"], texte[0].upper() + texte[1:] + ".", s["editeur"], s["url"], s["consulte"]))
+        return sortie
+
+    def methodes(cle: str) -> list[dict]:
+        return [source(s["titre"], s["appuie"] + ".", s["editeur"], s["url"], s["consulte"])
+                for s in chargerJson("references_methodes.json")["sources"] if s["rubrique"] == cle]
+
+    ajustements = source(
+        chargerJson("iso286.json")["Source"],
+        "Intervalles IT, écarts fondamentaux et correction Δ : pages Arbre / alésage, Choisir selon la fonction et "
+        "Tables ISO 286, désignations des maillons et rotulage d'un ajustement.",
+    )
+    generales = referencees("generales")
+    base = chargerJson("iso2768.json")
+    if "Source : " in base["commentaire"]:  # la source est écrite dans le commentaire du fichier
+        titre = base["commentaire"].split("Source : ", 1)[1].split(". ", 1)[0]
+        appuie = f"Dimensions linéaires de {fr(base['inferieure'], 'g')} à {fr(base['bornes'][-1], 'g')} mm."
+        generales.insert(0, source(titre[0].upper() + titre[1:], appuie))
+    filetages = [source(s["titre"], s["sert_a"] + ".", s["editeur"], s["url"], s["consulte"]) for s in chargerJson("filetages.json")["sources"]]
+    cours = source(
+        _COURS,
+        "Rotulage et critère L/D. Le cours ne donne pas la formule θ = ± J/L : elle est établie géométriquement.",
+    )
+
+    emplois: dict[str, list[str]] = {}  # clé de source → matériaux qui la citent
+    for m in listeMateriaux():
+        for cle in m["sources"].split(","):
+            emplois.setdefault(cle.strip(), []).append(m["nom"])
+    materiaux = []
+    for s in sourcesMateriaux():
+        noms = emplois.get(s["cle"])
+        appuie = f"Matériaux : {' ; '.join(noms)}." if noms else "Aucun matériau du tableau ne cite cette clé directement."
+        web = s["lien"].startswith(("http://", "https://"))
+        if not web:  # adresse incomplète ou simple mention : recopiée telle quelle, sans lien
+            appuie += f" Indication du fichier : {s['lien']}."
+        materiaux.append(source(f"{s['cle']} : {s['source']}", appuie, url=s["lien"] if web else ""))
+
+    logiciels = [source(nom, f"{role}. Licence : {licence or 'non vérifiée'}.", url=url)
+                 for nom, url, role, licence in _LOGICIELS]
+    origine = len(chargerJson("exemples.json")["exemples"])
+    atelier = len(chargerJson("exemples_atelier.json")["exemples"])
+
+    rubriques = [
+        rubrique(
+            "etude", "Étude : méthodes de calcul",
+            normes=(
+                "ISO 286 : désignations des maillons (voir Ajustements ISO 286).",
+                "ISO 2768-1 : tolérance générale des maillons sans écarts (voir Tolérances générales).",
+                "ISO 1101 : tolérance géométrique ajoutée comme maillon de ± t/2 (voir Tolérances géométriques).",
+            ),
+            sources=methodes("etude"),
+            manques=("Seuils des contrôles de saisie (plage de k, écarts d'unité) : choix du projet.",),
+        ),
+        rubrique(
+            "optimiser", "Optimiser, Comparer et Mécanisme", methodes("optimiser"),
+            normes=("ISO 286 : unité de tolérance i = 0,45·∛D + 0,001·D de la répartition proportionnelle, et qualités IT.",),
+            manques=(
+                "Coût et qualités atteignables des procédés : ordres de grandeur indicatifs écrits par l'auteur du site, "
+                "sans source publiée ; à remplacer par les valeurs de votre atelier.",
+            ),
+            note="Comparer et Mécanisme reprennent le calcul de l'Étude : pas de référence propre.",
+        ),
+        rubrique(
+            "dossier", "Dossier de validation et exports",
+            normes=(
+                "ISO 129-1 : cotation par écarts (note de la feuille de chaîne Excel).",
+                "ISO 8015 : principe d'indépendance (même note).",
+            ),
+            manques=("Contenu et contrôles du dossier de validation : construits par le projet, avec les formules de "
+                     "l'Étude.",),
+        ),
+        rubrique(
+            "ajustements", "Ajustements ISO 286", [ajustements, *methodes("ajustements")],
+            normes=(
+                "ISO 286-1:2010 : js et JS à ± IT/2 sans arrondi.",
+                "ISO 286-1:1988, annulée : arrondi de js et JS signalé en remarque.",
+                "ISO 286-1 : exception de M6 au-delà de 250 jusqu'à 315 mm (ES = −9 µm).",
+            ),
+            manques=("Liste des ajustements recommandés et leurs usages (page Choisir selon la fonction) : indications "
+                     "d'ordre général, à confirmer par le calcul et l'essai.",),
+        ),
+        rubrique("generales", refs["generales"]["titre"], generales),
+        rubrique("geometriques", refs["geometriques"]["titre"], referencees("geometriques")),
+        rubrique(
+            "filetage", "Filetage", filetages,
+            normes=(
+                "ISO 68-1 et ISO 724 : formules du profil métrique.",
+                "ISO 965-1 : tolérances des classes 6H et 6g.",
+                "ISO 228-1 : filetage gaz cylindrique G.",
+            ),
+        ),
+        rubrique(
+            "rugosite", refs["rugosite"]["titre"], referencees("rugosite"),
+            manques=("Valeurs de Ra mises en avant comme courantes : choix du site (la série elle-même est celle "
+                     "des classes N).",),
+        ),
+        rubrique("rotulage", "Rotulage et angles", [cours]),
+        rubrique(
+            "materiaux", "Matériaux et dilatation", materiaux,
+            manques=("Domaines d'emploi (températures, zone sensible, motif) et rattachement des matériaux aux courbes "
+                     "de dilatation.",),
+        ),
+        rubrique(
+            "exemples", "Assistant de chaîne et exemples", methodes("exemples"),
+            manques=(
+                "Exemple de l'assistant de chaîne : valeurs d'illustration.",
+                f"{origine} exemples repris de l'application d'origine.",
+                f"{atelier} exemples pédagogiques du site : valeurs d'illustration.",
+            ),
+        ),
+        rubrique("logiciels", "Logiciels, bibliothèques et licences", logiciels),
+    ]
+    return json.dumps({"rubriques": rubriques})
 
 
 # ---------- matériaux et dilatation ----------
@@ -1173,7 +1908,7 @@ def assistant(cotes: str, contacts: str, depart: str = "", arrivee: str = "", no
     depart et arrivee (« Pièce.surface » ; une surface inconnue est remplacée par une surface connue), nom, jmin, jmax
     (cote condition), choix (indice de la chaîne si plusieurs ont la même longueur).
     Sortie JSON : surfaces ; puis info, ou erreur, ou la chaîne choisie : tableau, plan, avertissements, maillons et condition
-    à envoyer vers la page Analyser, manquants (tolérances absentes).
+    à envoyer vers la page Analyser, cotes (rang, dans la saisie, de la cote de chaque maillon), manquants (tolérances absentes).
     """
     try:
         cotes, contacts = json.loads(cotes), json.loads(contacts)
@@ -1220,7 +1955,7 @@ def assistant(cotes: str, contacts: str, depart: str = "", arrivee: str = "", no
                               [[m["nom"], "−" if m["sens"] == "-" else "+", fr(m["cote"], "g"), m["iso"] or "", fr(m["es"], "g") if m["es"] is not None else "",
                                 fr(m["ei"], "g") if m["ei"] is not None else ""] for m in chaine["maillons"]]),
             "fig": json.loads(fig.to_json()), "legende": legende,
-            "maillons": chaine["maillons"], "condition": {"nom": nom or "Jeu J", "jmin": jmin, "jmax": jmax},
+            "maillons": chaine["maillons"], "cotes": chaine["cotes"], "condition": {"nom": nom or "Jeu J", "jmin": jmin, "jmax": jmax},
             "utilisable": not manquants,
         },
         allow_nan=False,

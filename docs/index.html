@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="46a1096d">
-<meta name="zip" content="049b93a7">
-<meta name="pont" content="e875a4c1">
+<meta name="build" content="1d1d01dd">
+<meta name="zip" content="c7683018">
+<meta name="pont" content="7a67355c">
 <meta name="moteur" content="3a280341">
 <meta name="plotly" content="paquets/plotly-6.9.0-4970b096.zip">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=6f5567e1">
+<link rel="stylesheet" href="style.css?v=f359aa2f">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -80,7 +80,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <p id="description" class="legende"></p>
       <div class="ligne boutons">
         <button data-aide="Reprend une étude .json, faite ici ou dans l'application de bureau (Ctrl+O)." id="ouvrir" type="button" class="secondaire">Ouvrir une étude (.json)</button>
-        <button data-aide="Télécharge l'étude dans un fichier .json, à rouvrir plus tard (Ctrl+S)." id="enregistrer" type="button" class="secondaire">Enregistrer l'étude</button>
+        <button data-aide="Télécharge l'étude dans un fichier .json, à rouvrir plus tard (Ctrl+S)." id="enregistrer" data-simple type="button" class="secondaire">Enregistrer l'étude</button>
         <button data-aide="Garde une copie nommée de l'étude dans ce navigateur (Mes études, sur l'accueil) : à rouvrir ou à comparer avec d'autres." id="mes-etudes-enregistrer" type="button" class="secondaire">Enregistrer dans Mes études</button>
         <button id="copier-lien" type="button" class="secondaire" data-aide="Copie un lien qui contient l'étude : la personne qui l'ouvre retrouve vos cotes. Rien n'est envoyé sur Internet, tout est dans l'adresse.">Copier le lien de l'étude</button>
         <input id="fichier" type="file" accept=".json,application/json" hidden>
@@ -119,6 +119,14 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 
     <div id="zone-maillons">
     <details class="bandeau" id="b-maillons" open data-etape="3"><summary><h2 data-aide="Une ligne par cote. « + » agrandit le jeu, « − » le réduit." id="t-maillons">3. Maillons</h2><span class="resume" id="resume-maillons"></span></summary>
+      <div class="ligne vue-choix">
+        <div class="segments" role="group" aria-label="Façon de saisir les maillons">
+          <button data-aide="Une ligne par cote de la chaîne, avec son sens." id="voir-tableau" type="button" aria-pressed="true">Tableau</button>
+          <button data-aide="Les cotes de chaque pièce et leurs contacts : la chaîne en est déduite." id="voir-pieces" type="button" aria-pressed="false">Pièces</button>
+        </div>
+        <span id="ep-indispo" class="legende" hidden>« Pièces » ne gère qu'une cote condition : décochez « Deux cotes condition » (étape 2) pour l'utiliser.</span>
+      </div>
+      <div class="vue-tableau">
       <label data-aide="Ajoute au tableau le matériau et la dilatation de chaque cote, pour calculer le jeu à chaud ou à froid." class="case"><input id="thermique" type="checkbox"> Effet thermique : matériau, coefficient α et température par cote</label>
       <div class="defile">
         <table id="maillons">
@@ -128,13 +136,35 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         </table>
       </div>
       <p id="coller-message" class="message" role="status" hidden></p>
+      </div>
+      <div class="vue-pieces">
+        <p class="legende">Une ligne par cote de pièce, puis les surfaces qui se touchent. La cote condition est celle de l'étape 2 ; les maillons de l'étude suivent dès que la chaîne est complète. Pièces et contacts restent dans ce navigateur : le fichier d'étude ne garde que les maillons.</p>
+        <div id="ep-notes"></div>
+        <h3>Les cotes de chaque pièce</h3>
+        <div class="defile"><table id="ep-cotes"><thead></thead><tbody></tbody></table></div>
+        <button data-aide="La surface « vers » est à « cote » de la surface « de » (valeur positive)." id="ep-ajout-cote" type="button" class="secondaire">Ajouter une cote</button>
+        <h3>Les contacts entre pièces</h3>
+        <div class="defile"><table id="ep-contacts"><thead></thead><tbody></tbody></table></div>
+        <button data-aide="Deux surfaces de pièces différentes qui se touchent." id="ep-ajout-contact" type="button" class="secondaire">Ajouter un contact</button>
+        <h3 data-aide="J = surface d'arrivée − surface de départ.">Le jeu et la chaîne</h3>
+        <div class="grille">
+          <label>Surface de départ du jeu<select id="ep-depart"></select></label>
+          <label>Surface d'arrivée du jeu<select id="ep-arrivee"></select></label>
+        </div>
+        <label id="ep-plusieurs" class="large" hidden>Chaîne proposée<select id="ep-choix"></select></label>
+        <p id="ep-etat" class="message avertissement" role="status" hidden></p>
+        <p id="ep-info" class="message info" hidden></p>
+        <p id="ep-erreur" class="message erreur" role="alert" hidden></p>
+        <div id="ep-avertissements"></div>
+      </div>
       <div class="ligne boutons">
-        <button data-aide="Ajoute une ligne. Des cellules Excel se collent aussi dans le tableau." id="ajouter" type="button" class="secondaire">Ajouter un maillon</button>
+        <button data-aide="Ajoute une ligne. Des cellules Excel se collent aussi dans le tableau." id="ajouter" type="button" class="secondaire vue-tableau">Ajouter un maillon</button>
         <button id="annuler" type="button" class="secondaire" disabled title="Ctrl+Z">↶ Annuler</button>
         <button id="retablir" type="button" class="secondaire" disabled title="Ctrl+Y">↷ Rétablir</button>
         <button id="moitie" type="button" class="secondaire" title="Tableau et schéma à égalité (50 / 50), côte à côte">Moitié-moitié</button>
         <button id="disposition" type="button" class="secondaire" title="Place le schéma à droite, à gauche, au-dessus ou en dessous du tableau (ou tirez la poignée ⠿ de son titre)">Schéma : à droite</button>
       </div>
+      <div class="vue-tableau">
       <label data-aide="Dessine une silhouette de pièce (arbre, roulement, carter…) sur chaque flèche du schéma." class="case"><input id="representation" type="checkbox"> Représentation : afficher une image de pièce sur chaque flèche</label>
       <div id="perso-zone" class="ligne boutons" hidden>
         <button id="perso-ajouter" type="button" class="secondaire">Ajouter mes images</button>
@@ -143,14 +173,24 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <span class="legende">Vos images restent sur ce PC : ni envoyées sur Internet, ni enregistrées dans l'étude.</span>
       </div>
       <p id="perso-message" class="message" role="status" hidden></p>
+      </div>
     </details>
 
     <div id="separateur" role="separator" aria-orientation="vertical" aria-label="Largeur du tableau des maillons et du schéma : glisser, ou flèches gauche et droite ; double-clic pour moitié-moitié" aria-valuemin="25" aria-valuemax="75" aria-valuenow="60" tabindex="0" title="Glisser pour changer la largeur (double-clic : moitié-moitié)"><span aria-hidden="true">⋮</span></div>
     <details class="bandeau" id="apercu-section" open data-etape="3"><summary><h2 data-aide="Le dessin de la chaîne, mis à jour à chaque saisie, et la liste des incohérences trouvées." id="t-apercu">Schéma et contrôles</h2><span class="resume" id="resume-apercu"></span></summary>
       <h3 id="apercu-cf1-titre" hidden></h3>
       <p id="apercu-verdict" class="message" role="status" hidden></p>
+      <div id="apercu-dessin">
       <div id="apercu-fig" class="figure" data-sans-image data-cle="schema"></div>
       <p id="apercu-legende" class="legende"></p>
+      </div>
+      <div id="ep-plan" hidden>
+        <p id="ep-plan-note" class="legende" hidden></p>
+        <div id="ep-dessin" hidden>
+          <div id="ep-fig" class="figure" data-sans-image data-cle="plan"></div>
+          <p id="ep-legende" class="legende"></p>
+        </div>
+      </div>
       <div id="apercu-cf2" hidden>
         <h3 id="apercu-cf2-titre"></h3>
         <p id="apercu-verdict2" class="message" role="status" hidden></p>
@@ -205,10 +245,10 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 
     <section id="guide-dossier" class="guide-seul" data-etape="5">
       <h2>Dossier</h2>
-      <p>Complétez le cartouche, gardez une révision, puis enregistrez le dossier et l'étude.</p>
+      <p>Complétez le cartouche, puis enregistrez le dossier et l'étude.</p>
       <div class="ligne">
         <button id="guide-vers-dossier" type="button" class="primaire">Compléter le cartouche et générer le dossier</button>
-        <button id="guide-enregistrer" type="button" class="secondaire">Enregistrer l'étude (.json)</button>
+        <button id="guide-enregistrer" data-simple type="button" class="secondaire">Enregistrer l'étude (.json)</button>
       </div>
       <p class="legende">Le calcul doit être fait à l'étape 4 : le dossier refait chaque grandeur de l'étude en cours.</p>
     </section>
@@ -277,11 +317,11 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <section id="cmp-comparatif" aria-labelledby="cmp-titre">
         <h3 id="cmp-titre">Comparatif</h3>
         <div class="ligne" id="cmp-ajouts">
-          <button id="cmp-encours" type="button" class="secondaire" data-aide="Ajoute la chaîne de la page Étude (deux colonnes si l'étude a deux cotes condition).">Ajouter l'étude en cours</button>
+          <button id="cmp-encours" data-simple type="button" class="secondaire" data-aide="Ajoute la chaîne de la page Étude (deux colonnes si l'étude a deux cotes condition).">Ajouter l'étude en cours</button>
           <label class="en-ligne">Mes études <select id="cmp-etudes"></select></label>
-          <button id="cmp-ajouter-etude" type="button" class="secondaire" aria-label="Ajouter l'étude choisie dans Mes études au comparatif">Ajouter</button>
+          <button id="cmp-ajouter-etude" data-simple type="button" class="secondaire" aria-label="Ajouter l'étude choisie dans Mes études au comparatif">Ajouter</button>
           <label class="en-ligne">Exemple <select id="cmp-exemple-n"></select></label>
-          <button id="cmp-ajouter-exemple" type="button" class="secondaire" aria-label="Ajouter l'exemple choisi au comparatif">Ajouter</button>
+          <button id="cmp-ajouter-exemple" data-simple type="button" class="secondaire" aria-label="Ajouter l'exemple choisi au comparatif">Ajouter</button>
           <button id="cmp-ajouter-fichier" type="button" class="secondaire">Fichier d'étude (.json)…</button>
           <input id="cmp-fichier-n" type="file" accept=".json,application/json" multiple hidden aria-label="Fichiers d'étude à comparer">
         </div>
@@ -498,8 +538,8 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <label>Exemple à ajouter<select id="mc-exemple"></select></label>
     </div>
     <div class="ligne boutons">
-      <button id="mc-ajout-exemple" type="button" class="secondaire">Ajouter l'exemple</button>
-      <button data-aide="Ajoute au mécanisme la chaîne de la page Étude." id="mc-ajout-etude" type="button" class="secondaire">Ajouter l'étude en cours</button>
+      <button id="mc-ajout-exemple" data-simple type="button" class="secondaire">Ajouter l'exemple</button>
+      <button data-aide="Ajoute au mécanisme la chaîne de la page Étude." id="mc-ajout-etude" data-simple type="button" class="secondaire">Ajouter l'étude en cours</button>
       <button data-aide="Une étude ajoute une chaîne ; un mécanisme ajoute toutes les siennes." id="mc-ajout-fichiers" type="button" class="secondaire">Ajouter des fichiers (.json)</button>
       <input id="mc-fichiers" type="file" accept=".json,application/json" multiple hidden>
     </div>
@@ -507,7 +547,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <h3 id="mc-titre-liste">Chaînes (0)</h3>
     <div id="mc-liste" class="cartes"></div>
     <div class="ligne boutons">
-      <button id="mc-enregistrer" type="button" class="secondaire">Enregistrer le mécanisme (.json)</button>
+      <button id="mc-enregistrer" data-simple type="button" class="secondaire">Enregistrer le mécanisme (.json)</button>
       <button data-aide="Remplace toutes les chaînes en cours." id="mc-ouvrir" type="button" class="secondaire">Ouvrir un mécanisme (.json)</button>
       <input id="mc-fichier" type="file" accept=".json,application/json" hidden>
     </div>
@@ -549,9 +589,50 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <div id="exemples-liste" class="cartes"></div>
   </div>
 
-  <!-- ===== Page « Assistant d'ajustement » (js/ajustement.js) ===== -->
+  <!-- ===== Page « Arbre / alésage » (js/arbrealesage.js), onglet Tolérances ===== -->
+  <div id="page-arbrealesage" hidden>
+    <h2 data-aide="Jeu = diamètre de l'alésage − diamètre de l'arbre. Négatif : serrage.">Arbre / alésage</h2>
+    <div class="grille">
+      <label>Diamètre nominal (mm)<input id="aa-cote" type="text" inputmode="decimal" value="50"></label>
+      <label data-aide="Remplit le diamètre avec une cote courante ; toute autre valeur se saisit à côté.">Cotes usuelles<select id="aa-usuelle"></select></label>
+    </div>
+    <div class="deux-pieces">
+      <fieldset class="piece"><legend>Alésage</legend>
+        <div class="grille">
+          <label data-aide="La lettre (majuscules) place la tolérance par rapport à la cote nominale.">Position<select id="aa-al-lettre"></select></label>
+          <label data-aide="La qualité donne la largeur de la tolérance : plus le chiffre est petit, plus la cote est précise.">Qualité<select id="aa-al-qualite"></select></label>
+        </div>
+      </fieldset>
+      <fieldset class="piece"><legend>Arbre</legend>
+        <div class="grille">
+          <label data-aide="La lettre (minuscules) place la tolérance par rapport à la cote nominale.">Position<select id="aa-ar-lettre"></select></label>
+          <label data-aide="La qualité donne la largeur de la tolérance : plus le chiffre est petit, plus la cote est précise.">Qualité<select id="aa-ar-qualite"></select></label>
+        </div>
+      </fieldset>
+    </div>
+    <p id="aa-courants" class="legende">Ajustements courants</p>
+    <div id="aa-raccourcis" class="ligne courants" role="group" aria-labelledby="aa-courants"></div>
+    <p id="aa-erreur" class="message erreur" role="alert" hidden></p>
+    <div id="aa-resultat" hidden>
+      <h3 id="aa-titre"></h3>
+      <p id="aa-nature" class="message nature" role="status"></p>
+      <p id="aa-avertissement" class="message avertissement" hidden></p>
+      <div id="aa-jeux" class="metriques"></div>
+      <h3>Diamètres limites, écarts et IT</h3>
+      <div id="aa-ecarts" class="compact"></div>
+      <div id="aa-fig" class="figure"></div>
+      <p id="aa-legende" class="legende"></p>
+      <div class="ligne boutons">
+        <button data-aide="Ajoute l'alésage et l'arbre comme deux maillons de l'étude." id="aa-utiliser" data-simple type="button" class="primaire">Utiliser dans la chaîne</button>
+        <button data-aide="Reprend ce diamètre et cet ajustement dans la page Rotulage." id="aa-rotulage" type="button" class="secondaire">Calculer le rotulage</button>
+      </div>
+      <p id="aa-message" class="message" role="status" hidden></p>
+    </div>
+  </div>
+
+  <!-- ===== Page « Choisir selon la fonction » (js/ajustement.js), onglet Tolérances ===== -->
   <div id="page-ajustement" hidden>
-    <h2 data-aide="Ajustements ISO 286 classés du plus au moins adapté.">Assistant d'ajustement</h2>
+    <h2 data-aide="Ajustements ISO 286 classés du plus au moins adapté.">Choisir un ajustement selon la fonction</h2>
     <div class="grille">
       <label>Cote nominale (mm)<select id="aj-cote"></select></label>
       <label id="aj-autre-bloc" hidden>Cote (mm)<input id="aj-autre" type="text" inputmode="decimal" value="50"></label>
@@ -572,7 +653,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <div id="aj-fig" class="figure"></div>
       <p id="aj-legende" class="legende"></p>
       <p id="aj-nature" class="legende"></p>
-      <p><button data-aide="Ajoute l'alésage et l'arbre comme deux maillons de l'étude." id="aj-utiliser" type="button" class="primaire">Utiliser dans la chaîne</button></p>
+      <p><button data-aide="Ajoute l'alésage et l'arbre comme deux maillons de l'étude." id="aj-utiliser" data-simple type="button" class="primaire">Utiliser dans la chaîne</button></p>
       <p id="aj-message" class="message" role="status" hidden></p>
     </div>
   </div>
@@ -610,10 +691,227 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <ul class="details">
       <li><strong>Arbre</strong> de a à h : la table donne es, puis ei = es − IT. De j à zc : la table donne ei, puis es = ei + IT.</li>
       <li><strong>Alésage</strong> de A à H : la table donne EI, puis ES = EI + IT. De J à ZC : la table donne ES, corrigé de Δ pour K, M, N en qualités 3 à 8 et pour P à ZC en qualités 3 à 7, puis EI = ES − IT.</li>
-      <li><strong>js et JS</strong> : écarts symétriques ± IT/2. Pour les qualités 7 à 11, l'ISO 286-1 ramène un IT impair au pair inférieur avant de diviser par deux. L'application MATLAB de référence garde ± IT/2 exactement : le calcul de la chaîne suit MATLAB et affiche un avertissement quand les deux valeurs diffèrent.</li>
+      <li><strong>js et JS</strong> : écarts symétriques ± IT/2 (ISO 286-1:2010), valeur utilisée par le calcul de la chaîne. L'édition de 1988, annulée, permettait pour les qualités 7 à 11 de ramener un IT impair au pair inférieur avant de diviser par deux : un avertissement signale les cas où les deux valeurs diffèrent.</li>
     </ul>
     <details><summary>Correction Δ des alésages (µm)</summary><div id="iso-delta"></div></details>
     <p id="iso-source" class="legende"></p>
+  </div>
+
+  <!-- ===== Page « Rotulage » (js/rotulage.js), onglet Tolérances ===== -->
+  <div id="page-rotulage" hidden>
+    <nav class="segments sous-pages" aria-label="Rotulage et angles">
+      <button type="button" data-page="rotulage" aria-current="page">Rotulage d'une liaison</button>
+      <button type="button" data-page="angles">Convertisseur d'angles</button>
+    </nav>
+    <div id="ro-liaison">
+      <h2 data-aide="Le jeu laisse l'arbre s'incliner dans l'alésage : c'est l'angle de rotulage.">Rotulage d'une liaison arbre / alésage</h2>
+      <div class="grille">
+        <label>Diamètre D (mm)<input id="ro-d" type="text" inputmode="decimal" value="50"></label>
+        <label data-aide="Longueur axiale sur laquelle l'arbre et l'alésage s'emboîtent.">Longueur L de l'ajustement (mm)<input id="ro-l" type="text" inputmode="decimal" value="25"></label>
+      </div>
+      <div class="ligne" role="radiogroup" aria-label="Origine du jeu">
+        <label class="case"><input type="radio" name="ro-mode" value="iso" checked> Jeu d'un ajustement ISO 286</label>
+        <label class="case"><input type="radio" name="ro-mode" value="main"> Jeu saisi à la main</label>
+      </div>
+      <div id="ro-iso" class="deux-pieces">
+      <fieldset class="piece"><legend>Alésage</legend>
+        <div class="grille">
+          <label data-aide="La lettre (majuscules) place la tolérance par rapport à la cote nominale.">Position<select id="ro-al-lettre"></select></label>
+          <label data-aide="La qualité donne la largeur de la tolérance : plus le chiffre est petit, plus la cote est précise.">Qualité<select id="ro-al-qualite"></select></label>
+        </div>
+      </fieldset>
+      <fieldset class="piece"><legend>Arbre</legend>
+        <div class="grille">
+          <label data-aide="La lettre (minuscules) place la tolérance par rapport à la cote nominale.">Position<select id="ro-ar-lettre"></select></label>
+          <label data-aide="La qualité donne la largeur de la tolérance : plus le chiffre est petit, plus la cote est précise.">Qualité<select id="ro-ar-qualite"></select></label>
+        </div>
+      </fieldset>
+      </div>
+      <div id="ro-main" class="grille" hidden>
+        <label data-aide="Jeu diamétral D − d le plus petit. Négatif : serrage.">Jeu mini (mm)<input id="ro-jmin" type="text" inputmode="decimal" value="0,009"></label>
+        <label data-aide="Jeu diamétral D − d le plus grand.">Jeu maxi (mm)<input id="ro-jmax" type="text" inputmode="decimal" value="0,05"></label>
+      </div>
+      <p id="ro-erreur" class="message erreur" role="alert" hidden></p>
+      <div id="ro-resultat" hidden>
+        <p id="ro-message" class="message info" role="status"></p>
+        <p id="ro-jeu" class="legende"></p>
+        <p id="ro-avertissement" class="message avertissement" hidden></p>
+        <div id="ro-angles" class="compact"></div>
+        <div id="ro-debattement" class="compact"></div>
+        <h3 data-aide="Liaison équivalente au contact cylindrique, d'après le rapport L/D.">Liaison équivalente</h3>
+        <div id="ro-critere"></div>
+        <p id="ro-explication" class="message info"></p>
+        <p id="ro-source" class="legende"></p>
+        <h3>Schéma</h3>
+        <div class="ligne" role="radiogroup" aria-label="Jeu dessiné">
+          <label class="case"><input type="radio" name="ro-dessin" value="maxi" checked> Au jeu maxi</label>
+          <label class="case"><input type="radio" name="ro-dessin" value="mini"> Au jeu mini</label>
+        </div>
+        <div id="ro-fig" class="figure"></div>
+        <p id="ro-legende" class="legende"></p>
+        <details><summary>Valeurs exactes (contrôle)</summary><div id="ro-exacts" class="compact"></div></details>
+      </div>
+      <h3>Formule et convention</h3>
+      <p class="formule"><strong>θ = J / L</strong> (en radians)</p>
+      <ul class="details">
+        <li>L'angle θ est mesuré <strong>depuis l'axe</strong> de l'alésage : l'arbre prend toute position entre −θ et +θ, soit un débattement total de 2θ.</li>
+        <li>J = D − d : jeu diamétral (alésage D, arbre d) ; L : longueur de l'ajustement.</li>
+        <li>Valeurs exactes : L·sin θ + d = D·cos θ (alésage de longueur L), ou L·sin θ + d·cos θ = D (arbre de longueur L dans un alésage plus long).</li>
+        <li>Le cours donne le critère L/D, pas de formule pour l'angle : elle est établie par la géométrie de la coupe, pièces rigides et parfaitement cylindriques.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ===== Page « Angles » (js/rotulage.js), second sous-onglet du rotulage ===== -->
+  <div id="page-angles" hidden>
+    <nav class="segments sous-pages" aria-label="Rotulage et angles">
+      <button type="button" data-page="rotulage">Rotulage d'une liaison</button>
+      <button type="button" data-page="angles" aria-current="page">Convertisseur d'angles</button>
+    </nav>
+    <section class="convertisseur">
+      <h2>Convertisseur d'angles</h2>
+      <p class="legende">Saisissez l'angle dans l'unité de votre choix : les autres se mettent à jour. Un clic sur une case du tableau copie sa valeur.</p>
+      <div class="grille">
+        <label>Degrés décimaux (°)<input id="cv-deg" type="text" inputmode="decimal" value="1"></label>
+        <label data-aide="1° = 60′.">Minutes d'angle (′)<input id="cv-arcmin" type="text" inputmode="decimal"></label>
+        <label data-aide="1′ = 60″.">Secondes d'angle (″)<input id="cv-arcsec" type="text" inputmode="decimal"></label>
+        <label data-aide="180° = π radians.">Radians (rad)<input id="cv-rad" type="text" inputmode="decimal"></label>
+        <label data-aide="1 mrad = 0,001 radian, soit 1 mm à 1 m.">Milliradians (mrad)<input id="cv-mrad" type="text" inputmode="decimal"></label>
+      </div>
+      <fieldset class="piece"><legend>Degrés, minutes, secondes</legend>
+        <div class="grille trio">
+          <label>Degrés (°)<input id="cv-d" type="text" inputmode="decimal"></label>
+          <label>Minutes (′)<input id="cv-m" type="text" inputmode="decimal"></label>
+          <label>Secondes (″)<input id="cv-s" type="text" inputmode="decimal"></label>
+        </div>
+      </fieldset>
+      <p id="cv-erreur" class="message erreur" role="alert" hidden></p>
+      <p id="cv-resume" class="cache" role="status"></p>
+      <div id="cv-resultat" class="compact"></div>
+    </section>
+  </div>
+
+  <!-- ===== Page « Générales » (js/generales.js), onglet Tolérances ===== -->
+  <div id="page-generales" hidden>
+    <h2 data-aide="Tolérance d'une cote sans indication, d'après les classes notées au cartouche.">Tolérances générales ISO 2768</h2>
+    <p id="gen-avertissement" class="message avertissement" role="note" hidden></p>
+    <h3>Tolérance d'une cote</h3>
+    <div class="grille">
+      <label>Caractéristique<select id="gen-nature"></select></label>
+      <label data-aide="f, m, c, v : classes dimensionnelles. H, K, L : classes géométriques.">Classe<select id="gen-classe"></select></label>
+      <label id="gen-dimension-bloc"><span id="gen-libelle">Cote nominale (mm)</span><input id="gen-dimension" type="text" inputmode="decimal"></label>
+    </div>
+    <p id="gen-aide" class="legende"></p>
+    <p id="gen-erreur" class="message erreur" role="alert" hidden></p>
+    <div id="gen-resultat" role="status"></div>
+    <p id="gen-designation" class="legende"></p>
+    <h3>Tableaux (éditions de 1989)</h3>
+    <div id="gen-tableaux" class="cartes"></div>
+    <h3>Caractéristiques sans tableau</h3>
+    <div id="gen-regles" class="textes"></div>
+    <h3>Statut des normes</h3>
+    <div id="gen-statut" class="textes large"></div>
+    <h3>Changements de l'édition 2026</h3>
+    <p id="gen-indicatif" class="pastille avertissement" hidden>Indicatif, non vérifié</p>
+    <ul id="gen-changements" class="details"></ul>
+  </div>
+
+  <!-- ===== Page « Géométriques » (js/geometriques.js), onglet Tolérances ===== -->
+  <div id="page-geometriques" hidden>
+    <h2 data-aide="Forme, orientation, position et battement, avec leur zone de tolérance.">Tolérances géométriques ISO 1101</h2>
+    <p id="geo-norme" class="legende"></p>
+    <p id="geo-cadre" class="message info" hidden></p>
+    <p id="geo-affichage" class="legende"></p>
+    <div id="geo-familles"></div>
+    <div id="geo-modificateurs"></div>
+  </div>
+
+  <!-- ===== Page « Filetage » (js/filetage.js), onglet Tolérances ===== -->
+  <div id="page-filetage" hidden>
+    <h2 data-aide="Dimensions et tolérances d'un taraudage (écrou) ou d'une vis.">Filetage</h2>
+    <div class="ligne fil-choix">
+      <div id="fil-standard" class="segments" role="group" aria-label="Standard de filetage"></div>
+      <div id="fil-element" class="segments" role="group" aria-label="Pièce filetée">
+        <button type="button" data-valeur="ecrou" aria-pressed="true">Écrou (taraudage)</button>
+        <button type="button" data-valeur="vis" aria-pressed="false">Vis</button>
+      </div>
+    </div>
+    <p id="fil-nom" class="legende"></p>
+    <div class="grille">
+      <label>Diamètre nominal<select id="fil-diametre"></select></label>
+      <label>Pas (mm)<select id="fil-pas"></select></label>
+      <label id="fil-classe-bloc" data-aide="Classe de tolérance du filet.">Classe<select id="fil-classe"></select></label>
+    </div>
+    <p id="fil-erreur" class="message erreur" role="alert" hidden></p>
+    <div id="fil-dessin" class="carte fil-dessin" hidden>
+      <div class="ligne fil-echelle">
+        <div id="fil-agrandir" class="segments" role="group" aria-label="Agrandissement du dessin">
+          <button type="button" data-valeur="1" aria-pressed="true">×1</button>
+          <button type="button" data-valeur="2" aria-pressed="false">×2</button>
+          <button type="button" data-valeur="5" aria-pressed="false">×5</button>
+          <button type="button" data-valeur="10" aria-pressed="false">×10</button>
+        </div>
+        <p id="fil-echelle-etat" class="pastille" role="status"></p>
+      </div>
+      <div id="fil-cadre" class="fil-cadre" tabindex="0" role="region" aria-label="Dessin du filetage (défile s'il est grand)"></div>
+      <p class="fil-repere"><span id="fil-repere" aria-hidden="true"></span><span id="fil-repere-texte"></span></p>
+      <p id="fil-dessin-note" class="legende"></p>
+      <details id="fil-calibrage">
+        <summary>Calibrer l'écran</summary>
+        <p class="legende">Posez une règle ou une carte bancaire contre l'écran, réglez le curseur jusqu'à ce que la forme ait la même taille, puis validez. Le zoom du navigateur fausse l'échelle : recalibrez s'il change.</p>
+        <div id="fil-gabarit" class="segments" role="group" aria-label="Objet de comparaison">
+          <button type="button" data-valeur="barre" aria-pressed="true">Règle : 50 mm</button>
+          <button type="button" data-valeur="carte" aria-pressed="false">Carte bancaire</button>
+        </div>
+        <label>Réglage de la taille<input type="range" id="fil-reglage" min="2" max="10" step="0.01"></label>
+        <div class="fil-cadre fil-etalonnage"><div id="fil-etalon" aria-hidden="true"></div></div>
+        <p id="fil-etalon-texte" class="legende"></p>
+        <div class="ligne">
+          <button type="button" id="fil-valider">Valider le calibrage</button>
+          <button type="button" id="fil-oublier" class="secondaire">Revenir au réglage par défaut</button>
+        </div>
+      </details>
+    </div>
+    <div id="fil-resultat" hidden>
+      <h3 id="fil-titre"></h3>
+      <div id="fil-reperes"></div>
+      <h3>Diamètres</h3>
+      <div id="fil-diametres" class="compact"></div>
+      <h3>Profil et perçage</h3>
+      <div id="fil-profil" class="compact"></div>
+      <p id="fil-absence" class="legende"></p>
+      <h3 id="fil-remarques-titre">Remarques</h3>
+      <ul id="fil-remarques" class="details"></ul>
+    </div>
+  </div>
+
+  <!-- ===== Page « Rugosité » (js/rugosite.js), onglet Tolérances ===== -->
+  <div id="page-rugosite" hidden>
+    <h2 data-aide="État de surface : valeurs de Ra, usages et procédés.">Rugosité</h2>
+    <div id="rug-parametres" class="cartes"></div>
+    <h3>Série préférée de Ra (µm)</h3>
+    <ul id="rug-serie" class="serie-ra"></ul>
+    <p id="rug-serie-note" class="legende"></p>
+    <h3>Classes N</h3>
+    <p id="rug-correspondance" class="message avertissement" hidden></p>
+    <div id="rug-classes" class="compact"></div>
+    <p id="rug-classes-note" class="legende"></p>
+    <h3>Usages courants (indicatif)</h3>
+    <div id="rug-usages" class="textes"></div>
+    <h3>Ra selon le procédé (indicatif)</h3>
+    <p id="rug-procedes-note" class="message avertissement" hidden></p>
+    <div id="rug-procedes" class="textes large"></div>
+    <h3>Normes</h3>
+    <div id="rug-normes" class="textes large"></div>
+    <ul id="rug-notes" class="details"></ul>
+  </div>
+
+  <!-- ===== Page « Sources » (js/sources.js), onglet Aides ===== -->
+  <div id="page-sources" hidden>
+    <h2>Sources</h2>
+    <p class="legende">Bibliographie de toute l'application, rangée par partie du site, avec ce que chaque source appuie ; ce qui n'a pas de source est signalé. Pour un plan réel, la norme citée sur le plan fait foi.</p>
+    <nav id="src-sommaire" class="ligne" aria-label="Rubriques des sources"></nav>
+    <div id="src-rubriques"></div>
   </div>
 
   <!-- ===== Page « Matériaux et dilatation » (js/materiaux.js) ===== -->
@@ -672,23 +970,33 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
   <p class="legende">Outil pédagogique et d'aide à la cotation, fourni sans garantie. Les résultats ne remplacent ni une note de calcul certifiée ni les normes en vigueur et doivent être vérifiés avant tout usage réel. Aucun cookie, aucune mesure d'audience.</p>
 </footer>
 
-<script src="js/poignees.js?v=db1edd5c"></script>
-<script src="app.js?v=2180388e"></script>
+<script src="js/poignees.js?v=6ff12415"></script>
+<script src="app.js?v=b1005f26"></script>
+<script src="js/copie.js?v=737f9e9a"></script>
 <script src="js/jauge.js?v=c069328a"></script>
-<script src="js/accueil.js?v=c48ebf78"></script>
-<script src="js/chaine.js?v=2a501108"></script>
+<script src="js/accueil.js?v=f8164f7a"></script>
+<script src="js/saisiepieces.js?v=2fab0490"></script>
+<script src="js/piecesetude.js?v=1af62f99"></script>
+<script src="js/chaine.js?v=98f0810e"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
-<script src="js/mecanisme.js?v=c1c752ff"></script>
-<script src="js/dossier.js?v=865635e3"></script>
-<script src="js/assistant.js?v=fe496bc3"></script>
+<script src="js/mecanisme.js?v=387a1edc"></script>
+<script src="js/dossier.js?v=6fed84ef"></script>
+<script src="js/assistant.js?v=ff7672b0"></script>
 <script src="js/exemples.js?v=efd459f3"></script>
-<script src="js/ajustement.js?v=399f3691"></script>
+<script src="js/arbrealesage.js?v=4b167c35"></script>
+<script src="js/ajustement.js?v=84081152"></script>
 <script src="js/iso286.js?v=475f5b01"></script>
+<script src="js/rotulage.js?v=77dfbd9b"></script>
+<script src="js/generales.js?v=042276cb"></script>
+<script src="js/geometriques.js?v=f5997518"></script>
+<script src="js/filetage.js?v=ec361bb4"></script>
+<script src="js/rugosite.js?v=292e8a51"></script>
+<script src="js/sources.js?v=d237a8d3"></script>
 <script src="js/materiaux.js?v=fe3e8335"></script>
-<script src="js/etudes.js?v=63f7bc6e"></script>
-<script src="js/comparatif.js?v=9769dd2f"></script>
-<script src="js/recherche.js?v=915c8cd4"></script>
+<script src="js/etudes.js?v=71a1b5d3"></script>
+<script src="js/comparatif.js?v=9605500d"></script>
+<script src="js/recherche.js?v=9d09252c"></script>
 <script>App.demarrer();</script>
 </body>
 </html>

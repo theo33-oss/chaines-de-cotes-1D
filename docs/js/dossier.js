@@ -164,6 +164,8 @@
     $("dos-regenerer").addEventListener("click", generer);
     for (const r of document.querySelectorAll('input[name="dos-contenu"]')) r.addEventListener("change", montrer);
     document.addEventListener("etudechange", marquerAncien); // envoyé par chaine.js après chaque changement de l'étude
+    document.addEventListener("etuderemplacee", lireCartouche); // exemple, fichier, « Annuler » : jamais l'ancien cartouche
+    lireCartouche();
     $("dos-word").addEventListener("click", (e) => fichier("docx", e.currentTarget));
     $("dos-excel").addEventListener("click", (e) => fichier("xlsx", e.currentTarget));
     $("dos-texte").addEventListener("click", () => App.telecharger(nomFichier(contenu(), "txt"), resultat.contenus[contenu()].texte, "text/plain;charset=utf-8"));

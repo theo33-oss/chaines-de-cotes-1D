@@ -73,7 +73,7 @@ body > header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 
 .marque { display: flex; align-items: center; gap: .625rem; margin: 0; font-size: 1.3rem; line-height: 1.25; }
 .marque img { flex: 0 0 auto; width: 2.25rem; height: 2.25rem; }
 .marque em { font-style: normal; font-weight: 400; color: var(--discret); }
-body > header .intro { flex: 1 1 17.5rem; margin: 0; }
+body > header .intro { flex: 1 1 10rem; margin: 0; }
 body > header .theme { font-size: .95rem; }
 .telecharger { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .375rem 1rem; border-radius: 6px; text-decoration: none; font-weight: 600;
   border: 1px solid var(--accent); background: var(--accent); color: var(--sur-accent); }
@@ -225,10 +225,11 @@ html { scroll-padding-bottom: var(--bas-guide, 0px); } /* un élément atteint a
 :root[data-theme="dark"] .message.avertissement :focus-visible { outline-color: var(--warn-texte); } /* l'accent y serait trop proche du fond */
 .trois { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.125rem, 1fr)); gap: .75rem; margin: 1rem 0 .5rem; }
 .trois button { padding: 1.125rem .75rem; font-size: 1.05rem; font-weight: 600; }
-#as-cotes input, #as-cotes select { min-width: 5.625rem; }
-#as-cotes td:nth-child(1), #as-cotes td:nth-child(9) { min-width: 8.125rem; }
-#as-contacts td { min-width: 11.25rem; }
-#as-cotes, #as-contacts { min-width: 0; }
+/* saisie par pièces : page « Assistant de chaîne » (as-) et vue « Pièces » de l'étude (ep-) */
+:is(#as-cotes, #ep-cotes) input, :is(#as-cotes, #ep-cotes) select { min-width: 5.625rem; }
+:is(#as-cotes, #ep-cotes) td:nth-child(1), :is(#as-cotes, #ep-cotes) td:nth-child(9) { min-width: 8.125rem; }
+:is(#as-contacts, #ep-contacts) td { min-width: 11.25rem; }
+#as-cotes, #as-contacts, #ep-cotes, #ep-contacts { min-width: 0; }
 
 /* état du chargement : une fine barre sous le menu et un court texte, posés par-dessus la page (hors du flux : rien ne saute
    quand ils disparaissent, et les clics les traversent). En cas d'erreur (.erreur), un message ordinaire dans la page. */
@@ -335,6 +336,14 @@ details:not(.bandeau) > summary h3 { display: inline; margin: 0; padding: 0; bor
   #zone-maillons.lateral:not(.dessous):not(.dessus) #apercu-section { position: sticky; top: calc(var(--haut-barre) + .5rem); max-height: calc(100vh - var(--haut-barre) - 1rem); overflow: auto; }
 }
 #zone-maillons #maillons { min-width: 40rem; }
+
+/* étape « Maillons » : bouton « Tableau | Pièces » (js/piecesetude.js) ; chaque vue a sa saisie, les boutons sont communs */
+.vue-choix { margin-bottom: .625rem; }
+.vue-choix .legende { flex: 1 1 15rem; min-width: 0; margin: 0; }
+.vue-choix .segments button { min-width: 6.5rem; }
+#zone-maillons.pieces .vue-tableau, #zone-maillons:not(.pieces) .vue-pieces { display: none !important; }
+#zone-maillons.pieces .ligne.boutons { margin-bottom: 1rem; } /* dernier bloc visible de la carte */
+#zone-maillons.pieces .ligne.boutons > #disposition { grid-column: auto; } /* téléphone : sans « Ajouter un maillon », deux par ligne */
 
 /* hiérarchie : l'important en grand, le secondaire au clic (ⓘ) */
 #verdict, #apercu-verdict { font-size: 1.25rem; }
@@ -474,7 +483,7 @@ body.glisse, body.glisse * { cursor: grabbing !important; user-select: none; }
   }
   body { background: #fff; color: #000; padding: 0; }
   #barre, body > header .telecharger, body > header .theme, [data-aide]::after, footer, #guide, #guide-bas, .ia-flottant, .message-flottant, .barre-image, .tableau > .copier, #onglets, button.poignee,
-  #calculer, #ajouter, #annuler, #retablir, #disposition, .barre-export, .actions { display: none !important; }
+  #calculer, #ajouter, #annuler, #retablir, #disposition, .vue-choix, .barre-export, .actions { display: none !important; }
   details.bandeau > summary { border-color: #000; }
   #zone-maillons { display: block; }
   #zone-maillons #apercu-section { position: static; max-height: none; overflow: visible; }
@@ -887,3 +896,100 @@ main .jauge-legende li { max-width: none; overflow-wrap: anywhere; font-variant-
   dialog#recherche ul { flex: 0 1 auto; min-height: 0; max-height: none; }
   #bulle { max-width: min(30rem, calc(100vw - 1rem)); }
 }
+/* onglet Tolérances : alésage et arbre côte à côte (l'un sous l'autre s'il n'y a pas la place), nature et jeux mis en
+   évidence, tableaux étroits qui tiennent sur un téléphone */
+.deux-pieces { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin: .75rem 0; }
+fieldset.piece { min-width: 0; margin: 0; border: 1px solid var(--bord); border-radius: 4px; padding: .25rem .75rem .75rem; }
+fieldset.piece legend { padding: 0 .25rem; font-weight: 600; }
+fieldset.piece .grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+fieldset.piece .grille.trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.courants button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 600; }
+.message.nature { font-size: 1.15rem; }
+#aa-jeux { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+#aa-jeux .metrique > * { display: block; overflow-wrap: anywhere; }
+.metrique .detail { margin-top: .125rem; font-weight: 600; }
+.metrique.serrage { background: var(--warn-fond); color: var(--warn-texte); border-color: currentColor; }
+.metrique.serrage span { color: inherit; }
+.compact table { min-width: 0; }
+.compact td { min-width: 0; }
+.compact td.num { white-space: nowrap; }
+.convertisseur fieldset { margin-top: .75rem; max-width: 40rem; }
+#cv-resultat { max-width: 40rem; margin-top: .75rem; }
+/* sous-onglets d'une page (rotulage, angles) : deux moitiés, le texte passe à la ligne sur un écran étroit */
+.sous-pages { display: flex; max-width: 32rem; margin-top: .75rem; }
+.sous-pages button { flex: 1 1 0; min-width: 0; }
+.segments button[aria-current="page"] { background: var(--accent); color: var(--sur-accent); font-weight: 600; }
+/* copie d'une case au clic (js/copie.js) : curseur et contour au survol, la case copiée passe au vert un instant */
+.copiable { cursor: copy; }
+@media (hover: hover) { .copiable:hover { box-shadow: inset 0 0 0 2px var(--accent); } }
+.copiable:focus-visible { outline-offset: -3px; }
+.copiable.copie-faite { background: var(--ok-fond) !important; color: var(--ok-texte) !important; box-shadow: inset 0 0 0 3px var(--ok-texte) !important; }
+.copiable.copie-faite span { color: inherit; }
+/* cinq entrées dans la barre : sans icônes sur une petite tablette ; téléphone tourné : la rangée principale défile au
+   besoin et laisse toujours de la place à la liste des pages */
+@media (min-width: 641px) and (max-width: 760px) { #menu .principal button:not(.recherche-bouton) .ico { display: none; } }
+@media screen and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) { #menu .principal { flex: 0 1 auto; min-width: 0; max-width: 62%; } }
+
+/* pages de référence (onglet Tolérances, et Sources sous Aides) : tableaux de texte (alignés à gauche, à la ligne ; les
+   plus larges défilent de côté sur un téléphone plutôt que de s'écraser), filetage, cartes des symboles et cadres de
+   tolérance, série de Ra, bibliographie */
+.textes table { min-width: 0; }
+.textes td { min-width: 0; }
+.textes td.num { text-align: left; }
+@media screen and (max-width: 640px) { .textes.large table { min-width: 34rem; } }
+td.verdict.avertissement { background: var(--warn-fond); color: var(--warn-texte); }
+.pastille.info { background: var(--info-fond); color: var(--info-texte); }
+p.pastille { display: inline-block; }
+.fil-choix { gap: .75rem; margin: .5rem 0 .25rem; }
+#fil-titre { overflow-wrap: anywhere; }
+/* dessin à l'échelle : tailles en pixels posées par js/filetage.js (jamais réduites au cadre, qui défile), traits d'épaisseur fixe */
+.fil-dessin { margin: .75rem 0; padding: .75rem 1rem; }
+.fil-echelle { gap: .5rem .75rem; margin-bottom: .5rem; }
+.fil-echelle .pastille { margin: 0; }
+.fil-cadre { contain: inline-size; max-height: 75vh; overflow: auto; border: 1px solid var(--bord); border-radius: 6px; background: var(--figure-fond); }
+.fil-cadre svg { display: block; max-width: none; margin: 0 auto; color: var(--encre); }
+.fil-cadre text { fill: currentColor; font-size: 13px; }
+.fil-fort, .fil-fin, .fil-axe { fill: none; stroke: currentColor; }
+.fil-fort { stroke-width: 1.5; }
+.fil-fin { stroke-width: .7; }
+.fil-axe { stroke-width: .5; stroke-dasharray: 10 3 2 3; }
+.fil-repere { display: flex; align-items: center; gap: .625rem; margin: .5rem 0 0; font-size: .9rem; }
+#fil-repere, .fil-barre { flex: 0 0 auto; border: solid var(--encre); border-width: 0 1px; background: linear-gradient(var(--encre), var(--encre)) center / 100% 1px no-repeat; }
+#fil-repere { height: 12px; }
+#fil-calibrage label { margin-top: .75rem; max-width: 30rem; }
+#fil-calibrage input[type="range"] { width: 100%; }
+.fil-etalonnage { margin-top: .5rem; padding: 12px 8px; }
+.fil-barre { height: 24px; }
+.fil-carte { border: 1.5px solid var(--encre); border-radius: 12px; }
+/* téléphone droit : la forme à comparer prend toute la largeur de l'écran (une carte debout y tient) */
+@media screen and (max-width: 640px) { #fil-calibrage > .fil-etalonnage { margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); border-radius: 0; } }
+.symboles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .75rem; align-items: stretch; }
+.symbole { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; padding: .75rem 1rem; scroll-margin-top: calc(var(--haut-barre) + .625rem); }
+.symbole p { margin: 0; font-size: .9rem; }
+.symbole-tete { display: flex; align-items: center; gap: .875rem; }
+.symbole-tete h4 { margin: 0 0 .25rem; }
+.symbole-tete .pastille { margin: 0; font-size: .8rem; }
+.symbole-dessin { flex: 0 0 auto; display: grid; place-items: center; width: 4rem; height: 4rem; border: 1px solid var(--contour); border-radius: 6px; background: var(--alt); font-size: 2rem; }
+/* même épaisseur dans le repère du dessin : mêmes proportions en grand (liste) et en petit (cadres) */
+.gd svg { display: block; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.gd svg .plein { fill: currentColor; stroke-width: 1; }
+.symbole-dessin .gd svg { width: 2.75rem; height: 2.75rem; }
+.gd.cerclee svg { width: 1.75rem; height: 1.75rem; }
+.gd.cerclee text { fill: currentColor; stroke: none; font-size: 13px; font-weight: 600; }
+.modificateurs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 0 1rem; align-items: start; }
+.modificateurs > section { min-width: 0; }
+.modificateurs td:last-child { white-space: nowrap; }
+.cadre-tol { display: flex; flex-wrap: wrap; max-width: 100%; margin-top: auto; padding: 2px 0 0 2px; font-variant-numeric: tabular-nums; }
+.cadre-tol > span { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.5rem; margin: -2px 0 0 -2px; padding: .125rem .625rem; border: 2px solid var(--trait); background: var(--carte); white-space: nowrap; }
+.serie-ra { display: flex; flex-wrap: wrap; gap: .375rem; list-style: none; margin: .5rem 0; padding: 0; }
+.serie-ra li { min-width: 3.5rem; padding: .125rem .75rem; border: 1px solid var(--contour); border-radius: 999px; background: var(--carte); text-align: center; font-variant-numeric: tabular-nums; }
+.serie-ra li.courant { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); font-weight: 600; }
+.bibliographie { list-style: none; margin: .25rem 0; padding: 0; }
+.bibliographie li { padding: .5rem 0; border-bottom: 1px solid var(--bord); overflow-wrap: anywhere; }
+.bibliographie p { margin: .125rem 0 0; font-size: .9rem; }
+.bibliographie p.legende { font-size: .8rem; }
+#src-sommaire button { max-width: 100%; text-align: left; }
+#src-rubriques > section { scroll-margin-top: calc(var(--haut-barre) + .625rem); }
+@media (max-width: 640px), screen and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) { #src-rubriques > section { scroll-margin-top: .625rem; } } /* la page réserve déjà la barre */
+/* nom très long sans espace (cote condition, maillon) : coupé au lieu d'élargir la page */
+details.bandeau > summary .resume, .decision p, #verdict, .message, #etude-texte, .legende, main .details li, #panneau p { min-width: 0; overflow-wrap: anywhere; }

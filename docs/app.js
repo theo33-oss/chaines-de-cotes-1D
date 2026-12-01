@@ -183,6 +183,7 @@ const App = (() => {
     recherche: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
     analyser: '<path d="M3 7v10M21 7v10M3 12h18M7 9l-4 3 4 3M17 9l4 3-4 3"/>',
     mecanisme: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    tolerances: '<path d="M12 3v12M6 9h12M6 20h12"/>',
     aides: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
     theme: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
     dupliquer: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
@@ -199,6 +200,7 @@ const App = (() => {
   async function copier(texte) {
     try { await navigator.clipboard.writeText(texte); return true; } catch (e) { /* page non sécurisée ou refus : copie de secours */ }
     const z = Object.assign(document.createElement("textarea"), { value: texte });
+    z.style.cssText = "position:fixed;top:0;left:0;opacity:0"; // la page ne défile pas jusqu'à lui
     document.body.append(z);
     z.select();
     const ok = document.execCommand("copy");
@@ -225,7 +227,7 @@ const App = (() => {
   // Message flottant en bas de l'écran (un seul, réutilisé) ; « erreur » reste plus longtemps. action (facultative) :
   // { libelle, agir } pose un bouton dans le message, qui reste alors 6 s. Rend une fonction qui referme ce message-là.
   let minuterieMessage = 0, numeroMessage = 0;
-  function messageFlottant(texte, niveau = "succes", action) {
+  function boiteMessage() {
     let t = $("message-flottant");
     if (!t) {
       t = Object.assign(document.createElement("div"), { id: "message-flottant", className: "message-flottant" });
@@ -233,6 +235,10 @@ const App = (() => {
       t.setAttribute("aria-live", "polite");
       document.body.append(t);
     }
+    return t;
+  }
+  function messageFlottant(texte, niveau = "succes", action) {
+    const t = boiteMessage();
     clearTimeout(minuterieMessage);
     const numero = ++numeroMessage;
     const fermer = () => {
@@ -609,6 +615,24 @@ const App = (() => {
     return p;
   }
 
+  // Figure étroite (téléphone) : Plotly ne coupe pas les lignes. Le titre passe à la ligne entre deux mots, un long texte
+  // ancré à gauche après sa première virgule.
+  function couperEtroit(layout, largeur) {
+    const l = { ...layout }, place = Math.floor((largeur - 16) / 8);
+    if (l.title && l.title.text) {
+      const lignes = l.title.text.split("<br>").flatMap((ligne) => ligne.split(" ").reduce((t, mot) => {
+        if (t.length && (t[t.length - 1] + " " + mot).length <= place) t[t.length - 1] += " " + mot;
+        else t.push(mot);
+        return t;
+      }, []));
+      l.title = { ...l.title, text: lignes.join("<br>") };
+      if (lignes.length > 1) l.margin = { ...l.margin, t: Math.max((l.margin || {}).t || 0, 40 + 22 * lignes.length) };
+    }
+    if (l.annotations) l.annotations = l.annotations.map((a) => (a.xref === "paper" && a.xanchor === "left" && a.text.length > place && a.text.includes(", ")
+      ? { ...a, text: a.text.replace(", ", ",<br>"), align: "left" } : a));
+    return l;
+  }
+
   // Figure Plotly du pont : titre sur plusieurs lignes et légende sous le graphique pour tenir sur un téléphone.
   function tracer(div, f) {
     div._figure = f; // gardée pour redessiner au changement de thème
@@ -628,7 +652,16 @@ const App = (() => {
       layout.legend = { ...layout.legend, orientation: "h", x: 0, xanchor: "left", y: -0.28, yanchor: "top" };
       layout.margin = { ...layout.margin, b: Math.max((layout.margin || {}).b || 0, 130) };
     }
-    const [donnees, miseEnPage] = figureALaTaille(f.data, layout);
+    // dessin à la même échelle sur les deux axes (rotulage) : hauteur d'après la largeur, légende juste dessous, sans grand vide
+    const { xaxis, yaxis } = layout;
+    if (layout.showlegend !== false && yaxis?.scaleanchor && xaxis?.range && yaxis.range && div.clientWidth > 0) {
+      const etendue = (axe) => Math.abs(axe.range[1] - axe.range[0]);
+      const m = { l: 80, r: 80, t: 100, ...layout.margin };
+      const dessin = Math.max(180, Math.min(340, ((div.clientWidth - m.l - m.r) * etendue(yaxis)) / etendue(xaxis)));
+      layout.margin = { ...m, b: 90 };
+      layout.height = Math.round(m.t + dessin + 90);
+    }
+    const [donnees, miseEnPage] = figureALaTaille(f.data, div.clientWidth > 0 && div.clientWidth < 480 ? couperEtroit(layout, div.clientWidth) : layout);
     // responsive: false : la largeur et la hauteur sont suivies par js/poignees.js
     Plotly.react(div, donnees, Poignees.preparerFigure(div, miseEnPage), { responsive: false, displaylogo: false, displayModeBar: matchMedia("(pointer: coarse)").matches ? false : "hover" }); // barre d'outils au survol ; au doigt : aucune
     if (!div.getAttribute("role")) { // figure = image pour un lecteur d'écran, avec son titre comme nom
@@ -694,6 +727,11 @@ const App = (() => {
     ouvrir(liste.some((o) => o.id === actif) ? actif : liste[0].id);
   }
 
+  // Boutons « data-simple » (ajout, suppression, enregistrement) : le second clic d'un double-clic est ignoré.
+  document.addEventListener("click", (e) => {
+    if (e.detail > 1 && e.target.closest("[data-simple]")) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+
   function telecharger(nomFichier, contenu, type = "application/json") {
     const url = URL.createObjectURL(new Blob([contenu], { type }));
     const a = document.createElement("a");
@@ -746,16 +784,20 @@ const App = (() => {
   }
 
   const UTILISENT_ETUDE = ["mecanisme"]; // pages qui travaillent sur l'étude de la page Étude
-  const AIDES = ["assistant", "exemples", "ajustement", "iso286", "materiaux"]; // regroupées sous « Aides »
+  // regroupées sous « Tolérances », dans l'ordre de la sous-barre
+  const TOLERANCES = ["arbrealesage", "ajustement", "iso286", "generales", "geometriques", "filetage", "rugosite", "rotulage", "angles"];
+  const AIDES = ["assistant", "exemples", "materiaux", "sources"]; // regroupées sous « Aides »
+  const FAMILLES = { tolerances: TOLERANCES, aides: AIDES }; // entrées de la barre qui ont leur liste de pages
   // Sommaire de la page Étude : [élément, titre]. Un élément « page-… » déclaré avec dans: "analyser" est un bloc de la page.
   const SOMMAIRE = [["b-depart", "Départ"], ["b-condition", "Condition"], ["b-maillons", "Maillons"], ["resultats", "Résultats"],
     ["page-repartir", "Optimiser"], ["page-comparer", "Comparer"], ["page-dossier", "Dossier"]];
-  let derniereAide = "assistant";
+  const dernieres = Object.fromEntries(Object.entries(FAMILLES).map(([f, ids]) => [f, ids[0]])); // dernière page vue de chaque liste
+  const famille = (id) => Object.keys(FAMILLES).find((f) => FAMILLES[f].includes(id));
   let courante = "accueil";
 
   const haut = (id) => {
     const p = pages.find((x) => x.id === id);
-    return p && p.dans ? p.dans : AIDES.includes(id) ? "aides" : id;
+    return p && p.dans ? p.dans : famille(id) || id;
   };
 
   // Un graphique tracé pendant que sa page était cachée a une largeur par défaut : on l'ajuste quand il devient visible.
@@ -826,7 +868,7 @@ const App = (() => {
     const autreEcran = ecran !== ((avant && avant.dans) || courante);
     for (const p of pages) if (!p.dans && !p.module) $("page-" + p.id).hidden = p.id !== ecran;
     if (defiler && autreEcran && !(page && page.dans)) window.scrollTo({ top: 0, behavior: "instant" }); // nouvelle page : en haut
-    if (AIDES.includes(id)) derniereAide = id;
+    if (famille(id)) dernieres[famille(id)] = id;
     courante = id;
     $("etude-cours").hidden = !(actif && UTILISENT_ETUDE.includes(id));
     if (!$("etude-cours").hidden) {
@@ -865,7 +907,7 @@ const App = (() => {
   // ---------- adresses : une par page (« #/exemples »), pour « Précédent », « Suivant », l'actualisation et les favoris ----------
 
   // Une adresse ne désigne qu'un écran (page, mode, étape), jamais l'étude. « #etude=… » (étude partagée) est lue par chaine.js.
-  const ADRESSES = { accueil: "", analyser: "#/etude", repartir: "#/etude/optimiser", comparer: "#/etude/comparer", dossier: "#/etude/dossier" };
+  const ADRESSES = { accueil: "", analyser: "#/etude", repartir: "#/etude/optimiser", comparer: "#/etude/comparer", dossier: "#/etude/dossier", angles: "#/rotulage/convertir" };
   const adressePage = (id) => ADRESSES[id] ?? "#/" + id;
   const urlDe = (ancre) => location.pathname + location.search + ancre;
   const nouvelleEntree = () => performance.timeOrigin + performance.now();
@@ -965,7 +1007,8 @@ const App = (() => {
     maj();
   }
 
-  // Barre fixe en haut : Accueil, Étude, Mécanisme, Aides ; dessous, le sommaire de l'étude ou la liste des aides.
+  // Barre fixe en haut : Accueil, Étude, Mécanisme, Tolérances, Aides ; dessous, le sommaire de l'étude ou la liste des
+  // pages de l'entrée (Tolérances, Aides).
   function majMenu() {
     const h = haut(courante);
     for (const b of document.querySelectorAll("#menu .principal button")) b.setAttribute("aria-current", String(b.dataset.id === h));
@@ -976,7 +1019,7 @@ const App = (() => {
       b.addEventListener("click", clic);
       return b;
     };
-    sous.hidden = h !== "analyser" && h !== "aides";
+    sous.hidden = h !== "analyser" && !FAMILLES[h];
     if (sous.dataset.pour !== h) { sous.dataset.pour = h; sous.scrollLeft = 0; } // autre liste : « Calculer » reste en vue
     if (h === "analyser") {
       const calculer = bouton("Calculer", () => exposition.analyser.calculer(), false); // toujours sous la main, où que l'on soit dans la page
@@ -1002,8 +1045,8 @@ const App = (() => {
         if (page) afficherPage(page.id);
         else allerSection(cible);
       }, false)));
-    } else if (h === "aides") {
-      sous.replaceChildren(...AIDES.map((id) => bouton(pages.find((p) => p.id === id).titre, () => { afficherPage(id); window.scrollTo(0, 0); }, id === courante)));
+    } else if (FAMILLES[h]) {
+      sous.replaceChildren(...FAMILLES[h].map((id) => bouton(pages.find((p) => p.id === id).titre, () => { afficherPage(id); window.scrollTo(0, 0); }, id === courante)));
     }
     if (h === "analyser" && actif) exposition.analyser.majBoutonsCalcul();
     majPrimaire();
@@ -1038,14 +1081,15 @@ const App = (() => {
   function menu() {
     const entrees = [["accueil", "Accueil", "Présentation et points de départ."], ["analyser", "Étude", "Saisir une chaîne de cotes et la calculer."],
       ["mecanisme", "Mécanisme", "Calculer d'un coup plusieurs chaînes d'un même assemblage."],
-      ["aides", "Aides", "Assistant de chaîne, exemples, ajustements, tables ISO 286 et matériaux."]];
+      ["tolerances", "Tolérances", "Ajustements ISO 286, tolérances générales et géométriques, filetage, rugosité, rotulage et angles."],
+      ["aides", "Aides", "Assistant de chaîne, exemples, matériaux et sources de toute l'application."]];
     const principal = document.createElement("div");
     principal.className = "principal";
     principal.append(...entrees.map(([id, titre, bulle]) => {
       const b = Object.assign(document.createElement("button"), { type: "button", innerHTML: icone(id) + titre, disabled: id !== "accueil" }); // icône et titre : textes écrits ici
       b.dataset.id = id;
       b.dataset.aide = bulle;
-      b.addEventListener("click", () => { afficherPage(id === "aides" ? derniereAide : id); window.scrollTo(0, 0); });
+      b.addEventListener("click", () => { afficherPage(dernieres[id] || id); window.scrollTo(0, 0); });
       return b;
     }));
     const theme = Object.assign(document.createElement("button"), { type: "button", className: "theme" });
@@ -1216,7 +1260,10 @@ const App = (() => {
     ["page-repartir", null, "rp-resultat", "repartir", "l'optimisation"],
     ["page-mecanisme", null, "mc-resultat", "mecanisme", "le mécanisme"],
     ["page-assistant", null, "as-resultat", "assistant", "l'assistant"],
+    ["page-arbrealesage", null, "aa-resultat", "arbrealesage", "l'ajustement"],
     ["page-ajustement", null, "aj-resultat", "ajustement", "l'ajustement"],
+    ["page-rotulage", "ro-liaison", "ro-resultat", "rotulage", "le rotulage"],
+    ["page-filetage", null, "fil-resultat", "filetage", "le filetage"],
     ["page-dossier", null, "dos-resultat", "dossier", "le dossier"],
   ];
 
@@ -1409,12 +1456,13 @@ const App = (() => {
     // (sinon elle se retrouve dans les liens copiés)
     if (/[?&]maj=/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
     menu();
+    boiteMessage(); // zone annoncée par les lecteurs d'écran : présente avant le premier message
     suivreBarre();
     suivreRotation();
     etudeDivisee();
     bandeaux();
     depliageAuSurvol();
-    for (const id of ["maillons", "as-cotes", "as-contacts"]) Poignees.tableau($(id).parentElement, id);
+    for (const id of ["maillons", "as-cotes", "as-contacts", "ep-cotes", "ep-contacts"]) Poignees.tableau($(id).parentElement, id);
     Poignees.tableau($("cmp-tableau"), "comparatif");
     bulles();
     suivreHistorique();
@@ -1490,6 +1538,6 @@ const App = (() => {
     })();
   }
 
-  const exposition = { $, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, allerSection, noterAdresse, majPrimaire, majBlocs, demarrer, allerBandeau, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
+  const exposition = { $, versTableur, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, allerSection, noterAdresse, majPrimaire, majBlocs, demarrer, allerBandeau, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
   return exposition; // les pages ajoutent leurs propres points d'entrée (App.analyser)
 })();

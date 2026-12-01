@@ -148,8 +148,8 @@
       el("p", { class: "legende", texte: `${c.probleme.maillons.length} maillon(s) · ${limites(c)}` }),
       el("div", { class: "etude-actions" },
         el("button", { type: "button", class: "secondaire petit", texte: "Nouvelle cote condition sur ces maillons", "aria-expanded": String(editeur === c.id), onclick: () => { editeur = editeur === c.id ? null : c.id; rendreColonnes(); } }),
-        el("button", { type: "button", class: "secondaire petit", texte: "Dupliquer", "aria-label": "Dupliquer " + c.nom, onclick: () => ajouterColonnes([{ nom: c.nom + " (copie)", probleme: c.probleme, tous: c.tous }]) }),
-        el("button", { type: "button", class: "secondaire petit", texte: "Retirer", "aria-label": "Retirer " + c.nom, onclick: () => retirer(c.id) })));
+        el("button", { type: "button", class: "secondaire petit", texte: "Dupliquer", "data-simple": true, "aria-label": "Dupliquer " + c.nom, onclick: () => ajouterColonnes([{ nom: c.nom + " (copie)", probleme: c.probleme, tous: c.tous }]) }),
+        el("button", { type: "button", class: "secondaire petit", texte: "Retirer", "data-simple": true, "aria-label": "Retirer " + c.nom, onclick: () => retirer(c.id) })));
     if (editeur === c.id) li.append(formulaireCF(c));
     return li;
   }

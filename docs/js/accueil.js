@@ -24,8 +24,10 @@
     $("ac-assistant").addEventListener("click", () => App.afficherPage("assistant"));
     // liens vers tous les outils : construits ici, une fois toutes les pages enregistrées
     const titres = { analyser: "Étudier une chaîne", repartir: "Optimiser les tolérances", comparer: "Comparer deux scénarios", mecanisme: "Mécanisme (plusieurs chaînes)",
-      dossier: "Dossier de validation", assistant: "Assistant de chaîne", exemples: "Bibliothèque d'exemples", ajustement: "Choisir un ajustement ISO 286",
-      iso286: "Tables ISO 286", materiaux: "Matériaux et dilatation" };
+      dossier: "Dossier de validation", assistant: "Assistant de chaîne", exemples: "Bibliothèque d'exemples", arbrealesage: "Arbre et alésage (jeu, serrage)",
+      ajustement: "Choisir un ajustement ISO 286", iso286: "Tables ISO 286", generales: "Tolérances générales ISO 2768",
+      geometriques: "Tolérances géométriques ISO 1101", filetage: "Filetage (M, MF, G)", rugosite: "Rugosité", rotulage: "Rotulage d'une liaison", angles: "Convertisseur d'angles",
+      materiaux: "Matériaux et dilatation", sources: "Sources et bibliographie" };
     $("ac-outils").replaceChildren(...Object.entries(titres).map(([id, texte]) => {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire", textContent: texte });
       b.addEventListener("click", () => App.afficherPage(id));

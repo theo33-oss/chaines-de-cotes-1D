@@ -5,6 +5,7 @@
 (() => {
   const { $, nombre, icone } = App;
   let pont = null;
+  let vue = null; // vue « Pièces » des maillons (js/piecesetude.js)
   let etude = { cartouche: null, revisions: [] }; // reportés tels quels dans le fichier enregistré (cartouche, révisions)
   let materiaux = [];
   let materiauxCharges = false; // la liste vient du calcul : avant son arrivée, le matériau saisi est gardé tel quel
@@ -219,6 +220,7 @@
     const agir = (libelle, contenu, action) => { // dupliquer, monter, descendre, supprimer (sans action) : un bouton par geste sur la ligne
       const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire", title: libelle, innerHTML: contenu });
       b.setAttribute("aria-label", `${libelle}, maillon ${numero}`);
+      if (!action) b.dataset.simple = ""; // un double-clic ne supprime pas aussi la ligne suivante
       b.addEventListener("click", () => {
         if (!action) return supprimerMaillon(numero);
         const lignes = lireMaillons();
@@ -386,7 +388,7 @@
       $("resultats").hidden = true;
       apercu();
       messageFichier("succes", "Étude ouverte depuis un lien. Cliquez sur Calculer.");
-    } catch (e) { messageFichier("erreur", "Lien illisible : " + e.message); }
+    } catch (e) { console.warn("Lien d'étude :", e); messageFichier("erreur", "Lien illisible : il est incomplet ou abîmé. Copiez-le de nouveau en entier."); }
     App.afficherPage("analyser", { remplacer: true }); // l'adresse du lien devient celle de l'étude
   }
 
@@ -474,6 +476,7 @@
     $("thermique").checked = avecThermique;
     $("representation").checked = maillons.some((m) => m.image);
     colonnesThermiques();
+    document.dispatchEvent(new Event("etuderemplacee")); // le cartouche du dossier suit la nouvelle étude
   }
 
   function colonnesThermiques() {
@@ -482,11 +485,12 @@
     t.classList.toggle("tcote", $("thermique").checked && $("r-mode").value === "par_cote");
     t.classList.toggle("images", $("representation").checked);
     const deux = $("deux-cf").checked;
+    vue.permettre(deux);
     t.classList.toggle("cf2", deux);
     $("cf2-champs").hidden = !deux;
     $("cf-choix").hidden = !deux;
     $("perso-zone").hidden = !$("representation").checked;
-    $("zone-maillons").classList.toggle("large", $("representation").checked || $("thermique").checked || deux); // colonnes en plus : tableau plus large
+    $("zone-maillons").classList.toggle("large", $("representation").checked || $("thermique").checked || deux || vue.active()); // colonnes en plus : tableau plus large
   }
 
   // ---------- aperçu en direct ----------
@@ -500,6 +504,9 @@
   // ---------- historique : Ctrl+Z / Ctrl+Y sur toute l'étude (ajout, suppression, exemple chargé, saisie) ----------
 
   const pile = []; // instantanés de l'étude (texte JSON) ; position = instantané affiché
+  const pileRevisions = []; // révisions de l'étude de chaque instantané (elles ne sont pas dans la saisie)
+  const CLE_REVISIONS = "chainecotes.revisions"; // révisions de la dernière étude, reprises avec elle
+  const memesRevisions = (a, b) => a === b || (a?.length === 0 && b?.length === 0);
   let position = -1;
   let restauration = false;
   const MAX_HISTORIQUE = 100;
@@ -508,6 +515,10 @@
   function garderEtude(instantane) {
     let garde = true;
     try { localStorage.setItem(CLE_ETUDE, instantane); } catch (e) { garde = false; } // sans mémoire : l'étude n'est pas reprise à la prochaine visite
+    try {
+      localStorage.removeItem(CLE_REVISIONS); // d'abord : jamais les révisions d'une autre étude
+      if (etude.revisions.length) localStorage.setItem(CLE_REVISIONS, JSON.stringify(etude.revisions));
+    } catch (e) { garde = false; }
     $("etude-gardee").hidden = !garde;
   }
 
@@ -547,10 +558,12 @@
     if (restauration) return;
     const instantane = JSON.stringify(lireCommun());
     marquerAncien(instantane);
-    if (instantane === pile[position]) return;
+    if (instantane === pile[position] && memesRevisions(etude.revisions, pileRevisions[position])) return;
     pile.splice(position + 1);
+    pileRevisions.splice(position + 1);
     pile.push(instantane);
-    if (pile.length > MAX_HISTORIQUE) pile.shift();
+    pileRevisions.push(etude.revisions);
+    if (pile.length > MAX_HISTORIQUE) { pile.shift(); pileRevisions.shift(); }
     garderEtude(instantane);
     position = pile.length - 1;
     majHistorique();
@@ -565,7 +578,9 @@
     const garder = $("representation").checked; // la case « Représentation » est un réglage d'affichage, pas une donnée
     restauration = true;
     try {
-      poserProbleme(JSON.parse(pile[position]));
+      const retrouve = JSON.parse(pile[position]);
+      etude = { cartouche: retrouve.cartouche || null, revisions: pileRevisions[position] }; // sans le cartouche, « Annuler » resterait bloqué
+      poserProbleme(retrouve);
       $("representation").checked = garder;
       colonnesThermiques();
       $("resultats").hidden = true; // les résultats affichés ne sont plus ceux de l'étude
@@ -598,9 +613,11 @@
     }
     if (r.erreur) App.message($(ids.verdict), "avertissement", "Saisie à compléter : " + r.erreur);
     else App.message($(ids.verdict), r.pireCas.niveau, r.pireCas.texte);
-    if ($("representation").checked) vignettes(r.fig, lignes, $(ids.fig));
-    App.tracer($(ids.fig), r.fig);
-    $(ids.legende).textContent = r.erreur ? "" : r.legende;
+    if (!vue.active()) { // vue « Pièces » : le plan de la chaîne remplace le schéma
+      if ($("representation").checked) vignettes(r.fig, lignes, $(ids.fig));
+      App.tracer($(ids.fig), r.fig);
+      $(ids.legende).textContent = r.erreur ? "" : r.legende;
+    }
     return r;
   }
 
@@ -609,6 +626,7 @@
   let apercuEnCours = null, apercuARefaire = false;
   function apercu() {
     memoriser();
+    vue.suivre(); // la vue « Pièces » se raccorde à l'étude (exemple, fichier, « Annuler »)
     document.dispatchEvent(new Event("etudechange")); // le dossier de validation déjà généré se signale comme ancien
     majResumes();
     if (apercuEnCours) {
@@ -746,6 +764,7 @@
       $("decision-aller").onclick = () => {
         const ligne = [...document.querySelectorAll("#maillons tbody tr")].find((tr) => tr.querySelector(".m-nom").value === cause.nom);
         if (!ligne) return;
+        vue.basculer(false); // la cause se corrige dans le tableau
         App.afficherPage("analyser", { focus: false }); // depuis un bloc : l'adresse revient à l'étude, « Précédent » y retourne
         $("b-maillons").open = true;
         ligne.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -813,6 +832,8 @@
   }
 
   async function calculer() {
+    const pieces = vue.attente(); // une saisie par pièces en cours met d'abord les maillons à jour
+    if (pieces) await pieces;
     // les ES et EI d'après les désignations ISO font partie de la saisie : sans eux, le résultat s'afficherait « ancien »
     if (ecartsAttendus.size) await Promise.allSettled(ecartsAttendus);
     const commun = lireCommun(), k = cfActive(), probleme = chaineCF(commun, k); // la saisie au moment du clic
@@ -863,7 +884,7 @@
     ["Cote condition", "La <strong>cote condition</strong> est le jeu (ou le serrage, le dépassement) à garantir. Donnez-lui un nom et ses limites : <strong>Jmin</strong> est le plus petit jeu acceptable, <strong>Jmax</strong> le plus grand."],
     ["Maillons", "Ajoutez une ligne par cote de la chaîne : son <strong>sens</strong> (« + » si elle agrandit le jeu, « − » si elle le réduit), sa <strong>cote nominale</strong> et sa <strong>tolérance</strong> (désignation ISO comme H7, ou écarts ES / EI)."],
     ["Calcul et verdict", "Le calcul est lancé à l'ouverture de cette étape. Lisez le verdict : il dit si le jeu tient et sur quelle cote agir. Après une modification, cliquez sur <strong>Calculer</strong>."],
-    ["Dossier", "Complétez le cartouche, gardez une révision, puis enregistrez le dossier et l'étude."],
+    ["Dossier", "Complétez le cartouche, puis enregistrez le dossier et l'étude."],
   ];
   const guide = { actif: false, etape: 0 };
   const visitees = new Set(); // étapes déjà ouvertes dans cette étude
@@ -1038,6 +1059,14 @@
 
   async function apres(p) {
     pont = p;
+    vue = App.vuePieces(p, {
+      lire: lireMaillons, afficher: afficherMaillons, memoriser, apercu, disposer: colonnesThermiques, vide: MAILLON_VIDE,
+      deux: () => $("deux-cf").checked,
+      condition: () => { // [nom, jmin, jmax] pour le pont ; un côté sans limite vaut ± 10¹⁸
+        const limite = (id, vide) => { const v = nombre($(id).value); return Number.isFinite(v) ? v : vide; };
+        return [$("c-nom").value, limite("c-jmin", -1e18), limite("c-jmax", 1e18)];
+      },
+    });
     let exemples = [];
     const choix = $("exemple");
     const casDeBase = () => Object.assign(document.createElement("option"), { value: "", textContent: "Cas de base : 6 cotes (modifiable)" });
@@ -1065,7 +1094,10 @@
     let jetonExemple = 0;
     $("charger").addEventListener("click", async () => {
       const mien = ++jetonExemple;
-      if (!choix.value) return poserProbleme(CAS_DE_BASE), $("resultats").hidden = true, apercu(); // retour au cas de base
+      if (!choix.value) { // retour au cas de base, sans le cartouche ni les révisions de l'étude quittée
+        etude = { cartouche: null, revisions: [] };
+        return poserProbleme(CAS_DE_BASE), $("resultats").hidden = true, apercu();
+      }
       let probleme;
       try { probleme = JSON.parse(await pont.charger(choix.value)); } catch (e) { return messageFichier("erreur", "Exemple illisible : " + e); }
       if (mien !== jetonExemple) return; // un autre chargement a été demandé entre-temps
@@ -1086,9 +1118,12 @@
     document.addEventListener("keydown", (e) => {
       if ($("page-analyser").hidden || e.altKey) return;
       const touche = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      // champs qui ne sont pas la saisie de l'étude (recherche, comparer, répartir, cartouche) : annulation du navigateur
+      if (ctrl && (touche === "z" || touche === "y") && e.target.matches("input, textarea")
+        && e.target.closest("#recherche, #page-comparer, #page-dossier, #page-repartir")) return;
       if (ctrl && touche === "z") aller(e.shiftKey ? 1 : -1);
       else if (ctrl && touche === "y") aller(1);
-      else if (ctrl && touche === "s") enregistrer();
+      else if (ctrl && touche === "s") { if (!e.repeat) enregistrer(); } // touches maintenues : un seul fichier
       else if (ctrl && touche === "o") $("fichier").click();
       else if (touche === "enter" && !e.target.closest("form, #page-comparer, #page-dossier, #page-repartir, #recherche") && (ctrl || (e.target.tagName === "INPUT" && e.target.type === "text"))) {
         if (!$("calculer").disabled) guide.actif ? allerEtape(3) : calculer();
@@ -1401,7 +1436,9 @@
     try {
       const gardee = etudeGardee();
       if (gardee) {
-        etude = { cartouche: gardee.cartouche || null, revisions: [] };
+        let revisions = [];
+        try { revisions = JSON.parse(localStorage.getItem(CLE_REVISIONS) || "[]"); } catch (e2) { /* illisibles : sans elles */ }
+        etude = { cartouche: gardee.cartouche || null, revisions: Array.isArray(revisions) ? revisions : [] };
         poserProbleme(gardee);
         messageFichier("info", "Dernière étude reprise (gardée dans ce navigateur). Pour repartir du cas de base : choisissez « Cas de base » dans la liste, puis « Charger cet exemple ».");
         reprise = true;

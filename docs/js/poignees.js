@@ -78,7 +78,8 @@ const Poignees = (() => {
   const memoire = (cle) => (cle === "schema" ? "chainecotes.schemaHauteur" : "chainecotes.hauteur." + cle);
   const zone = (div, h) => Math.max(h - div._marges.t - div._marges.b, 50); // hauteur du tracé, sans les marges
   // La légende, placée sous le tracé en proportion de sa hauteur, garde ainsi la même distance en pixels.
-  const yLegende = (div, h) => (-0.28 * zone(div, div._naturelle)) / zone(div, h);
+  // Dessin à la même échelle sur les deux axes (rotulage) : la légende reste juste dessous.
+  const yLegende = (div, h) => ((div._etendues ? -0.03 : -0.28) * zone(div, div._naturelle)) / zone(div, h);
 
   // Titre d'axe vertical coupé en deux lignes quand il est trop long pour une figure basse.
   const enDeuxLignes = (texte) => {
@@ -93,9 +94,11 @@ const Poignees = (() => {
     // de l'air près du jeu, que des rangées resserrées colleraient au bord : sous sa ligne sur le schéma de la chaîne,
     // au-dessus sur le plan de l'assistant (axe inversé)
     const r = layout.yaxis?.range;
-    const air = !r || r[0] >= r[1] ? 0 : layout.annotations?.some((a) => String(a.name).startsWith("libelle:")) ? 0.35
-      : layout.yaxis.autorange === "reversed" && r[0] < -1 ? 0.6 : 0;
+    // plan de l'assistant : axe inversé (bornes décroissantes), la rangée du jeu est la borne du haut
+    const plan = r && r[0] > r[1] && r[1] < -1;
+    const air = !r || r[0] >= r[1] ? 0 : layout.annotations?.some((a) => String(a.name).startsWith("libelle:")) ? 0.35 : 0;
     if (air) o.yaxis = { ...layout.yaxis, range: [r[0] - air, r[1]] };
+    else if (plan) o.yaxis = { ...layout.yaxis, range: [r[0], r[1] - 0.6] };
     if (titre) o.title = { ...layout.title, font: { ...layout.title.font, size: 13 } };
     if (layout.showlegend !== false) o.legend = { ...layout.legend, orientation: "v", x: 1.01, xanchor: "left", y: 1, yanchor: "top" };
     for (const [cle, axe] of Object.entries(layout)) {
@@ -108,6 +111,11 @@ const Poignees = (() => {
   function preparerFigure(div, layout) {
     if (COUCHE.matches) layout = resserrer(layout);
     div._naturelle = layout.height || 450;
+    // Plotly élargit les bornes d'un dessin à échelle égale selon la largeur, et les écrit dans la mise en page reçue :
+    // celles du calcul sont gardées à part, pour les reposer à chaque changement de taille
+    const { xaxis, yaxis } = layout;
+    div._etendues = yaxis?.scaleanchor && xaxis?.range && yaxis.range ? [[...xaxis.range], [...yaxis.range]] : null;
+    if (div._etendues) layout = { ...layout, xaxis: { ...xaxis, range: [...xaxis.range] }, yaxis: { ...yaxis, range: [...yaxis.range] } };
     div._marges = layout.showlegend !== false && !COUCHE.matches ? { t: layout.margin?.t ?? 100, b: layout.margin?.b ?? 80 } : null;
     div._choisie = lire(memoire(cleFigure(div)));
     const h = hauteurAffichee(div);
@@ -122,6 +130,7 @@ const Poignees = (() => {
     if (Math.abs(div._fullLayout.width - largeur) < 1 && Math.abs(div._fullLayout.height - hauteur) < 1) return;
     const maj = { width: largeur, height: hauteur };
     if (div._marges) maj["legend.y"] = yLegende(div, hauteur);
+    if (div._etendues) [maj["xaxis.range"], maj["yaxis.range"]] = div._etendues.map((r) => [...r]);
     Plotly.relayout(div, maj);
   }
 

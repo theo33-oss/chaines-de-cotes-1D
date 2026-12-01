@@ -211,7 +211,7 @@
         App.afficherPage("comparer");
       } }),
       el("button", { type: "button", class: "secondaire petit", texte: "Renommer", "aria-label": "Renommer " + e.nom, onclick: () => { ouverte = e.id; rendre(); } }),
-      el("button", { type: "button", class: "secondaire petit", texte: "Dupliquer", "aria-label": "Dupliquer " + e.nom, onclick: () => {
+      el("button", { type: "button", class: "secondaire petit", texte: "Dupliquer", "data-simple": true, "aria-label": "Dupliquer " + e.nom, onclick: () => {
         const r = api.ajouter(e.probleme, "Copie de " + e.nom);
         if (r.erreur) dire("erreur", r.erreur);
         else { dire("succes", `Copie créée : « ${r.copie.nom} ».`); rendre(); }
@@ -275,7 +275,7 @@
     zoneMessage = el("p", { class: "message", role: "status", "aria-live": "polite", hidden: true });
     zoneListe = el("div", { class: "etudes-corps" });
     zoneNombre = el("span", { class: "legende" });
-    const bEnregistrer = el("button", { type: "button", class: "secondaire", texte: "Enregistrer dans Mes études", onclick: () => enregistrerEnCours(bEnregistrer) });
+    const bEnregistrer = el("button", { type: "button", class: "secondaire", texte: "Enregistrer dans Mes études", "data-simple": true, onclick: () => enregistrerEnCours(bEnregistrer) });
     const section = el("details", { class: "mes-etudes", id: "mes-etudes", "aria-labelledby": "mes-etudes-titre" },
       el("summary", {}, el("h3", { id: "mes-etudes-titre", texte: "Mes études" }), zoneNombre),
       el("p", { class: "legende", texte: "Vos études, gardées dans ce navigateur (rien n'est envoyé sur Internet). Rouvrez-les, ou mettez-les côte à côte dans « Comparer »." }),
