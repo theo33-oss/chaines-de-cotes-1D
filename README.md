@@ -88,6 +88,7 @@ Les tolérances viennent de l'ISO 286 (IT1 à IT18, positions a à zc et A à ZC
 Aucune cote n'est envoyée sur Internet. Une étude enregistrée dans une version s'ouvre dans l'autre ; les champs que
 le site ne modifie pas (dérive, mesures d'atelier, levier, angle, géométrie) sont conservés et réenregistrés tels quels.
 Le bureau n'a pas encore l'onglet Tolérances ; il a « À propos » en plus sous Aides.
+Le site écrit aussi dans le fichier les pièces et les contacts saisis dans la vue « Pièces » (le bureau les conserve sans les afficher ; un bureau installé avant cette version refuse un tel fichier).
 
 **Dans les deux versions** : thème clair ou sombre, bulles d'aide, liste ISO 286 qui remplit ES et EI, dupliquer ou
 déplacer un maillon, saisie « ±0,1 », copie des tableaux vers Excel, collage depuis Excel, export Excel à formules pour

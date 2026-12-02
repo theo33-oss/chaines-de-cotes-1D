@@ -31,3 +31,4 @@ Cette page dit ce que l'outil ne traite pas, et ce qui a été vérifié.
 
 Un fichier d'étude enregistré dans l'une des versions s'ouvre dans l'autre. Les champs que le site ne modifie pas
 (dérive, mesures d'atelier, levier, angle, géométrie) sont conservés et réenregistrés tels quels.
+Les pièces saisies sur le site sont écrites dans le fichier seulement s'il y en a (le bureau les garde sans les utiliser, un bureau installé avant cette version refuse un tel fichier).
