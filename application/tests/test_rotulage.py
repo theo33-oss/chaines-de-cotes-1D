@@ -160,11 +160,14 @@ def test_figureProportionsContactsEtTextes(rapport, jeu):
         y = signe * (rapport / 2 * pente + largeur / (2 * math.cos(angle)))
         assert y == pytest.approx(0.5 * signe)
     assert 0 < angle < math.radians(45)
-    # deux textes seulement : le bloc de valeurs (lignes courtes, marge du haut) et θ, hors des pièces
-    bloc, theta = fig.layout.annotations
+    # le bloc de valeurs (lignes courtes, marge du haut), θ hors des pièces, puis les cotes L et R hors du dessin
+    bloc, theta, coteL, coteR = fig.layout.annotations
+    assert coteL.text.startswith("L = ") and coteL.y < -(0.5 + 0.22)
+    assert coteR.text == "R = 12,5 mm" and coteR.x < min(_trace(fig, "Arbre")[0].x)
     assert all(len(ligne) <= 38 for ligne in bloc.text.split("<br>"))
     assert (bloc.yref, bloc.yanchor) == ("paper", "bottom") and fig.layout.margin.t >= 120
-    assert theta.text == "θ" and theta.x > max(_trace(fig, "Alésage")[0].x)
+    assert theta.text.startswith("θ = ±") and "mrad" in theta.text
+    assert theta.x > max(_trace(fig, "Arbre")[0].x) and fig.layout.xaxis.range[1] - theta.x > 0.999
     assert fig.layout.xaxis.range[0] < min(_trace(fig, "Arbre")[0].x)
     assert fig.layout.yaxis.range[1] > max(_trace(fig, "Arbre")[0].y)
     assert "amplifié" in bloc.text and "amplifié" in legende
@@ -185,3 +188,24 @@ def test_figureSansAmplification():
 def test_figureSansRotulage(jeu):
     fig, legende = figureRotulage(jeu, 20, 25)
     assert len(fig.data) == 0 and "pas de rotulage" in legende
+
+
+def test_figureAnglesDansLeurRapportEtSurvolEnMinutes():
+    # même référence : le jeu mini se dessine avec un angle plus petit, dans le rapport des jeux
+    def pente(jeu):
+        fig, _ = figureRotulage(jeu, 25, 25, jeuReference=0.05)
+        arbre = _trace(fig, "Arbre")[0]
+        return fig, math.atan((arbre.y[1] - arbre.y[0]) / (arbre.x[1] - arbre.x[0]))
+
+    fig, grand = pente(0.05)
+    _, petit = pente(0.01)
+    assert grand / petit == pytest.approx(5)
+    # J/L = 0,05 / 25 = 2 mrad = 6,875 minutes d'angle
+    assert "6,875" in _trace(fig, "Angle θ")[0].hovertemplate
+
+
+def test_ajustementRenvoieLesEcartsIso():
+    # 50 H7 = +0,025 / 0 ; 50 g6 = -0,009 / -0,025 (valeurs sûres ISO 286)
+    r = rotulageAjustement("H7/g6", 50, 40)
+    assert (r["alesage"]["es"], r["alesage"]["ei"]) == pytest.approx((0.025, 0.0))
+    assert (r["arbre"]["es"], r["arbre"]["ei"]) == pytest.approx((-0.009, -0.025))

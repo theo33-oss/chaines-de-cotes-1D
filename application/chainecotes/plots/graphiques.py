@@ -10,6 +10,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from chainecotes.core.chaine import TOL_COMPARAISON, libelleVerdict, risqueSelonCp
+from chainecotes.core.nombres import ppmSimule
 from chainecotes.core.sensibilite import indicesSensibilite
 from chainecotes.plots._common import (
     BLEU,
@@ -118,7 +119,7 @@ def figureMonteCarlo(bundle: dict) -> tuple[go.Figure, str]:
     centres = (bords[:-1] + bords[1:]) / 2
     mu, sg = res["CF_moy"], res["CF_sigma"]
     x = np.linspace(J.min(), J.max(), 400)
-    ppmMc = f"< {_ppm(mc['resolutionPpm'])}" if mc["nHors"] == 0 else _ppm(mc["ppm"])
+    ppmMc = ppmSimule(mc) if mc["nHors"] == 0 else f"{_ppm(mc['ppm'])} ppm"
     ppmFormule = bundle["verdicts"]["ppm"]
     fig = go.Figure()
     fig.add_trace(
@@ -134,13 +135,18 @@ def figureMonteCarlo(bundle: dict) -> tuple[go.Figure, str]:
         )
     )
     _limites(fig, {k: (v if J.min() <= v <= J.max() else math.inf) for k, v in c.items() if k != "nom"})
-    sous = f"Hors tolérance : {ppmMc} ppm (simulation) | {_ppm(ppmFormule)} ppm (formule)"
+    sous = f"Hors tolérance : {ppmMc} (simulation) | {_ppm(ppmFormule)} ppm (formule)"
     miseEnPage(fig, _titre(f"Monte-Carlo (N = {mc['n']} tirages)", res, sous), 420)
     fig.update_layout(bargap=0)
     fig.update_xaxes(title="Jeu (mm)")
     fig.update_yaxes(title="Densité (1/mm)")
+    limites = f"{intervalle(c['jmin'], c['jmax'])} mm"
+    if math.isfinite(mc["bornePpm95"]):
+        bilan = f"aucun ne sort de {limites} : {ppmMc}"
+    else:
+        bilan = f"{ppmMc} sortent de {limites}"
     legende = (
-        f"Sur {mc['n']} assemblages simulés, {ppmMc} ppm sortent de {intervalle(c['jmin'], c['jmax'])} mm, "
+        f"Sur {mc['n']} assemblages simulés, {bilan}, "
         f"contre {_ppm(ppmFormule)} ppm par la formule de la loi normale."
     )
     return fig, legende

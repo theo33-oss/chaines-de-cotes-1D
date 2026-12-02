@@ -54,3 +54,17 @@ def ppmLisible(x: float | None, unite: bool = True) -> str:
     petit = x is not None and not math.isnan(x) and x < 1e-3
     texte = "< 0,001" if petit else fr(x, ".4g")
     return f"{texte} ppm" if unite and texte != "—" else texte
+
+
+def ppmSimule(mc: dict, unite: bool = True) -> str:
+    """Taux simulé ; sans aucun rebut, sa borne à 95 % : « < 30 ppm (0 rebut sur 100 000, confiance 95 %) ».
+
+    Entrées : mc (sortie de simulerMonteCarlo), unite (False : sans « ppm », pour une colonne). Sortie : texte,
+    « — » sans tirage ou sans limite à dépasser.
+    """
+    if mc["nHors"] or not mc["n"]:
+        return ppmLisible(mc["ppm"], unite)
+    if math.isnan(mc["bornePpm95"]):
+        return "—"
+    tirages = f"{mc['n']:,}".replace(",", " ")  # insécable : « 100 000 » ne se coupe pas
+    return f"< {fr(mc['bornePpm95'], '.3g')}{' ppm' if unite else ''} (0 rebut sur {tirages}, confiance 95 %)"

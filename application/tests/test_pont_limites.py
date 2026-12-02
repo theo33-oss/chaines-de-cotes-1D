@@ -298,3 +298,208 @@ def test_un_vrai_bug_n_est_pas_masque(monkeypatch):
         pont.calculer(_texte(PROBLEME))
     monkeypatch.setattr(pont, "calculerChaine", _lever(KeyError("cote")))
     assert "Saisie incomplète" in _sortie(pont.calculer, _texte(PROBLEME))["erreur"]
+
+
+# ---------------------------------------------------------------- recentrer le jeu
+
+
+def _jeu_decentre() -> dict:
+    """A = 30 (+), B = 29 (−), ± 0,1, limites 0,5 à 1,1 : jeu moyen 1,0, Cpk 0,71."""
+    return {
+        "condition": {"nom": "J", "jmin": 0.5, "jmax": 1.1},
+        "reglages": {"kSigma": 3, "tref": 20, "modeT": "uniforme", "tservice": 20},
+        "maillons": [
+            {"nom": "A", "sens": "+", "cote": 30.0, "es": 0.1, "ei": -0.1},
+            {"nom": "B", "sens": "-", "cote": 29.0, "es": 0.1, "ei": -0.1},
+        ],
+    }
+
+
+def test_apercu_donne_le_verdict_statistique_et_les_parts_de_variance():
+    p = _jeu_decentre()
+    p["condition"].update(jmin=0.85, jmax=1.15)
+    # Pire des cas 0,8 à 1,2 : hors limites ; σ = 0,1·√2/3, ± 3σ = 0,1414 autour de 1,0 : le statistique tient
+    r = _sortie(pont.apercu, _texte(p))
+    assert r["pireCas"]["niveau"] == "erreur"
+    assert r["statistique"]["niveau"] == "succes" and "statistique ± 3 σ : conforme" in r["statistique"]["texte"].lower()
+    assert r["partsVariance"] == pytest.approx([50.0, 50.0]) and len(r["partsVariance"]) == 2
+
+
+def test_apercu_parts_de_variance_somment_a_cent_et_suivent_les_maillons():
+    p = _jeu_decentre()
+    p["maillons"][1].update(es=0.3, ei=-0.3)  # B plus large : 9 fois la variance de A
+    r = _sortie(pont.apercu, _texte(p))
+    assert r["partsVariance"] == pytest.approx([10.0, 90.0]) and sum(r["partsVariance"]) == pytest.approx(100.0)
+
+
+def test_apercu_statistique_non_conforme_et_sans_limite():
+    p = _jeu_decentre()
+    p["condition"].update(jmin=0.95, jmax=1.05)
+    assert _sortie(pont.apercu, _texte(p))["statistique"]["niveau"] == "erreur"
+    p["condition"].update(jmin="", jmax="")
+    assert _sortie(pont.apercu, _texte(p))["statistique"]["niveau"] == "info"
+
+
+def test_apercu_refuse_sans_statistique_ni_parts():
+    r = _sortie(pont.apercu, _texte(_avec(lambda p: p["maillons"][0].update(cote=1e30))))
+    assert r["statistique"] is None and r["partsVariance"] is None
+
+
+def test_recentrer_propose_le_decalage_de_b():
+    r = _sortie(pont.recentrer, _texte(_jeu_decentre()))
+    b = next(x for x in r["propositions"] if x["nom"] == "B")
+    assert b["nouvelleCote"] == pytest.approx(29.2) and b["indice"] == 1
+    assert "« B » de +0,2 mm" in b["texte"] and "0,71 → 2,12" in b["texte"]
+
+
+def test_recentrer_rien_avec_une_seule_limite_ou_un_jeu_centre():
+    sans_max = _jeu_decentre()
+    sans_max["condition"]["jmax"] = ""
+    assert _sortie(pont.recentrer, _texte(sans_max)) == {"propositions": []}
+    centre = _jeu_decentre()
+    centre["condition"].update(jmin=0.5, jmax=1.5)
+    assert _sortie(pont.recentrer, _texte(centre)) == {"propositions": []}
+
+
+def test_recentrer_rien_si_le_verdict_est_bon_et_le_cpk_a_la_cible():
+    large = _jeu_decentre()
+    large["condition"].update(jmin=-5.0, jmax=7.0)  # pire des cas tenu, Cpk très haut, jeu non centré
+    assert _sortie(pont.recentrer, _texte(large)) == {"propositions": []}
+
+
+def test_recentrer_signale_la_deuxieme_condition_et_refuse_une_cote_demesuree():
+    deux = _jeu_decentre()
+    deux["condition"] = {"nom": "J2", "jmin": 0.6, "jmax": 1.4}
+    r = _sortie(pont.recentrer, _texte(_jeu_decentre()), _texte(deux), "[0, 1]")
+    b = next(x for x in r["propositions"] if x["nom"] == "B")
+    assert b["degrade"] and "« J2 »" in b["texte"]
+    trop = _jeu_decentre()
+    trop["maillons"][0]["cote"] = 1e30
+    assert "10¹⁸" in _sortie(pont.recentrer, _texte(trop))["erreur"]
+
+
+# ---------------------------------------------------------------- champ « Tolérance » du tableau
+
+
+def test_tolerance_lire_par_le_pont():
+    assert _sortie(pont.toleranceLire, "H7", 40) == {"genre": "iso", "iso": "H7"}
+    assert _sortie(pont.toleranceLire, "+0,1/-0,02", "") == {"genre": "ecarts", "es": 0.1, "ei": -0.02}
+    assert _sortie(pont.toleranceLire, "", 40) == {"genre": "vide"}
+    assert "n'est pas une tolérance" in _sortie(pont.toleranceLire, "abc", 40)["erreur"]
+    assert "doit être au moins égal" in _sortie(pont.toleranceLire, "-0,1/0,1", 40)["erreur"]
+    assert "hors des tables" in _sortie(pont.toleranceLire, "H77", 40)["erreur"]
+
+
+# valeurs sûres ISO 286 (cote, saisie du champ, ES, EI en mm) : la page lit le texte, puis demande les écarts de la désignation à la cote du maillon.
+# 30 mm est dans la plage 18-30 (IT8 = 33 µm) ; +0,039 est la valeur de la plage suivante (> 30 à 50).
+ECARTS_SURS = [
+    (20, "H8", 0.033, 0.0),
+    (30, "H8", 0.033, 0.0),
+    (31, "H8", 0.039, 0.0),
+    (50, "H7", 0.025, 0.0),
+    (50, "g6", -0.009, -0.025),
+    (20, "js6", 0.0065, -0.0065),
+]
+
+
+@pytest.mark.parametrize("cote,saisie,es,ei", ECARTS_SURS)
+@pytest.mark.parametrize("decor", ["{}", "{} ", " {}", "  {}  ", "{} mm"])
+def test_tolerance_ecarts_exacts_avec_espaces(cote, saisie, es, ei, decor):
+    texte = decor.format(saisie)
+    lu = _sortie(pont.toleranceLire, texte, cote)
+    assert lu == {"genre": "iso", "iso": saisie}  # l'espace en trop ne change rien à la désignation
+    e = _sortie(pont.isoEcarts, lu["iso"], cote)
+    assert e == {"es": pytest.approx(es, abs=1e-12), "ei": pytest.approx(ei, abs=1e-12)}  # aucun arrondi à 0,1 mm
+
+
+def test_tolerance_espace_dans_la_designation():
+    assert _sortie(pont.toleranceLire, "h 8", 30) == {"genre": "iso", "iso": "h8"}
+    assert _sortie(pont.toleranceLire, "H 8", 30) == {"genre": "iso", "iso": "H8"}
+    e = _sortie(pont.isoEcarts, "h8", 30)  # arbre h8 : 0 / −33 µm
+    assert (e["es"], e["ei"]) == (0.0, -0.033)
+
+
+def test_tolerance_saisie_incomplete_refusee_sans_ecraser():
+    # « H » seul : refus clair (la page ne l'affiche pas pendant la frappe et garde ES et EI)
+    assert "n'est pas une tolérance" in _sortie(pont.toleranceLire, "H", 30)["erreur"]
+    assert "n'est pas une tolérance" in _sortie(pont.toleranceLire, "H ", 30)["erreur"]
+
+
+def test_ecarts_rotulage_et_arbre_alesage_gardent_la_precision():
+    assert pont._ecartMm(0.0065) == ("+0,0065", "+0,0065")
+    assert pont._ecartMm(-0.025) == ("−0,025", "-0,025")
+    assert pont._ecartMm(0.033) == ("+0,033", "+0,033")
+    assert pont._ecartMm(0.0) == ("0", "0")
+
+
+# ---------------------------------------------------------------- bloc « pieces » du fichier d'étude
+
+PIECES = {
+    "cotes": [{"piece": "Carter", "de": "a", "vers": "b", "cote": "100,0", "es": "0,05", "ei": "-0,05", "loi": "normale", "nom": "Carter", "lien": 0}],
+    "contacts": [],
+    "depart": "Carter.a",
+    "arrivee": "Carter.b",
+    "choix": 0,
+}
+
+
+def test_sauver_ecrit_les_pieces_et_ouvrir_les_rend():
+    avec = _avec(lambda p: p.update(pieces=PIECES, couleur="rouge"))
+    fichier = _sortie(pont.sauver, _texte(avec))["contenu"]
+    d = json.loads(fichier)
+    assert d["probleme"]["pieces"] == PIECES and "couleur" not in d["probleme"]  # clés inconnues toujours retirées
+    assert _sortie(pont.ouvrir, fichier)["probleme"]["pieces"] == PIECES
+
+
+def test_sauver_sans_pieces_ou_avec_bloc_vide_ne_change_pas_le_fichier():
+    sans = _sortie(pont.sauver, _texte(PROBLEME))["contenu"]
+    assert "pieces" not in json.loads(sans)["probleme"]
+    assert _sortie(pont.sauver, _texte(_avec(lambda p: p.update(pieces=None))))["contenu"] == sans
+    assert _sortie(pont.sauver, _texte(_avec(lambda p: p.update(pieces={}))))["contenu"] == sans
+    assert _sortie(pont.ouvrir, sans)["probleme"] == _sortie(pont.ouvrir, sans)["probleme"] and "pieces" not in _sortie(pont.ouvrir, sans)["probleme"]
+
+
+def test_sauver_refuse_des_pieces_invalides_avec_un_message_clair():
+    r = _sortie(pont.sauver, _texte(_avec(lambda p: p.update(pieces={**PIECES, "cotes": [{"piece": "x" * 201}]}))))
+    assert "trop long" in r["erreur"] and "pieces" in r["erreur"]
+    r = _sortie(pont.sauver, _texte(_avec(lambda p: p.update(pieces={**PIECES, "cotes": [{"loi": "normale"}] * 201}))))
+    assert "200 au plus" in r["erreur"]
+
+
+def test_pieces_jamais_dans_le_calcul_ni_les_autres_fonctions():
+    """_nettoyer ne garde les pièces que pour le fichier d'étude : calcul, aperçu, mécanisme et export les ignorent."""
+    t = _texte(_avec(lambda p: p.update(pieces=PIECES)))
+    assert "pieces" not in pont._nettoyer(json.loads(t))
+    assert "pieces" not in pont._nettoyer(json.loads(t), garderCartouche=True)
+    assert pont._nettoyer(json.loads(t), garderPieces=True)["pieces"] == PIECES
+    t0 = _texte(PROBLEME)
+    assert pont.calculer(t) == pont.calculer(t0) and pont.apercu(t) == pont.apercu(t0)  # mêmes résultats, avec ou sans pièces
+    assert "pieces" not in _sortie(pont.mecaChaine, t)["probleme"]
+
+
+# ---------------------------------------------------------------- page « Rotulage d'une liaison »
+
+
+def _liaison(designation: str, d: float = 50) -> dict:
+    return _sortie(pont.rotulageLiaison, json.dumps({"mode": "iso", "designation": designation, "diametre": d, "longueur": 25, "dessin": "maxi"}))
+
+
+def test_rotulageEcartsIso():
+    r = _liaison("H7/g6")
+    assert r["erreur"] is None and r["correction"] == "" and r["choix"] == [["H", 7], ["g", 6]]
+    al, ar = r["ecarts"]
+    assert (al["es"]["texte"], al["ei"]["texte"], al["es"]["nom"]) == ("+0,025", "0", "ES")
+    assert (ar["es"]["texte"], ar["ei"]["texte"], ar["es"]["copie"], ar["es"]["nom"]) == ("−0,009", "−0,025", "-0,009", "es")
+    assert al["diametre"] == "à Ø 50 mm"
+
+
+def test_rotulageAjustementInexistantCorrige():
+    r = _liaison("H7/j16")
+    assert r["erreur"] is None
+    assert r["correction"] == "j16 n'existe pas : j est défini pour les qualités 5 à 8. Remplacé par j7."
+    assert r["choix"] == [["H", 7], ["j", 7]]
+    assert _liaison("J16/g6")["choix"][0] == ["J", 8]
+
+
+def test_rotulageCoteHorsTablesNonCorrigee():
+    assert "hors des tables" in _liaison("H7/g6", 1e6)["erreur"]

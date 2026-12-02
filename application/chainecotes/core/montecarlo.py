@@ -13,7 +13,7 @@ import math
 
 import numpy as np
 
-from chainecotes.core.chaine import TOL_COMPARAISON, capabilites
+from chainecotes.core.chaine import TOL_COMPARAISON, capabilites, sansLimite
 
 N_DEFAUT = 200_000
 GRAINE_DEFAUT = 1
@@ -24,7 +24,8 @@ def simulerMonteCarlo(res: dict, n: int = N_DEFAUT, graine: int = GRAINE_DEFAUT)
 
     Entrées : res (sortie de solveurChaine), n (nombre de tirages), graine (entier, générateur numpy PCG64).
     Sortie : dict J (np.ndarray float64 des jeux, mm), n, graine, moyenne, ecartType (mm), nHors (tirages hors
-    [jmin ; jmax]), tauxHors (fraction), ppm, resolutionPpm (10⁶/n), cp, cpk (calculés sur les tirages),
+    [jmin ; jmax]), tauxHors (fraction), ppm, resolutionPpm (10⁶/n), bornePpm95 (borne unilatérale exacte à 95 % du
+    taux quand aucun tirage ne sort, nan sinon ou sans limite), cp, cpk (calculés sur les tirages),
     quantiles (dict 0.135 %, 50 %, 99.865 % en mm).
     """
     n = int(n)
@@ -51,16 +52,20 @@ def simulerMonteCarlo(res: dict, n: int = N_DEFAUT, graine: int = GRAINE_DEFAUT)
     ecart = float(J.std(ddof=1)) if n > 1 else 0.0
     cap = capabilites(moyenne, ecart, c["jmin"], c["jmax"])
     q = np.quantile(J, [0.00135, 0.5, 0.99865]) if n else [math.nan] * 3
+    nHors = int(hors.sum())
+    # Aucun rebut : le taux p vérifie (1 − p)ⁿ ≥ 5 %
+    borne = 1e6 * (1 - 0.05 ** (1 / n)) if n and nHors == 0 and not sansLimite(c) else math.nan
     return {
         "J": J,  # float64 : float32 (7 chiffres) écrase la dispersion des jeux de grande valeur absolue
         "n": n,
         "graine": graine,
         "moyenne": moyenne,
         "ecartType": ecart,
-        "nHors": int(hors.sum()),
+        "nHors": nHors,
         "tauxHors": float(hors.mean()) if n else math.nan,
         "ppm": 1e6 * float(hors.mean()) if n else math.nan,
         "resolutionPpm": 1e6 / n if n else math.nan,
+        "bornePpm95": borne,
         "cp": cap["cp"],
         "cpk": cap["cpk"],
         "quantiles": {"bas": float(q[0]), "mediane": float(q[1]), "haut": float(q[2])},

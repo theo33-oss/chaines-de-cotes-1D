@@ -7,7 +7,8 @@ import pytest
 
 from chainecotes.core import iso286
 from chainecotes.core.errors import ErreurChaine
-from chainecotes.core.inverse import CRITERES, repartirTolerances
+from chainecotes.core.chaine import solveurChaine
+from chainecotes.core.inverse import CRITERES, recentrerJeu, repartirTolerances
 from chainecotes.services.exemples import chargerExemple
 
 EXEMPLE = "ajustements_h7_h6_n7"
@@ -91,3 +92,128 @@ def test_erreur_budget_consomme():
     with pytest.raises(ErreurChaine) as e:
         repartirTolerances(_probleme(), "egale", "pire_cas", figes=[0])
     assert e.value.identifiant == "Chaine:Inverse:budget"
+
+
+# ---------------------------------------------------------------- recentrer le jeu (décalage d'un nominal)
+
+
+def _deux_maillons(**plus) -> dict:
+    """A = 30 (+, ± 0,1), B = 29 (−, ± 0,1), limites 0,5 à 1,1, k = 3 : jeu moyen 1,0, cible 0,8."""
+    p = {
+        "condition": {"nom": "J", "jmin": 0.5, "jmax": 1.1},
+        "reglages": {"kSigma": 3, "tref": 20, "modeT": "uniforme", "tservice": 20},
+        "maillons": [
+            {"nom": "A", "sens": "+", "cote": 30.0, "es": 0.1, "ei": -0.1},
+            {"nom": "B", "sens": "-", "cote": 29.0, "es": 0.1, "ei": -0.1},
+        ],
+    }
+    p.update(plus)
+    return p
+
+
+def test_recentrer_cas_calcule_a_la_main():
+    r = recentrerJeu(_deux_maillons())
+    assert r["cible"] == pytest.approx(0.8)
+    assert r["moyenne"] == pytest.approx(1.0)
+    b = next(p for p in r["propositions"] if p["nom"] == "B")
+    assert b["delta"] == pytest.approx(0.2)
+    assert b["nouvelleCote"] == pytest.approx(29.2)
+    assert b["avant"]["cpk"] == pytest.approx(0.1 / (3 * math.sqrt(2) * 0.1 / 3), rel=1e-9)  # 0,707
+    assert b["avant"]["cpk"] == pytest.approx(0.7071, abs=1e-4)
+    assert b["apres"]["cpk"] == pytest.approx(2.1213, abs=1e-4)
+    assert b["apres"]["jeuMoyen"] == pytest.approx(0.8)
+    assert "« B » de +0,2 mm" in b["texte"] and "0,71 → 2,12" in b["texte"]
+    a = next(p for p in r["propositions"] if p["nom"] == "A")
+    assert a["delta"] == pytest.approx(-0.2)  # A est compté en +
+
+
+def test_recentrer_sans_deux_limites_leve_une_erreur():
+    p = _deux_maillons()
+    p["condition"]["jmax"] = None
+    with pytest.raises(ErreurChaine):
+        recentrerJeu(p)
+
+
+def test_recentrer_rien_si_le_jeu_est_deja_centre():
+    p = _deux_maillons()
+    p["condition"].update(jmin=0.5, jmax=1.5)  # milieu = jeu moyen
+    r = recentrerJeu(p)
+    assert r["propositions"] == [] and r["message"]
+
+
+def test_recentrer_seuil_de_un_dixieme_de_sigma():
+    sigma = 0.1 * math.sqrt(2) / 3
+    p = _deux_maillons()
+    p["condition"].update(jmin=1.0 - 0.09 * sigma - 0.5, jmax=1.0 - 0.09 * sigma + 0.5)  # écart 0,09 σ : rien
+    assert recentrerJeu(p)["propositions"] == []
+    p["condition"].update(jmin=1.0 - 0.2 * sigma - 0.5, jmax=1.0 - 0.2 * sigma + 0.5)  # écart 0,2 σ : proposé
+    assert recentrerJeu(p)["propositions"]
+
+
+def test_recentrer_ecarte_iso_et_tolerance_generale_par_defaut():
+    p = _deux_maillons()
+    p["maillons"][1].update(iso="h7", cote=29.0)
+    r = recentrerJeu(p)
+    assert [x["nom"] for x in r["propositions"]] == ["A"]
+    assert r["ecartes"][0]["motif"] == "désignation ISO"
+    p["maillons"][1]["iso"] = "29 h7"  # désignation qui écrit la cote : jamais proposée, même sur demande
+    assert [x["nom"] for x in recentrerJeu(p, inclure_normalises=True)["propositions"]] == ["A"]
+
+
+def test_recentrer_iso_sans_cote_recalcule_le_palier():
+    """Avec la désignation « H7 », le décalage change l'IT si la cote passe un palier ISO : le solveur le recalcule."""
+    p = _deux_maillons()
+    p["maillons"][0].update(cote=29.9, iso="H7", es=None, ei=None)
+    p["maillons"][1].update(cote=29.0, iso="h6", es=None, ei=None)
+    p["condition"].update(jmin=1.0, jmax=1.4)
+    r = recentrerJeu(p, inclure_normalises=True)
+    a = next(x for x in r["propositions"] if x["nom"] == "A")
+    assert a["nouvelleCote"] > 30.0  # A passe du palier 18-30 au palier 30-50
+    reel = solveurChaine({**p, "maillons": [{**p["maillons"][0], "cote": a["nouvelleCote"]}, p["maillons"][1]]})
+    assert reel["IT"][0] == pytest.approx(iso286.toleranceIT(a["nouvelleCote"], 7) / 1000)
+    assert a["apres"]["jeuMoyen"] == pytest.approx(reel["CF_moy"])
+    assert a["apres"]["jeuMoyen"] != pytest.approx(r["cible"], abs=1e-4)  # le palier a déplacé le jeu moyen
+
+
+def test_recentrer_maillon_a_moyenne_mesuree_ecarte():
+    p = _deux_maillons()
+    p["maillons"][1]["moyenne_reelle"] = 29.05
+    r = recentrerJeu(p)
+    assert [x["nom"] for x in r["propositions"]] == ["A"]
+    assert "moyenne mesurée" in r["ecartes"][0]["motif"]
+
+
+def test_recentrer_thermique_recalcule_avec_le_coefficient_en_service():
+    p = _deux_maillons()
+    p["reglages"].update(tservice=120)
+    p["maillons"][0].update(alpha=23.0)  # l'aluminium dilate : le coefficient de A vaut 1 + α·ΔT
+    r = recentrerJeu(p)
+    a = next(x for x in r["propositions"] if x["nom"] == "A")
+    reel = solveurChaine({**p, "maillons": [{**p["maillons"][0], "cote": a["nouvelleCote"]}, p["maillons"][1]]})
+    assert reel["CF_moy"] == pytest.approx(r["cible"], abs=1e-3)
+    assert a["apres"]["jeuMoyen"] == pytest.approx(reel["CF_moy"])
+
+
+def test_recentrer_effet_sur_la_deuxieme_condition():
+    p = _deux_maillons()
+    autre = _deux_maillons()
+    autre["condition"] = {"nom": "J2", "jmin": 0.6, "jmax": 1.4}  # jeu moyen 1,0 : B plus long l'écarte du milieu
+    r = recentrerJeu(p, autre={"probleme": autre, "correspondance": [0, 1]})
+    b = next(x for x in r["propositions"] if x["nom"] == "B")
+    assert b["autre"]["nom"] == "J2"
+    assert b["autre"]["apres"]["jeuMoyen"] == pytest.approx(0.8)
+    assert b["autre"]["degrade"]
+    assert "« J2 » : Cpk" in b["texte"] and "jeu plus mauvais" in b["texte"]
+    seul = recentrerJeu(p, autre={"probleme": autre, "correspondance": [0, None]})
+    assert next(x for x in seul["propositions"] if x["nom"] == "B")["autre"] is None
+
+
+def test_recentrage_ecarte_les_maillons_geometriques():
+    """Une zone de tolérance géométrique n'a pas de cote nominale à décaler."""
+    from chainecotes.core.geometrie import maillonGeometrique
+
+    p = _deux_maillons(condition={"nom": "J", "jmin": 0.8, "jmax": 1.4})
+    p["maillons"].append(maillonGeometrique("planeite", 0.05, "+", nom="Planéité"))
+    r = recentrerJeu(p)
+    assert all(x["nom"] != "Planéité" for x in r["propositions"])
+    assert any(x["nom"] == "Planéité" and "géométrique" in x["motif"] for x in r["ecartes"])

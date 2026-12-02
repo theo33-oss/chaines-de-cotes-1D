@@ -136,6 +136,16 @@ def test_triangulaire_nom_de_loi_insensible_a_la_casse_et_avertissement():
     assert not any("Loi non normale" in t for t in textes)
 
 
+def test_avertissement_dominant_non_normal_et_chaine_courte():
+    textes = calculerChaine(_probleme(lois=("uniforme", "normale", "normale")), n=1000)["avertissements"]
+    (texte,) = [t for t in textes if "Loi non normale" in t]
+    assert "de loi uniforme" in texte and "% de la variance" in texte and "moins de 4 maillons" in texte
+    p = _probleme(lois=("uniforme",) * 3)
+    p["maillons"] += [dict(p["maillons"][1], nom=n) for n in ("D", "E", "F")]
+    (texte,) = [t for t in calculerChaine(p, n=1000)["avertissements"] if "Loi non normale" in t]
+    assert "% de la variance" not in texte and "moins de 4" not in texte
+
+
 def test_loi_inconnue_refusee():
     with pytest.raises(ErreurChaine):
         solveurChaine(_probleme(lois=("gaussienne", "normale", "normale")))

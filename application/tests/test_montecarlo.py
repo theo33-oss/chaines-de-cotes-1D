@@ -7,6 +7,7 @@ import pytest
 
 from chainecotes.core.chaine import capabilites, solveurChaine
 from chainecotes.core.montecarlo import simulerMonteCarlo
+from chainecotes.core.nombres import ppmLisible, ppmSimule
 from chainecotes.services.exemples import chargerExemple
 
 N = 200_000
@@ -60,6 +61,31 @@ def test_ppm_nul_si_tout_dans_les_limites():
     mc = simulerMonteCarlo(r, 20_000, 1)
     assert mc["nHors"] == 0 and mc["ppm"] == 0
     assert mc["resolutionPpm"] == pytest.approx(1e6 / 20_000)
+
+
+@pytest.mark.parametrize(("n", "borne"), [(10_000, 299.5), (100_000, 29.96), (200_000, 14.98)])
+def test_borne_95_sans_rebut(n, borne):
+    p = chargerExemple("validation_100_40_59")
+    for m in p["maillons"]:
+        m["loi"] = "uniforme"
+    r = solveurChaine(p)
+    r["condition"] = {"nom": "Jeu J", "jmin": r["CF_min"], "jmax": r["CF_max"]}
+    mc = simulerMonteCarlo(r, n, 1)
+    assert mc["nHors"] == 0
+    assert mc["bornePpm95"] == pytest.approx(borne, rel=5e-4)
+    if n == 100_000:
+        assert ppmSimule(mc) == "< 30 ppm (0 rebut sur 100 000, confiance 95 %)"
+        assert ppmSimule(mc, False) == "< 30 (0 rebut sur 100 000, confiance 95 %)"
+
+
+def test_pas_de_borne_avec_rebut_ou_sans_limite(res):
+    r = dict(res, condition={"nom": "Jeu J", "jmin": res["CF_moy"], "jmax": math.inf})
+    mc = simulerMonteCarlo(r, 1000, 1)
+    assert mc["nHors"] > 0 and math.isnan(mc["bornePpm95"])
+    assert ppmSimule(mc) == ppmLisible(mc["ppm"])
+    r["condition"] = {"nom": "Jeu J", "jmin": -math.inf, "jmax": math.inf}
+    mc = simulerMonteCarlo(r, 1000, 1)
+    assert math.isnan(mc["bornePpm95"]) and ppmSimule(mc) == "—"
 
 
 def test_cp_cpk_coherents(res):

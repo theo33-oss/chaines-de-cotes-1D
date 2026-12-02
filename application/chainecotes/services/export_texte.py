@@ -6,7 +6,7 @@ streamlit ni plotly.
 
 import math
 
-from chainecotes.core.nombres import fr, ppmLisible
+from chainecotes.core.nombres import fr, ppmLisible, ppmSimule
 from chainecotes.services.conclusion import conclusionEtude
 
 CONSIGNE_IA = (
@@ -79,9 +79,10 @@ def texteEtude(bundle: dict) -> str:
         L.append(f"Cp : {fr(v['cp'], '.3f')} ; Cpk : {fr(v['cpk'], '.3f')} ; hors tolérance (formule normale) : {_ppm(v['ppm'])}")
     mc = bundle.get("mc")
     if mc:
+        taux = ppmSimule(mc) if mc["nHors"] == 0 else _ppm(mc["ppm"])
         L.append(
             f"Monte-Carlo ({int(mc['n'])} tirages, graine {mc['graine']}) : moyenne {_mm(mc['moyenne'])} mm, "
-            f"σ {fr(mc['ecartType'], '.5f')} mm" + ("" if sansLimite else f", hors tolérance {_ppm(mc['ppm'])}")
+            f"σ {fr(mc['ecartType'], '.5f')} mm" + ("" if sansLimite else f", hors tolérance {taux}")
         )
     c = conclusionEtude(bundle)
     L += ["", "CONCLUSION", c["titre"]] + [f"- {t}" for t in c["details"] + c["conseils"]]

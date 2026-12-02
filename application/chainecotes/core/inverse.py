@@ -18,12 +18,13 @@ maillon de réglage est décalé pour amener le jeu moyen au milieu de [Jmin ; J
 """
 
 import math
+import re
 
 import numpy as np
 
 from chainecotes.core import cout as cout_mod
 from chainecotes.core import iso286
-from chainecotes.core.chaine import coefficientSigma, solveurChaine
+from chainecotes.core.chaine import coefficientSigma, solveurChaine, verdicts
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.nombres import fr
 
@@ -254,3 +255,109 @@ def repartirTolerances(
         "message": message,
         **({"cout": cout_info} if cout_info else {}),
     }
+
+
+def _etatJeu(probleme: dict) -> tuple[dict, dict]:
+    """Résout une chaîne et rend (res, chiffres) : Cpk, ppm, jeu moyen et pire des cas tenu ou non."""
+    res = solveurChaine(probleme)
+    v = verdicts(res)
+    return res, {"cpk": float(v["cpk"]), "ppm": float(v["ppm"]), "jeuMoyen": float(res["CF_moy"]), "pireCasOk": bool(v["pireCas"]["ok"])}
+
+
+def _avecCote(probleme: dict, indice: int, cote: float) -> dict:
+    """Copie du problème où la cote nominale du maillon `indice` vaut `cote` (le reste, désignation comprise, est gardé)."""
+    copie = {**probleme, "maillons": [dict(m) for m in probleme["maillons"]]}
+    copie["maillons"][indice]["cote"] = cote
+    return copie
+
+
+def _effetAutreCondition(autre: dict, i: int, cote: float) -> dict | None:
+    """Effet du même décalage sur la 2e cote condition, recalculé avec le solveur ; None si le maillon n'y figure pas."""
+    j = autre["correspondance"][i] if i < len(autre["correspondance"]) else None
+    if j is None:
+        return None
+    try:
+        _, avant = _etatJeu(autre["probleme"])
+        _, apres = _etatJeu(_avecCote(autre["probleme"], j, cote))
+    except ErreurChaine:
+        return None
+    nom = (autre["probleme"].get("condition") or {}).get("nom") or "la 2e condition"
+    pire = avant["pireCasOk"] and not apres["pireCasOk"]
+    baisse = not (math.isnan(avant["cpk"]) or math.isnan(apres["cpk"])) and apres["cpk"] < avant["cpk"] - 1e-9
+    return {"nom": nom, "avant": avant, "apres": apres, "degrade": bool(pire or baisse)}
+
+
+def recentrerJeu(probleme: dict, inclure_normalises: bool = False, autre: dict | None = None) -> dict:
+    """Propose de décaler le nominal d'un maillon pour amener le jeu moyen au milieu de [Jmin ; Jmax], sans toucher aux IT.
+
+    Entrées : probleme (comme solveurChaine ; Jmin et Jmax obligatoires), inclure_normalises (False : les maillons à
+    désignation ISO ou à tolérance générale sont écartés ; True : ceux dont la désignation n'écrit pas la cote, comme
+    « H7 », sont proposés, et le solveur recalcule leur palier ISO), autre (None ou dict probleme, correspondance :
+    la 2e cote condition et, pour chaque maillon de `probleme`, son indice dans `autre["probleme"]` ou None).
+    La moyenne à recentrer est celle du jeu en service (thermique compris) avec les moyennes mesurées des maillons ;
+    le décentrage saisi n'y compte pas : il suit toujours la limite la plus proche et est recalculé à chaque calcul.
+    Rien n'est proposé si l'écart à la cible est inférieur à 0,1 σ du jeu, ni si le Cpk ne monte pas.
+    Sortie : dict cible, moyenne, sigma (mm), avant (cpk, ppm, jeuMoyen, pireCasOk), propositions (liste de dict indice,
+    nom, cote, nouvelleCote, delta (mm, nominal arrondi au µm), avant, apres (recalculés avec le solveur), autre (effet sur
+    la 2e condition ou None), texte), ecartes (liste de dict indice, nom, motif), message (texte si rien à proposer).
+    Erreur : ErreurChaine si la condition n'a pas deux limites finies ou si la saisie est invalide.
+    """
+    res, avant = _etatJeu(probleme)
+    c, n = res["condition"], len(res["Nom"])
+    if not (math.isfinite(c["jmin"]) and math.isfinite(c["jmax"])):
+        raise ErreurChaine(_ID + "limites", "Recentrer le jeu demande Jmin et Jmax (deux limites finies).")
+    cible = (c["jmin"] + c["jmax"]) / 2
+    moyenne = float(res["CF_moy"] + res["decalage_reel"])
+    sigma = float(res["CF_sigma"])
+    sortie = {"cible": cible, "moyenne": moyenne, "sigma": sigma, "avant": avant, "propositions": [], "ecartes": [], "message": ""}
+    if not sigma > 0:
+        sortie["message"] = "Les tolérances sont nulles : le jeu n'a pas de dispersion à centrer."
+        return sortie
+    if abs(cible - moyenne) < 0.1 * sigma:
+        sortie["message"] = "Le jeu est déjà centré entre les deux limites."
+        return sortie
+    for i, m in enumerate(res["maillons"]):
+        motif = ""
+        if m["moyenne_reelle"] is not None:
+            motif = "moyenne mesurée : sa cote nominale n'agit pas sur le jeu réel"
+        elif m.get("geometrie"):
+            motif = "tolérance géométrique : pas de cote nominale"
+        elif abs(res["coef"][i]) <= 1e-9:
+            motif = "sans effet sur le jeu"
+        elif m["iso"] and (not inclure_normalises or re.match(r"\s*\d", m["iso"])):
+            motif = "désignation ISO"
+        elif m["origine"] and not inclure_normalises:
+            motif = "tolérance générale"
+        if motif:
+            sortie["ecartes"].append({"indice": i, "nom": m["nom"], "motif": motif})
+            continue
+        delta = round((cible - moyenne) / float(res["coef"][i]), 3)
+        nouvelle = round(float(res["Cote"][i]) + delta, 6)
+        if delta == 0 or nouvelle < 0:
+            sortie["ecartes"].append({"indice": i, "nom": m["nom"], "motif": "cote nulle ou négative après décalage" if nouvelle < 0 else "décalage nul"})
+            continue
+        try:
+            _, apres = _etatJeu(_avecCote(probleme, i, nouvelle))
+        except ErreurChaine as e:
+            sortie["ecartes"].append({"indice": i, "nom": m["nom"], "motif": e.message})
+            continue
+        if not apres["cpk"] > avant["cpk"] + 1e-9:
+            sortie["ecartes"].append({"indice": i, "nom": m["nom"], "motif": "le Cpk n'augmente pas"})
+            continue
+        texte = (
+            f"Décaler le nominal de « {m['nom']} » de {fr(delta, '+.3f').rstrip('0').rstrip(',').replace('-', '−')} mm centre le jeu : "
+            f"Cpk {fr(avant['cpk'], '.2f')} → {fr(apres['cpk'], '.2f')}, sans resserrer de tolérance."
+        )
+        effet = _effetAutreCondition(autre, i, nouvelle) if autre else None
+        if effet:
+            texte += (
+                f" Sur « {effet['nom']} » : Cpk {fr(effet['avant']['cpk'], '.2f')} → {fr(effet['apres']['cpk'], '.2f')}"
+                f"{' (jeu plus mauvais)' if effet['degrade'] else ''}."
+            )
+        sortie["propositions"].append(
+            {"indice": i, "nom": m["nom"], "cote": float(res["Cote"][i]), "nouvelleCote": nouvelle, "delta": delta,
+             "avant": avant, "apres": apres, "autre": effet, "texte": texte}
+        )  # fmt: skip
+    if not sortie["propositions"]:
+        sortie["message"] = "Aucun maillon ne permet de recentrer le jeu sans toucher à sa désignation ou à sa tolérance."
+    return sortie

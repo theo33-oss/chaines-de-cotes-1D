@@ -13,7 +13,7 @@ import math
 from chainecotes.core.chaine import sansLimite
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.montecarlo import GRAINE_DEFAUT
-from chainecotes.core.nombres import fr, ppmLisible, versTableur
+from chainecotes.core.nombres import fr, ppmLisible, ppmSimule, versTableur
 from chainecotes.services.calcul import calculerChaine
 from chainecotes.services.mecanisme import TIRAGES_PAR_CHAINE_MINI, TIRAGES_TOTAUX_MAX
 
@@ -118,10 +118,8 @@ def _cases(bundle: dict) -> dict[str, tuple[str, float | None]]:
         part = d["partVariance"] if sigma > 0 else None
     if mc is None:
         ppmMc = (_VIDE, None)
-    elif mc["nHors"] == 0:
-        ppmMc = (f"< {ppmLisible(mc['resolutionPpm'], False)}", 0.0)
     else:
-        ppmMc = (ppmLisible(mc["ppm"], False), _fini(mc["ppm"]))
+        ppmMc = (ppmSimule(mc, False), _fini(mc["ppm"]))
     ppm = _fini(v["ppm"])
     return {
         "jminExige": _nombre(c["jmin"], ".4f"),

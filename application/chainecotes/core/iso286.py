@@ -212,3 +212,29 @@ def lireDesignation(texte: str, cote: float | None = None, arrondiJs: bool = Fal
         "plage": r["plage"],
         "avertissement": avertissement if not arrondiJs else "",
     }
+
+
+def plusProche(lettre: str, q: int, cote: float) -> tuple[str, int] | None:
+    """Désignation valide la plus proche de « lettre + qualité » à une cote (quand elle n'existe pas dans l'ISO 286).
+
+    Entrées : lettre (a à zc, A à ZC, js, JS), q (qualité), cote (mm). On garde la position et on prend la qualité
+    valide la plus proche (à égalité, la plus petite) ; si aucune qualité n'existe pour cette position à cette cote,
+    la position la plus proche dans la liste, avec la qualité demandée puis la plus proche.
+    Sortie : (lettre, qualité), ou None si rien n'existe (cote hors tables). Une désignation déjà valide est rendue telle quelle.
+    """
+    liste = LETTRES_ALESAGE if lettre.isupper() else LETTRES_ARBRE
+    base = liste.index(lettre) if lettre in liste else 0
+
+    def existe(l: str, k: int) -> bool:
+        try:
+            lireDesignation(f"{l}{k}", cote)
+            return True
+        except ErreurChaine:
+            return False
+
+    positions = sorted(range(len(liste)), key=lambda i: (abs(i - base), i))
+    for i in positions:
+        for k in sorted(QUALITES, key=lambda k: (abs(k - q), k)):
+            if existe(liste[i], k):
+                return liste[i], k
+    return None

@@ -214,7 +214,7 @@ def rotulageAjustement(designation: str, cote: float, longueur: float) -> dict:
 
     Entrées : designation, cote (diamètre nominal, mm), longueur (L, mm).
     Sortie : dict de rotulageJeux (diametre = cote nominale, utilisée pour L/D ; les angles exacts prennent les
-    alésages limites) complété de designation, cote, jeuMini, jeuMaxi (mm), nature, avertissement.
+    alésages limites) complété de designation, cote, jeuMini, jeuMaxi (mm), nature, avertissement, alesage et arbre (écarts es, ei en mm).
     Erreur : ErreurChaine (désignation ou cote hors des tables, longueur ≤ 0).
     """
     a = detailAjustement(designation, cote)
@@ -222,4 +222,4 @@ def rotulageAjustement(designation: str, cote: float, longueur: float) -> dict:
     # jeu mini : plus petit alésage avec plus gros arbre ; jeu maxi : l'inverse
     res["mini"] = angleRotulage(a["jeuMini"], longueur, a["Dmini"])
     res["maxi"] = angleRotulage(a["jeuMaxi"], longueur, a["Dmaxi"])
-    return {**res, **{k: a[k] for k in ("designation", "cote", "jeuMini", "jeuMaxi", "nature", "avertissement")}}
+    return {**res, **{k: a[k] for k in ("designation", "cote", "jeuMini", "jeuMaxi", "nature", "avertissement", "alesage", "arbre")}}

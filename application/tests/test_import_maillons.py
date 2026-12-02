@@ -10,6 +10,7 @@ from chainecotes.core.errors import ErreurChaine
 from chainecotes.services.exemples import chargerExemple
 from chainecotes.services.feuille_chaine import exporterFeuilleChaine
 from chainecotes.services.import_maillons import MODELE_CSV, lireMaillons
+from chainecotes.services.tolerance import lireTolerance
 
 COLLE = (
     "Maillon\tSens\tCote nominale (mm)\tISO 286\tES (mm)\tEI (mm)\tLoi\n"
@@ -92,3 +93,55 @@ def test_limite_de_maillons():
     lignes = "Cote;ES;EI\n" + "5;0,1;-0,1\n" * 201
     with pytest.raises(ErreurChaine, match="Trop de maillons"):
         lireMaillons(lignes)
+
+
+# ---------------------------------------------------------------- champ « Tolérance » unique
+
+
+@pytest.mark.parametrize(
+    ("texte", "attendu"),
+    [
+        ("H7", {"genre": "iso", "iso": "H7"}),
+        ("g6", {"genre": "iso", "iso": "g6"}),
+        ("js5", {"genre": "iso", "iso": "js5"}),
+        (" JS 7 ", {"genre": "iso", "iso": "JS7"}),
+        ("±0,1", {"genre": "ecarts", "es": 0.1, "ei": -0.1}),
+        ("+/-0.1", {"genre": "ecarts", "es": 0.1, "ei": -0.1}),
+        ("± 0,05 mm", {"genre": "ecarts", "es": 0.05, "ei": -0.05}),
+        ("+0,1/-0,02", {"genre": "ecarts", "es": 0.1, "ei": -0.02}),
+        ("+0.1 -0.02", {"genre": "ecarts", "es": 0.1, "ei": -0.02}),
+        ("+0,1-0,02", {"genre": "ecarts", "es": 0.1, "ei": -0.02}),
+        ("0/-0,05", {"genre": "ecarts", "es": 0.0, "ei": -0.05}),
+        ("+0,05 / 0", {"genre": "ecarts", "es": 0.05, "ei": 0.0}),
+        ("−0,01 / −0,03", {"genre": "ecarts", "es": -0.01, "ei": -0.03}),
+        ("", {"genre": "vide"}),
+        ("   ", {"genre": "vide"}),
+        (None, {"genre": "vide"}),
+    ],
+)
+def test_tolerance_reconnue(texte, attendu):
+    assert lireTolerance(texte) == attendu
+
+
+@pytest.mark.parametrize(
+    ("texte", "morceau"),
+    [
+        ("abc", "n'est pas une tolérance"),
+        ("H", "n'est pas une tolérance"),
+        ("0,1", "un seul nombre"),
+        ("+0,1/-0,02/3", "n'est pas une tolérance"),
+        ("-0,02/+0,1", "doit être au moins égal"),
+        ("0,1 0,2", "doit être au moins égal"),
+        ("±", "n'est pas une tolérance"),
+    ],
+)
+def test_tolerance_refusee_avec_phrase_claire(texte, morceau):
+    with pytest.raises(ErreurChaine) as e:
+        lireTolerance(texte)
+    assert morceau in e.value.message
+
+
+def test_tolerance_iso_verifiee_a_la_cote():
+    assert lireTolerance("H7", 40) == {"genre": "iso", "iso": "H7"}
+    with pytest.raises(ErreurChaine):
+        lireTolerance("H77", 40)  # qualité hors des tables

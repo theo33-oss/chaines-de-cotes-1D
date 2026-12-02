@@ -16,7 +16,7 @@ from datetime import datetime
 
 from chainecotes.core.chaine import TOL_COMPARAISON, capabilitesMaillons, estVide, libelleVerdict
 from chainecotes.core.inertiel import verdictBender
-from chainecotes.core.nombres import fr, ppmLisible
+from chainecotes.core.nombres import fr, ppmLisible, ppmSimule
 from chainecotes.services.cartouche import REVISIONS, lignesCartouche, revisions
 from chainecotes.services.conclusion import conclusionEtude
 from chainecotes.services.projet_io import _neutre
@@ -178,8 +178,10 @@ def _blocsResultats(bundle: dict, complet: bool) -> list[dict]:
         g.append(["Monte-Carlo : moyenne", Nombre(float(mc["moyenne"]), ".5f"), "mm"])
         g.append(["Monte-Carlo : écart-type", Nombre(float(mc["ecartType"]), ".5f"), "mm"])
         if limites:
-            ppm = f"< {fr(mc['resolutionPpm'], '.3g')}" if mc["nHors"] == 0 else Nombre(float(mc["ppm"]), "ppm")
-            g.append(["Monte-Carlo : hors tolérance", ppm, "ppm"])
+            if mc["nHors"] == 0:  # la borne s'écrit en toutes lettres, unité comprise
+                g.append(["Monte-Carlo : hors tolérance", ppmSimule(mc), ""])
+            else:
+                g.append(["Monte-Carlo : hors tolérance", Nombre(float(mc["ppm"]), "ppm"), "ppm"])
     return [methodes, _tableau(["Grandeur", "Valeur", "Unité"], g)]
 
 

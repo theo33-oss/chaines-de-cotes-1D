@@ -28,12 +28,22 @@ def _avertissements(res: dict) -> list[str]:
             textes.append(f"{m['nom']} ({m['materiau']}, {fr(m['tservice'], 'g')} °C) : hors domaine, {m['motif']}.")
     autres = sorted({m["loi"] for m in res["maillons"]} - {"normale"})
     if autres:
-        textes.append(
+        texte = (
             f"Loi non normale utilisée ({', '.join(autres)}) : Cp et Cpk par formule supposent un jeu quasi "
             "normal (théorème central limite) ; avec peu de maillons ou un maillon dominant, ils sont approchés. "
             "Le taux hors tolérance (ppm) est calculé exactement selon la loi de chaque maillon ; la formule "
             "normale n'est donnée qu'à titre indicatif et la simulation Monte-Carlo le recoupe."
         )
+        for loi, mesure, part in zip(res["loi"], res["sigma_reel"], contributions(res), strict=True):
+            # un écart type mesuré suit une loi normale, quelle que soit la loi saisie
+            if loi != "normale" and np.isnan(mesure) and part["partVariance"] > 50:
+                texte += (
+                    f" La cote {part['nom']}, de loi {loi}, porte {fr(part['partVariance'], '.0f')} % "
+                    "de la variance."
+                )
+        if len(res["maillons"]) < 4:
+            texte += " La chaîne a moins de 4 maillons."
+        textes.append(texte)
     if not res["CF_sigma"] > 0:
         textes.append("Toutes les tolérances sont nulles : pas de dispersion, pas de calcul statistique.")
     c = res["condition"]

@@ -57,6 +57,14 @@ _CARTOUCHE["empreinte"] = ("texte", True)  # posée à la validation (services/c
 _REVISION = {cle: ("texte", True) for cle, _ in REVISIONS}
 _REVISION_ETUDE = {cle: ("texte", True) for cle in ("indice", "date", "auteur", "objet")}
 MAX_REVISIONS_ETUDE = 30
+# Bloc facultatif « pieces » : la saisie par pièces de la page web (cotes de pièces, contacts, surfaces du jeu, chaîne choisie).
+# Écrit seulement s'il existe ; le bureau le conserve sans l'utiliser. VERSION reste 1 : un fichier sans pièces est inchangé.
+MAX_PIECES = 200
+_PIECES_COTE = {cle: ("texte_ou_nombre", True) for cle in ("piece", "de", "vers", "cote", "iso", "es", "ei", "nom")}
+_PIECES_COTE["loi"] = ((*LOIS, ""), True)
+_PIECES_COTE["lien"] = ("entier", True)  # rang du maillon de l'étude auquel la cote est reliée
+_PIECES_CONTACT = {"a": ("texte", True), "b": ("texte", True)}
+_PIECES = {"depart": ("texte", True), "arrivee": ("texte", True), "choix": ("entier", True)}
 
 
 def _du(ou: str) -> str:
@@ -111,6 +119,11 @@ def _controleChamp(valeur, genre, videPermis: bool, ou: str) -> None:
             raise _erreur(f"{ou} doit être un texte (reçu {valeur!r}).")
         if len(valeur) > MAX_TEXTE:
             raise _erreur(f"{ou} est trop long ({len(valeur)} caractères, {MAX_TEXTE} au plus).")
+    elif genre == "texte_ou_nombre":  # saisie des pièces : « 0,25 » tel qu'écrit, ou le nombre
+        _controleChamp(valeur, "texte" if isinstance(valeur, str) else "nombre", videPermis, ou)
+    elif genre == "entier":
+        if isinstance(valeur, bool) or not isinstance(valeur, int) or valeur < 0:
+            raise _erreur(f"{ou} doit être un entier positif ou nul (reçu {valeur!r}).")
     elif valeur not in genre:
         permis = ", ".join(f"« {x} »" for x in genre)
         raise _erreur(f"{ou} vaut {valeur!r} ; valeurs permises : {permis}.")
@@ -153,12 +166,28 @@ def _controleCartouche(c) -> None:
         _controleBloc(r, _REVISION, f"la révision {i + 1}")
 
 
+def _controlePieces(b) -> None:
+    """Contrôle le bloc facultatif « pieces » : cotes et contacts (200 au plus), textes courts, nombres finis."""
+    if not isinstance(b, dict):
+        raise _erreur("le bloc « pieces » doit être un dictionnaire.")
+    for cle in ("cotes", "contacts"):
+        if not isinstance(b.get(cle), list):
+            raise _erreur(f"le champ « {cle} » du bloc « pieces » est absent ou n'est pas une liste.")
+        if len(b[cle]) > MAX_PIECES:
+            raise _erreur(f"trop d'éléments dans « {cle} » du bloc « pieces » ({len(b[cle])}, {MAX_PIECES} au plus).")
+    _controleBloc({k: v for k, v in b.items() if k not in ("cotes", "contacts")}, _PIECES, "le bloc « pieces »")
+    for i, c in enumerate(b["cotes"], start=1):
+        _controleBloc(c, _PIECES_COTE, f"la cote {i} du bloc « pieces »")
+    for i, c in enumerate(b["contacts"], start=1):
+        _controleBloc(c, _PIECES_CONTACT, f"le contact {i} du bloc « pieces »")
+
+
 def _controleProbleme(p, ou: str = "le problème") -> None:
     """Contrôle la forme d'un problème : blocs, champs connus, genres, nombre de maillons (ErreurChaine sinon)."""
     if not isinstance(p, dict):
         raise _erreur(f"{ou} est absent ou n'est pas un dictionnaire.")
     for cle in p:
-        if cle not in ("condition", "reglages", "maillons", "cartouche"):
+        if cle not in ("condition", "reglages", "maillons", "cartouche", "pieces"):
             raise _erreur(f"clé inconnue « {cle} » dans {ou}.")
     for cle in ("condition", "reglages", "maillons"):
         if cle not in p:
@@ -167,6 +196,8 @@ def _controleProbleme(p, ou: str = "le problème") -> None:
     _controleBloc(p["reglages"], _REGLAGES, "les réglages")
     if "cartouche" in p:
         _controleCartouche(p["cartouche"])
+    if "pieces" in p:
+        _controlePieces(p["pieces"])
     dec = p["reglages"].get("decentrage")
     if dec is not None and dec < 0:
         raise _erreur(f"le champ « decentrage » des réglages doit être positif ou nul (reçu {dec!r}).")
@@ -197,8 +228,9 @@ def importerProjet(texte: str) -> dict:
     """Relit une étude enregistrée par exporterProjet (ou un simple problème) et contrôle sa forme.
 
     Entrée : texte du fichier JSON.
-    Sortie : dict probleme (dict condition, reglages, maillons et, s'il a été saisi, cartouche) et revisions (liste de
-    dict indice, date, auteur, objet (textes) et probleme ; vide si le fichier n'en a pas).
+    Sortie : dict probleme (dict condition, reglages, maillons et, s'ils existent, cartouche et pieces : la saisie par
+    pièces de la page web, conservée telle quelle) et revisions (liste de dict indice, date, auteur, objet (textes) et
+    probleme ; vide si le fichier n'en a pas).
     Erreur : ErreurChaine avec un message clair si le JSON est illisible, vient d'une autre application ou
     d'une version future, contient une clé inconnue, un bloc absent ou mal typé, plus de 200 maillons, un nombre
     non fini, un décentrage négatif, un sens, une loi (normale, uniforme, triangulaire) ou un mode de
@@ -331,6 +363,7 @@ def _tableaux(bundle: dict) -> "dict[str, pd.DataFrame]":
             ("Hors tolérance simulé", _fini(mc["ppm"]), "ppm"),
             ("Hors tolérance par la formule (loi normale)", _fini(v["ppm"]), "ppm"),
             ("Résolution de la simulation", _fini(mc["resolutionPpm"]), "ppm"),
+            ("Borne à 95 % si aucun rebut", _fini(mc["bornePpm95"]), "ppm"),
             ("Cp simulé", _fini(mc["cp"]), ""),
             ("Cpk simulé", _fini(mc["cpk"]), ""),
             ("Quantile 0,135 %", mc["quantiles"]["bas"], "mm"),

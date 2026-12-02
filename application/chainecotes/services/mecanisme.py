@@ -12,7 +12,7 @@ import math
 from typing import TYPE_CHECKING
 
 from chainecotes.core.errors import ErreurChaine
-from chainecotes.core.nombres import fr, ppmLisible
+from chainecotes.core.nombres import fr, ppmLisible, ppmSimule
 from chainecotes.core.montecarlo import GRAINE_DEFAUT, N_DEFAUT
 from chainecotes.services.calcul import calculerChaine
 from chainecotes.services.projet_io import APPLICATION, exporterProbleme, importerProbleme
@@ -125,7 +125,8 @@ def lignePourBundle(nom: str, bundle: dict) -> dict:
 
     Entrées : nom (texte), bundle (sortie de calculerChaine).
     Sortie : dict nom, jeuMini, jeuMaxi (pire des cas, mm), verdict, horsTolerance (bool), cp, cpk, ppmFormule,
-    ppmMonteCarlo (None si pas de simulation), dominant (maillon de plus grande part de variance, ou du pire
+    ppmMonteCarlo (None si pas de simulation), ppmMonteCarloTexte (ppmSimule, « — » sans simulation),
+    dominant (maillon de plus grande part de variance, ou du pire
     des cas si σ = 0), erreur (None).
     """
     v = bundle["verdicts"]
@@ -144,6 +145,7 @@ def lignePourBundle(nom: str, bundle: dict) -> dict:
         "cpk": _fini(v["cpk"]),
         "ppmFormule": _fini(v["ppm"]),
         "ppmMonteCarlo": _fini(mc["ppm"]) if mc is not None else None,
+        "ppmMonteCarloTexte": ppmSimule(mc, False) if mc is not None else "—",
         "dominant": dominant,
         "erreur": None,
     }
@@ -161,6 +163,7 @@ def ligneErreur(nom: str, message: str) -> dict:
         "cpk": None,
         "ppmFormule": None,
         "ppmMonteCarlo": None,
+        "ppmMonteCarloTexte": "—",
         "dominant": None,
         "erreur": message,
     }
@@ -238,7 +241,7 @@ def colonnesTableauDeBord(lignes: list[dict], seuilCpk: float | None = None) -> 
     if seuilCpk is not None:
         t["Cpk ≥ seuil"] = ["—" if x["cpk"] is None else ("oui" if x["cpk"] >= seuilCpk else "NON") for x in lignes]
     t["ppm (formule)"] = [ppmLisible(x["ppmFormule"], False) for x in lignes]
-    t["ppm (Monte-Carlo)"] = [ppmLisible(x["ppmMonteCarlo"], False) for x in lignes]
+    t["ppm (Monte-Carlo)"] = [x["ppmMonteCarloTexte"] for x in lignes]
     t["Maillon dominant"] = [x["dominant"] or "—" for x in lignes]
     t["Erreur"] = [x["erreur"] or "" for x in lignes]
     return t

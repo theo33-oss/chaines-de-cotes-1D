@@ -109,6 +109,44 @@ def test_symboles_geometriques(ref):
             assert not references and s["famille"] == "forme", s["id"]
 
 
+def test_chaque_symbole_complementaire_a_sa_definition(ref):
+    """Chaque ligne des tableaux « Compléments » de Géométriques a sa définition (bulle au survol) : courte, qui cite sa norme."""
+    groupes = ref["geometriques"]["modificateurs"]["groupes"]
+    cles = []
+    for g in groupes:
+        for m in g["symboles"]:
+            cles.append((g["nom"], m["symbole"]))
+            definition = m.get("definition", "")
+            assert 60 <= len(definition) <= 560, cles[-1]
+            assert definition.count(". ") <= 4 and definition.endswith("."), cles[-1]
+            assert m["norme"] in definition, cles[-1]  # la norme de la colonne « Norme » est rappelée dans la bulle
+            if "exemple" in m:
+                assert m["exemple"].strip() and "\n" not in m["exemple"], cles[-1]
+    assert len(cles) == len(set(cles)) == 28  # T et P existent dans deux groupes : la clé est (groupe, symbole)
+
+
+def test_definitions_branchees_sur_la_page_web():
+    """La page lit la définition dans les données et la pose sur la ligne (jamais en dur dans le HTML ni dans le .csv)."""
+    from pathlib import Path
+
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    js = (docs / "js" / "geometriques.js").read_text(encoding="utf-8")
+    assert "m.definition" in js and "dataset.aide" in js
+    assert "lignes: g.symboles.map((m) => [m.cercle ? entouree(m.symbole) : m.symbole, m.sens, m.norme])" in js  # copie et .csv inchangés
+    assert "definition" not in (docs / "index.html").read_text(encoding="utf-8").split('id="geo-complements"')[1].split("</details>")[0]
+
+
+def test_exemples_de_cours_geometriques(ref):
+    """Un exemple par symbole au plus, tous rattachés à un symbole existant dont leur cadre commence par le caractère."""
+    cours = chargerJson("exemples_geometriques.json")
+    symboles = {s["id"]: s["symbole"] for s in ref["geometriques"]["symboles"]}
+    identifiants = [e["id"] for e in cours["exemples"]]
+    assert len(identifiants) == len(set(identifiants)) and len(cours["demarche"]) == 5
+    for e in cours["exemples"]:
+        assert e["id"] in symboles and e["cadre"][0] == symboles[e["id"]], e["id"]
+        assert len(e["cadre"]) >= 2 and all(e[c] for c in ("titre", "tolere", "reference", "nominal", "zone")), e["id"]
+
+
 def test_symboles_accordes_au_calcul(ref):
     """Les types déjà connus de core/geometrie.py gardent le même identifiant, symbole et famille."""
     symboles = {s["id"]: s for s in ref["geometriques"]["symboles"]}

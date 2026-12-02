@@ -126,42 +126,70 @@
       "note": "Les lettres entourées s'écrivent ainsi sur le plan.",
       "groupes": [
         {"nom": "Combinaison et position de la zone", "symboles": [
-          {"symbole": "CZ", "cercle": false, "sens": "Zone combinée (appelée « zone commune » dans l'ancienne édition)", "norme": "ISO 1101"},
-          {"symbole": "SZ", "cercle": false, "sens": "Zones séparées", "norme": "ISO 1101"},
-          {"symbole": "UZ", "cercle": false, "sens": "Décalage spécifié de la zone de tolérance", "norme": "ISO 1101"},
-          {"symbole": "OZ", "cercle": false, "sens": "Décalage linéaire non spécifié de la zone", "norme": "ISO 1101"},
-          {"symbole": "VA", "cercle": false, "sens": "Décalage angulaire non spécifié de la zone (angle variable)", "norme": "ISO 1101"}
+          {"symbole": "CZ", "cercle": false, "sens": "Zone combinée (appelée « zone commune » dans l'ancienne édition)", "norme": "ISO 1101",
+            "definition": "Les zones de tolérance de plusieurs éléments forment une seule zone combinée : les éléments sont traités comme un seul. Se place dans le cadre, juste après la valeur de tolérance. Typique : plusieurs surfaces coplanaires sous une même planéité. Norme : ISO 1101:2017.", "exemple": "planéité | 0,1 CZ"},
+          {"symbole": "SZ", "cercle": false, "sens": "Zones séparées", "norme": "ISO 1101",
+            "definition": "Chaque élément a sa propre zone de tolérance, indépendante de celle des autres. Se place après la valeur de tolérance quand plusieurs éléments partagent un même cadre et qu'on veut l'écrire explicitement. C'est le contraire de CZ. Norme : ISO 1101:2017.", "exemple": "position | Ø0,1 SZ | A | B"},
+          {"symbole": "UZ", "cercle": false, "sens": "Décalage spécifié de la zone de tolérance", "norme": "ISO 1101",
+            "definition": "La zone de tolérance n'est plus centrée sur sa place théorique : elle est décalée d'une valeur donnée. La valeur du décalage, avec son signe, accompagne UZ dans le cadre ; la largeur t de la zone ne change pas. S'emploie surtout avec un profil. Norme : ISO 1101:2017."},
+          {"symbole": "OZ", "cercle": false, "sens": "Décalage linéaire non spécifié de la zone", "norme": "ISO 1101",
+            "definition": "La zone de tolérance peut se décaler linéairement d'une valeur que le dessin ne fixe pas, la même pour tout l'élément. Sa largeur t et sa forme restent imposées. Se place après la valeur de tolérance. Norme : ISO 1101:2017."},
+          {"symbole": "VA", "cercle": false, "sens": "Décalage angulaire non spécifié de la zone (angle variable)", "norme": "ISO 1101",
+            "definition": "La zone de tolérance peut pivoter d'un angle que le dessin ne fixe pas, comme OZ le fait pour un décalage linéaire. Sa largeur t reste imposée. Se place après la valeur de tolérance. Norme : ISO 1101:2017."}
         ]},
         {"nom": "Élément tolérancé associé ou dérivé", "symboles": [
-          {"symbole": "C", "cercle": true, "sens": "Élément minimax (Tchebychev)", "norme": "ISO 1101"},
-          {"symbole": "G", "cercle": true, "sens": "Élément des moindres carrés (Gauss)", "norme": "ISO 1101"},
-          {"symbole": "N", "cercle": true, "sens": "Élément minimal circonscrit", "norme": "ISO 1101"},
-          {"symbole": "T", "cercle": true, "sens": "Élément tangent", "norme": "ISO 1101"},
-          {"symbole": "X", "cercle": true, "sens": "Élément maximal inscrit", "norme": "ISO 1101"},
-          {"symbole": "A", "cercle": true, "sens": "Élément dérivé (axe, ligne ou surface médiane)", "norme": "ISO 1101"},
-          {"symbole": "P", "cercle": true, "sens": "Zone de tolérance projetée", "norme": "ISO 1101"}
+          {"symbole": "C", "cercle": true, "sens": "Élément minimax (Tchebychev)", "norme": "ISO 1101",
+            "definition": "L'élément idéal est ajusté sur l'élément réel de façon que le plus grand écart entre les deux soit le plus petit possible (critère minimax, ou de Tchebychev). L'écart se mesure ensuite à partir de cet élément. S'écrit dans le cadre de tolérance, avec la valeur de tolérance. Norme : ISO 1101:2017."},
+          {"symbole": "G", "cercle": true, "sens": "Élément des moindres carrés (Gauss)", "norme": "ISO 1101",
+            "definition": "L'élément idéal est ajusté sur l'élément réel de façon que la somme des carrés des écarts soit minimale (moindres carrés, critère de Gauss). Il est moins sensible à un point isolé que le critère minimax. S'écrit dans le cadre de tolérance, avec la valeur de tolérance. Norme : ISO 1101:2017."},
+          {"symbole": "N", "cercle": true, "sens": "Élément minimal circonscrit", "norme": "ISO 1101",
+            "definition": "L'élément idéal est le plus petit qui contient l'élément réel : par exemple, le plus petit cylindre qui enferme un arbre. L'écart se mesure ensuite à partir de lui. S'écrit dans le cadre de tolérance, avec la valeur de tolérance. Norme : ISO 1101:2017."},
+          {"symbole": "T", "cercle": true, "sens": "Élément tangent", "norme": "ISO 1101",
+            "definition": "L'élément idéal est tangent à l'élément réel, du côté extérieur de la matière, appuyé sur ses points hauts : comme une règle ou un marbre posé dessus. L'écart se mesure ensuite à partir de lui. S'écrit dans le cadre de tolérance, avec la valeur de tolérance. Norme : ISO 1101:2017."},
+          {"symbole": "X", "cercle": true, "sens": "Élément maximal inscrit", "norme": "ISO 1101",
+            "definition": "L'élément idéal est le plus grand qui tient à l'intérieur de l'élément réel : par exemple, le plus grand cylindre qu'on peut loger dans un alésage. L'écart se mesure ensuite à partir de lui. S'écrit dans le cadre de tolérance, avec la valeur de tolérance. Norme : ISO 1101:2017."},
+          {"symbole": "A", "cercle": true, "sens": "Élément dérivé (axe, ligne ou surface médiane)", "norme": "ISO 1101",
+            "definition": "La spécification porte sur l'élément dérivé de l'élément réel (axe, ligne ou surface médiane) et non sur sa surface. Sert à le préciser quand la position de la flèche ne le dit pas. Norme : ISO 1101:2017."},
+          {"symbole": "P", "cercle": true, "sens": "Zone de tolérance projetée", "norme": "ISO 1101",
+            "definition": "La zone de tolérance est prolongée au-delà de l'élément, sur une longueur indiquée, pour contrôler la partie où se logera la pièce voisine. Typique : un trou taraudé ou un goujon, dont l'axe doit être bien placé à l'endroit de l'assemblage. S'écrit après la valeur de tolérance, avec la longueur de prolongement. Norme : ISO 1101:2017.", "exemple": "position | Ø0,1 Ⓟ | A | B"}
         ]},
         {"nom": "Matière, état et enveloppe", "symboles": [
-          {"symbole": "M", "cercle": true, "sens": "Exigence du maximum de matière", "norme": "ISO 2692"},
-          {"symbole": "L", "cercle": true, "sens": "Exigence du minimum de matière", "norme": "ISO 2692"},
-          {"symbole": "R", "cercle": true, "sens": "Exigence de réciprocité", "norme": "ISO 2692"},
-          {"symbole": "F", "cercle": true, "sens": "Condition à l'état libre (pièces non rigides)", "norme": "ISO 10579"},
-          {"symbole": "E", "cercle": true, "sens": "Exigence de l'enveloppe (tolérance dimensionnelle)", "norme": "ISO 14405-1"},
-          {"symbole": "CF", "cercle": false, "sens": "Élément de contact (référence spécifiée)", "norme": "ISO 5459"}
+          {"symbole": "M", "cercle": true, "sens": "Exigence du maximum de matière", "norme": "ISO 2692",
+            "definition": "Exigence du maximum de matière : la tolérance géométrique grandit d'autant que la dimension réelle s'éloigne de sa limite de maximum de matière (plus petit alésage, plus gros arbre). Le jeu gagné sur la dimension profite donc à la géométrie. Concerne un élément à dimension (axe, plan médian) ; se place après la valeur de tolérance, et après la lettre d'un repère si c'est lui qui est concerné. Norme : ISO 2692.", "exemple": "position | Ø0,1 Ⓜ | A"},
+          {"symbole": "L", "cercle": true, "sens": "Exigence du minimum de matière", "norme": "ISO 2692",
+            "definition": "Exigence du minimum de matière : la tolérance géométrique grandit d'autant que la dimension réelle s'éloigne de sa limite de minimum de matière (plus grand alésage, plus petit arbre). Utile pour garantir une épaisseur de paroi ou une distance au bord. Se place comme Ⓜ, après la valeur de tolérance. Norme : ISO 2692.", "exemple": "position | Ø0,1 Ⓛ | A"},
+          {"symbole": "R", "cercle": true, "sens": "Exigence de réciprocité", "norme": "ISO 2692",
+            "definition": "Exigence de réciprocité : elle complète Ⓜ ou Ⓛ et s'écrit juste après lui. Quand l'écart géométrique est plus petit que la tolérance, la marge restante peut être reportée sur la dimension, qui peut alors dépasser sa limite de matière. Norme : ISO 2692.", "exemple": "position | Ø0,1 Ⓜ Ⓡ | A"},
+          {"symbole": "F", "cercle": true, "sens": "Condition à l'état libre (pièces non rigides)", "norme": "ISO 10579",
+            "definition": "Condition à l'état libre : la tolérance s'applique à la pièce non contrainte, telle qu'elle est avant montage, sans bridage. Réservé aux pièces non rigides (tôles minces, tubes souples, joints), qui se déforment hors montage. S'écrit après la valeur de tolérance ; un autre état (contraint) se précise autrement, par une note. Norme : ISO 10579.", "exemple": "planéité | 0,5 Ⓕ"},
+          {"symbole": "E", "cercle": true, "sens": "Exigence de l'enveloppe (tolérance dimensionnelle)", "norme": "ISO 14405-1",
+            "definition": "Exigence de l'enveloppe : la pièce ne doit dépasser nulle part l'enveloppe de forme parfaite, à sa dimension de maximum de matière. Cela limite sa forme en plus de sa dimension ; sans Ⓔ, dimension et forme sont indépendantes. S'écrit à la suite de la tolérance dimensionnelle, sur la cote et non dans un cadre. Sert aux ajustements arbre-alésage. Norme : ISO 14405-1.", "exemple": "cote Ø25 H7 Ⓔ"},
+          {"symbole": "CF", "cercle": false, "sens": "Élément de contact (référence spécifiée)", "norme": "ISO 5459",
+            "definition": "Élément de contact : le repère est construit à partir de l'élément idéal posé en contact avec l'élément réel de référence (par exemple un plan tangent à la surface, comme une pièce posée sur un marbre). C'est le cas le plus courant. S'écrit dans le cadre, à la suite de la lettre du repère. Norme : ISO 5459."}
         ]},
         {"nom": "Éléments concernés", "symboles": [
-          {"symbole": "↔", "cercle": false, "sens": "Entre deux repères", "norme": "ISO 1101"},
-          {"symbole": "UF", "cercle": false, "sens": "Élément unifié", "norme": "ISO 1101"},
-          {"symbole": "LD", "cercle": false, "sens": "Diamètre intérieur (d'un filetage ou d'une denture)", "norme": "ISO 1101"},
-          {"symbole": "MD", "cercle": false, "sens": "Diamètre extérieur", "norme": "ISO 1101"},
-          {"symbole": "PD", "cercle": false, "sens": "Diamètre primitif", "norme": "ISO 1101"},
-          {"symbole": "ACS", "cercle": false, "sens": "Toute section droite", "norme": "ISO 1101"}
+          {"symbole": "↔", "cercle": false, "sens": "Entre deux repères", "norme": "ISO 1101",
+            "definition": "La spécification ne porte que sur une partie de l'élément, comprise entre deux points repérés par des lettres sur le dessin (par exemple A ↔ B). Les lettres sont écrites près du cadre, de part et d'autre de la double flèche. Ces lettres ne sont pas des repères de référence. Norme : ISO 1101:2017."},
+          {"symbole": "UF", "cercle": false, "sens": "Élément unifié", "norme": "ISO 1101",
+            "definition": "Élément unifié : plusieurs éléments séparés (par exemple deux portées éloignées) sont traités comme un seul pour la spécification. La tolérance s'applique à leur ensemble et non à chacun. Se distingue de CZ, qui réunit des zones de tolérance. Norme : ISO 1101:2017."},
+          {"symbole": "LD", "cercle": false, "sens": "Diamètre intérieur (d'un filetage ou d'une denture)", "norme": "ISO 1101",
+            "definition": "Pour un filetage ou une denture, la spécification porte sur l'axe du diamètre intérieur (le plus petit). Sans indication, elle porte sur l'axe du cylindre primitif (PD). S'écrit dans le cadre, à la suite de la valeur de tolérance ou de la lettre du repère. Norme : ISO 1101:2017."},
+          {"symbole": "MD", "cercle": false, "sens": "Diamètre extérieur", "norme": "ISO 1101",
+            "definition": "Pour un filetage ou une denture, la spécification porte sur l'axe du diamètre extérieur (le plus grand). Sans indication, elle porte sur l'axe du cylindre primitif (PD). S'écrit dans le cadre, à la suite de la valeur de tolérance ou de la lettre du repère. Norme : ISO 1101:2017."},
+          {"symbole": "PD", "cercle": false, "sens": "Diamètre primitif", "norme": "ISO 1101",
+            "definition": "Pour un filetage ou une denture, la spécification porte sur l'axe du diamètre primitif. C'est le cas par défaut : on l'écrit pour lever tout doute, ou pour le distinguer de LD et MD. Norme : ISO 1101:2017."},
+          {"symbole": "ACS", "cercle": false, "sens": "Toute section droite", "norme": "ISO 1101",
+            "definition": "Toute section droite : la spécification est vérifiée dans chaque section perpendiculaire à l'axe, prise isolément, et non sur l'élément entier. Utile pour un profilé ou une pièce longue dont la section compte plus que l'allure d'ensemble. S'écrit dans le cadre de tolérance. Norme : ISO 1101:2017."}
         ]},
         {"nom": "Paramètre évalué (spécification de forme)", "symboles": [
-          {"symbole": "T", "cercle": false, "sens": "Étendue totale des écarts", "norme": "ISO 1101"},
-          {"symbole": "P", "cercle": false, "sens": "Hauteur de pic", "norme": "ISO 1101"},
-          {"symbole": "V", "cercle": false, "sens": "Profondeur de creux", "norme": "ISO 1101"},
-          {"symbole": "Q", "cercle": false, "sens": "Écart-type", "norme": "ISO 1101"}
+          {"symbole": "T", "cercle": false, "sens": "Étendue totale des écarts", "norme": "ISO 1101",
+            "definition": "Étendue totale des écarts de l'élément autour de son élément associé, du point le plus haut au creux le plus bas. C'est ce que limite une tolérance de forme ordinaire. S'écrit dans le cadre de tolérance, avec la valeur. Norme : ISO 1101:2017."},
+          {"symbole": "P", "cercle": false, "sens": "Hauteur de pic", "norme": "ISO 1101",
+            "definition": "Seule la hauteur du plus grand pic, comptée au-dessus de l'élément associé, est limitée ; les creux ne comptent pas. S'écrit dans le cadre de tolérance, avec la valeur. Norme : ISO 1101:2017."},
+          {"symbole": "V", "cercle": false, "sens": "Profondeur de creux", "norme": "ISO 1101",
+            "definition": "Seule la profondeur du plus grand creux, comptée au-dessous de l'élément associé, est limitée ; les pics ne comptent pas. S'écrit dans le cadre de tolérance, avec la valeur. Norme : ISO 1101:2017."},
+          {"symbole": "Q", "cercle": false, "sens": "Écart-type", "norme": "ISO 1101",
+            "definition": "L'écart-type (écart quadratique moyen) des écarts par rapport à l'élément associé est limité : une valeur statistique qui tient compte de toute la surface. Elle est moins sensible à un point isolé que l'étendue totale T. S'écrit dans le cadre de tolérance, avec la valeur. Norme : ISO 1101:2017."}
         ]}
       ],
       "sources": ["iso-1101-tableaux"]

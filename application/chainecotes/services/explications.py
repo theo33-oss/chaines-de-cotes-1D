@@ -9,6 +9,7 @@ import math
 
 from chainecotes.core import iso286
 from chainecotes.core.inertiel import analyseInertielle, verdictBender
+from chainecotes.core.nombres import ppmSimule
 
 MAX_TERMES = 8  # au-delà, les sommes sont résumées au lieu d'être écrites terme à terme
 
@@ -302,12 +303,18 @@ def explicationsCalcul(bundle: dict) -> list[dict]:
             rf" \qquad \text{{ppm}}_{{formule}} = {_tex(v['ppm'], 1)}",
             rf"\bar J = {_tex(mc['moyenne'])} \qquad s_J = {_tex(mc['ecartType'], 6)}",
         ]
+        if math.isfinite(mc["bornePpm95"]):
+            f7.insert(2, rf"\text{{ppm}}_{{95\,\%}} = 10^6 \left(1 - 0{{,}}05^{{1/N}}\right) = {_tex(mc['bornePpm95'], 1)}")
+            bilan = f"Aucun tirage hors tolérance : {ppmSimule(mc)}, contre {_fr(v['ppm'], 1)} ppm par la formule."
+        else:
+            bilan = (
+                f"{mc['nHors']} tirages hors tolérance, soit {_fr(mc['ppm'], 1)} ppm contre {_fr(v['ppm'], 1)} ppm par "
+                f"la formule (la simulation ne distingue pas mieux que {_fr(mc['resolutionPpm'], 1)} ppm)."
+            )
         texte7 = (
             f"{mc['n']} assemblages virtuels sont tirés au hasard (graine {mc['graine']}, résultat reproductible), "
             "chaque maillon suivant sa loi autour de sa cote moyenne. "
-            f"Jeu moyen simulé {_fr(mc['moyenne'])} mm, écart-type {_fr(mc['ecartType'], 6)} mm ; "
-            f"{mc['nHors']} tirages hors tolérance, soit {_fr(mc['ppm'], 1)} ppm contre {_fr(v['ppm'], 1)} ppm par "
-            f"la formule (la simulation ne distingue pas mieux que {_fr(mc['resolutionPpm'], 1)} ppm)."
+            f"Jeu moyen simulé {_fr(mc['moyenne'])} mm, écart-type {_fr(mc['ecartType'], 6)} mm. {bilan}"
         )
         sections.append({"titre": "7. Simulation de Monte-Carlo", "texte": texte7, "formules": f7})
 

@@ -21,7 +21,7 @@ from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.inertiel import analyseInertielle, verdictBender
 from chainecotes.core.sensibilite import gainSiResserre, indicesSensibilite
 from chainecotes.plots import graphiques
-from chainecotes.core.nombres import ppmLisible
+from chainecotes.core.nombres import ppmLisible, ppmSimule
 from chainecotes.plots._common import fr, intervalle
 from chainecotes.plots.schema import figureSchema
 from chainecotes.services import import_maillons, projet_io
@@ -57,12 +57,8 @@ def _texteTirages(n: int) -> str:
 
 
 def _ppmMonteCarlo(mc: dict | None) -> str:
-    """Taux hors tolérance simulé, ou sa résolution si aucun tirage n'est sorti des limites."""
-    if mc is None:
-        return "—"
-    if mc["nHors"] == 0:
-        return f"< {fr(mc['resolutionPpm'], '.3g')} ppm"
-    return ppmLisible(mc["ppm"])
+    """Taux hors tolérance simulé, ou sa borne à 95 % si aucun tirage n'est sorti des limites."""
+    return "—" if mc is None else ppmSimule(mc)
 
 
 def _metriquePpm(bundle: dict) -> tuple:

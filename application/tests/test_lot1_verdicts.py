@@ -72,3 +72,20 @@ def test_alpha_c45_du_calcul_differe_du_tableau():
 
     m = next(x for x in listeMateriaux() if x["nom"] == "Acier C45")
     assert abs(alphaMateriau("Acier C45", 100.0, 20.0)["alpha"] / m["alpha"] - 1) > 0.05
+
+
+def test_recentrer_jeu_avec_decentrage_recalcule_le_decentrage():
+    """Le décentrage suit la limite la plus proche : le Cpk annoncé après décalage est celui du solveur, pas une estimation."""
+    from chainecotes.core.inverse import recentrerJeu
+
+    p = _decentree(1.0)
+    assert recentrerJeu(p)["propositions"] == []  # jeu centré : rien à proposer, décentrage ou non
+    p["condition"].update(jmin=0.8, jmax=1.4)  # cible 1,1 : le jeu moyen 1,0 est trop bas
+    r = recentrerJeu(p)
+    assert r["propositions"]
+    for x in r["propositions"]:
+        nouveau = {**p, "maillons": [dict(m) for m in p["maillons"]]}
+        nouveau["maillons"][x["indice"]]["cote"] = x["nouvelleCote"]
+        v = verdicts(solveurChaine(nouveau))
+        assert x["apres"]["cpk"] == v["cpk"] and x["apres"]["ppm"] == v["ppm"]
+        assert x["apres"]["cpk"] > x["avant"]["cpk"]
