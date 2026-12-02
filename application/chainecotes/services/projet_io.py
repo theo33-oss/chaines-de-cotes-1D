@@ -48,6 +48,10 @@ _MAILLON = {
     "sigma_reel": ("nombre", True),
     "moyenne_reelle": ("nombre", True),
     "geometrie": (tuple(TYPES_GEOMETRIE), True),
+    # Effet de levier d'un défaut d'orientation (core/geometrie.facteurOrientation) : d depuis le milieu de la surface,
+    # L sa longueur de référence. Facultatifs, écrits seulement s'ils servent ; le facteur enregistré fait foi.
+    "levier": ("nombre", True),
+    "longueurRef": ("nombre", True),
     "image": ("texte", True),  # silhouette de la pièce sur le schéma de la page web ; sans effet sur le calcul
     "imageAngle": ("nombre", True),  # inclinaison de cette silhouette (degrés) ; sans effet sur le calcul
 }

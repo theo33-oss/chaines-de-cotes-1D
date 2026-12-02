@@ -58,8 +58,15 @@ def test_exemples_du_site_ont_plusieurs_pieces_et_un_dossier_de_validation_conco
 
 def test_un_exemple_decrit_la_methodologie_entre_les_pages():
     avec = [e for e in listeExemples() if e.get("methodologie")]
-    assert len(avec) == 1 and len(avec[0]["methodologie"]) >= 6
-    texte = " ".join(avec[0]["methodologie"])
+    assert all(len(e["methodologie"]) >= 6 for e in avec)
+    # le parcours complet entre les pages est décrit par le réducteur ; les modèles métier décrivent leurs hypothèses
+    assert [e["id"] for e in avec if e["id"].startswith("modele_")] == [i for i in IDS_ATELIER if i.startswith("modele_")]
+    assert len(avec) == 1 + len([i for i in IDS_ATELIER if i.startswith("modele_")])
+    reducteur = next(e for e in avec if not e["id"].startswith("modele_"))
+    texte = " ".join(reducteur["methodologie"])
     for page in ("Calcul", "Sensibilité", "Optimisation", "Assistant d'ajustement", "Mécanisme"):
         assert page in texte
-    assert "methodologie" not in chargerExemple(avec[0]["id"])
+    for e in avec:
+        assert "methodologie" not in chargerExemple(e["id"])
+        if e["id"].startswith("modele_"):
+            assert "valeurs d'exemple pédagogiques" in e["source"] and "à remplacer par celles de votre dessin" in e["source"]

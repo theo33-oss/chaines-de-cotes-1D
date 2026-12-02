@@ -1,0 +1,256 @@
+{
+  "Source": "Cas de référence de la page « Formules et cas de référence ». Chaque valeur attendue est calculée à la main (formule écrite dans le champ calcul), jamais par le solveur. Aucune valeur MATLAB ni golden. Les valeurs ISO 286 sont celles des tableaux de la norme.",
+  "Unites": "cotes, écarts, jeux et écarts types en mm ; températures en °C ; alpha en 1e-6/K ; ppm en parties par million ; angles en degrés",
+  "Cles": "attendu : CF_nom, CF_moy, CF_min, CF_max, CF_sigma, CF_nom_ref, dJ_th, coef (liste) viennent du solveur ; cp, cpk, ppm des verdicts ; mc_moyenne, mc_ecartType, mc_ppm de la simulation Monte-Carlo (champ monteCarlo : n et graine). tolerance : rel (relative) et abs (absolue), parCle pour une clé précise ; une valeur est bonne si |obtenu − attendu| ≤ abs + rel·|attendu|.",
+  "cas": [
+    {
+      "id": "pire_cas_100_40_59",
+      "titre": "Pire cas et écart type : J = 100 − 40 − 59",
+      "famille": "Pire cas et quadratique",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "Carter", "sens": "+", "cote": 100.0, "iso": null, "es": 0.1, "ei": -0.1, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "Bague", "sens": "-", "cote": 40.0, "iso": null, "es": 0.05, "ei": -0.05, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "Moyeu", "sens": "-", "cote": 59.0, "iso": null, "es": 0.05, "ei": -0.05, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_nom": 1.0, "CF_moy": 1.0, "CF_min": 0.8, "CF_max": 1.2, "CF_sigma": 0.0408248290463863},
+      "tolerance": {"rel": 1e-9, "abs": 1e-12},
+      "source": "calcul à la main (voir champ calcul)",
+      "calcul": "Jeu nominal : J = 100 − 40 − 59 = 1 mm.\nTolérances (IT = es − ei) : 0,2 ; 0,1 ; 0,1 mm.\nPire cas : J varie de ± Σ IT/2 = ± (0,1 + 0,05 + 0,05) = ± 0,2 mm, donc Jmin = 0,8 mm et Jmax = 1,2 mm.\nStatistique (loi normale, procédé à ± 3 σ) : σi = IT/(2k) = IT/6, soit 0,2/6 ; 0,1/6 ; 0,1/6.\nLes maillons sont indépendants : σJ = √(Σ σi²) = √(0,2² + 0,1² + 0,1²)/6 = √0,06/6 = 0,040825 mm."
+    },
+    {
+      "id": "quadratique_3sigma_cp_1",
+      "titre": "Quatre maillons identiques : σ = 0,02 mm, Cp = Cpk = 1, 2 700 ppm",
+      "famille": "Pire cas et quadratique",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": 0.94, "jmax": 1.06},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "A", "sens": "+", "cote": 40.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "B", "sens": "+", "cote": 30.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "C", "sens": "-", "cote": 35.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "D", "sens": "-", "cote": 34.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_nom": 1.0, "CF_min": 0.88, "CF_max": 1.12, "CF_sigma": 0.02, "cp": 1.0, "cpk": 1.0, "ppm": 2699.796},
+      "tolerance": {"rel": 1e-6, "abs": 1e-12},
+      "source": "calcul à la main (voir champ calcul) ; valeur de Φ(3) de la table de la loi normale centrée réduite",
+      "calcul": "Jeu nominal : J = 40 + 30 − 35 − 34 = 1 mm. Chaque maillon a IT = 0,06 mm.\nPire cas : ± 4 × 0,03 = ± 0,12 mm, donc Jmin = 0,88 mm et Jmax = 1,12 mm.\nσi = IT/6 = 0,01 mm ; σJ = √(4 × 0,01²) = 2 × 0,01 = 0,02 mm.\nLimites de la condition : 0,94 à 1,06 mm, soit μ ± 3 σ (3 × 0,02 = 0,06).\nCp = (1,06 − 0,94)/(6 σ) = 0,12/0,12 = 1. Cpk = min(μ − 0,94 ; 1,06 − μ)/(3 σ) = 0,06/0,06 = 1.\nPart hors limites : 2 × (1 − Φ(3)) = 2 × 0,0013499 = 0,0026998, soit 2 699,8 ppm."
+    },
+    {
+      "id": "decentre_cpk_1",
+      "titre": "Limites non symétriques : Cp = 1,5, Cpk = 1, 1 350 ppm",
+      "famille": "Pire cas et quadratique",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": 0.94, "jmax": 1.12},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "A", "sens": "+", "cote": 40.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "B", "sens": "+", "cote": 30.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "C", "sens": "-", "cote": 35.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "D", "sens": "-", "cote": 34.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_sigma": 0.02, "cp": 1.5, "cpk": 1.0, "ppm": 1349.899},
+      "tolerance": {"rel": 1e-6, "abs": 1e-12},
+      "source": "calcul à la main (voir champ calcul) ; valeur de Φ(3) de la table de la loi normale centrée réduite",
+      "calcul": "Même chaîne que le cas précédent : μ = 1 mm, σ = 0,02 mm. Limites : 0,94 et 1,12 mm.\nCp = (1,12 − 0,94)/(6 × 0,02) = 0,18/0,12 = 1,5.\nCôté bas : (μ − 0,94)/(3 σ) = 0,06/0,06 = 1. Côté haut : (1,12 − μ)/(3 σ) = 0,12/0,06 = 2. Cpk = min = 1.\nPart hors limites : Φ(−3) + Φ(−6) = 0,0013499 + 0,000000001, soit 1 349,9 ppm (le côté haut à 6 σ est négligeable)."
+    },
+    {
+      "id": "loi_uniforme_sigma",
+      "titre": "Loi uniforme : σ = IT/√12",
+      "famille": "Lois des maillons",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "A", "sens": "+", "cote": 100.0, "iso": null, "es": 0.1, "ei": -0.1, "loi": "uniforme", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "B", "sens": "-", "cote": 99.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_nom": 1.0, "CF_min": 0.87, "CF_max": 1.13, "CF_sigma": 0.05859465277082316},
+      "tolerance": {"rel": 1e-9, "abs": 1e-12},
+      "source": "calcul à la main (voir champ calcul) ; variance d'une loi uniforme de largeur L : L²/12",
+      "calcul": "Jeu nominal : 100 − 99 = 1 mm. Pire cas : ± (0,1 + 0,03) = ± 0,13 mm, donc 0,87 à 1,13 mm.\nLoi uniforme sur une largeur L = IT : variance L²/12, donc σA = 0,2/√12 = 0,057735 mm (et non IT/6).\nLoi normale à ± 3 σ : σB = 0,06/6 = 0,01 mm.\nσJ = √(σA² + σB²) = √(0,2²/12 + 0,01²) = √(0,0033333 + 0,0001) = √0,0034333 = 0,058595 mm."
+    },
+    {
+      "id": "loi_triangulaire_sigma",
+      "titre": "Loi triangulaire : σ = IT/(2√6)",
+      "famille": "Lois des maillons",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "A", "sens": "+", "cote": 60.0, "iso": null, "es": 0.06, "ei": -0.06, "loi": "triangulaire", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "B", "sens": "-", "cote": 59.0, "iso": null, "es": 0.06, "ei": -0.06, "loi": "triangulaire", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_nom": 1.0, "CF_min": 0.88, "CF_max": 1.12, "CF_sigma": 0.034641016151377546},
+      "tolerance": {"rel": 1e-9, "abs": 1e-12},
+      "source": "calcul à la main (voir champ calcul) ; variance d'une loi triangulaire symétrique de demi-largeur h : h²/6",
+      "calcul": "Jeu nominal : 60 − 59 = 1 mm. Pire cas : ± (0,06 + 0,06) = ± 0,12 mm.\nLoi triangulaire symétrique de demi-largeur h = IT/2 = 0,06 mm : variance h²/6, donc σi = 0,06/√6 = 0,024495 mm.\nσJ = √(2 × 0,06²/6) = 0,06/√3 = 0,034641 mm."
+    },
+    {
+      "id": "monte_carlo_normale_4_maillons",
+      "titre": "Monte-Carlo, loi normale : moyenne 1, σ = 0,02, 2 700 ppm",
+      "famille": "Monte-Carlo (loi connue)",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": 0.94, "jmax": 1.06},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "A", "sens": "+", "cote": 40.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "B", "sens": "+", "cote": 30.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "C", "sens": "-", "cote": 35.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "D", "sens": "-", "cote": 34.0, "iso": null, "es": 0.03, "ei": -0.03, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "monteCarlo": {"n": 200000, "graine": 1},
+      "attendu": {"mc_moyenne": 1.0, "mc_ecartType": 0.02, "mc_ppm": 2699.796},
+      "tolerance": {"rel": 0.0, "abs": 0.0003, "parCle": {"mc_ppm": {"rel": 0.15, "abs": 0.0}}},
+      "source": "calcul à la main (voir champ calcul) ; valeur de Φ(3) de la table de la loi normale centrée réduite",
+      "calcul": "Le jeu est une somme de quatre lois normales indépendantes : c'est une loi normale de moyenne 1 mm et d'écart type 0,02 mm (calcul du cas « quatre maillons identiques »).\nPart hors de 0,94 à 1,06 mm (μ ± 3 σ) : 2 × (1 − Φ(3)) = 0,0026998, soit 2 699,8 ppm.\nAvec n = 200 000 tirages et une graine fixe, la simulation ne retombe jamais exactement sur ces valeurs : l'écart type de la moyenne est σ/√n = 0,00005 mm, celui de la part hors limites vaut environ 4 % (environ 540 tirages hors limites ± 23).\nTolérances retenues : ± 0,0003 mm sur la moyenne et l'écart type, ± 15 % sur les ppm."
+    },
+    {
+      "id": "monte_carlo_uniforme",
+      "titre": "Monte-Carlo, loi uniforme : 100 000 ppm sous la limite basse",
+      "famille": "Monte-Carlo (loi connue)",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": 0.92, "jmax": 1.2},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "A", "sens": "+", "cote": 100.0, "iso": null, "es": 0.1, "ei": -0.1, "loi": "uniforme", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "B", "sens": "-", "cote": 99.0, "iso": null, "es": 0.0, "ei": 0.0, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "monteCarlo": {"n": 200000, "graine": 1},
+      "attendu": {"mc_moyenne": 1.0, "mc_ecartType": 0.05773502691896258, "mc_ppm": 100000.0},
+      "tolerance": {"rel": 0.0, "abs": 0.0006, "parCle": {"mc_ppm": {"rel": 0.03, "abs": 0.0}}},
+      "source": "calcul à la main (voir champ calcul) ; loi uniforme : densité constante, variance L²/12",
+      "calcul": "B est exacte (écarts nuls) : le jeu J = A − 99 suit la loi uniforme de A, sur l'intervalle de 0,9 à 1,1 mm (largeur L = 0,2 mm, moyenne 1 mm).\nÉcart type : L/√12 = 0,2/√12 = 0,057735 mm.\nLimite basse 0,92 mm : la part sous cette limite vaut (0,92 − 0,9)/0,2 = 0,1, soit 100 000 ppm. La limite haute 1,2 mm n'est jamais atteinte.\nAvec n = 200 000 tirages : écart type de la part hors limites = √(0,1 × 0,9/200 000) = 0,00067, soit 670 ppm ; tolérance retenue ± 3 % (3 000 ppm) sur les ppm et ± 0,0006 mm sur la moyenne et l'écart type."
+    },
+    {
+      "id": "monte_carlo_triangulaire",
+      "titre": "Monte-Carlo, loi triangulaire : 125 000 ppm sous la limite basse",
+      "famille": "Monte-Carlo (loi connue)",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": 0.97, "jmax": 1.2},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "A", "sens": "+", "cote": 60.0, "iso": null, "es": 0.06, "ei": -0.06, "loi": "triangulaire", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "B", "sens": "-", "cote": 59.0, "iso": null, "es": 0.0, "ei": 0.0, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "monteCarlo": {"n": 200000, "graine": 1},
+      "attendu": {"mc_moyenne": 1.0, "mc_ecartType": 0.024494897427831782, "mc_ppm": 125000.0},
+      "tolerance": {"rel": 0.0, "abs": 0.0003, "parCle": {"mc_ppm": {"rel": 0.03, "abs": 0.0}}},
+      "source": "calcul à la main (voir champ calcul) ; loi triangulaire symétrique : fonction de répartition (x + h)²/(2h²) pour x ≤ 0",
+      "calcul": "B est exacte : le jeu J = A − 59 suit la loi triangulaire de A, de 0,94 à 1,06 mm, de sommet 1 mm (demi-largeur h = 0,06 mm).\nÉcart type : h/√6 = 0,06/√6 = 0,024495 mm.\nLimite basse 0,97 mm, soit x = −0,03 mm par rapport au sommet : la part en dessous vaut (x + h)²/(2 h²) = 0,03²/(2 × 0,06²) = 0,0009/0,0072 = 0,125, soit 125 000 ppm. La limite haute 1,2 mm n'est jamais atteinte.\nAvec n = 200 000 tirages : écart type de la part hors limites = √(0,125 × 0,875/200 000) = 0,00074, soit 740 ppm ; tolérance retenue ± 3 % (3 750 ppm) sur les ppm et ± 0,0003 mm sur la moyenne et l'écart type."
+    },
+    {
+      "id": "iso286_h7_g6_50",
+      "titre": "ISO 286 : ajustement Ø50 H7/g6 (jeu de 9 à 50 µm)",
+      "famille": "ISO 286",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "Alésage 50 H7", "sens": "+", "cote": 50.0, "iso": "H7", "es": null, "ei": null, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "Arbre 50 g6", "sens": "-", "cote": 50.0, "iso": "g6", "es": null, "ei": null, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_nom": 0.0, "CF_min": 0.009, "CF_max": 0.05},
+      "tolerance": {"rel": 0.0, "abs": 1e-9},
+      "source": "ISO 286-1:2010 et ISO 286-2:2010 (écarts limites des alésages et des arbres, tableaux par plage de diamètres)",
+      "calcul": "Plage de 30 à 50 mm : IT6 = 16 µm, IT7 = 25 µm.\nAlésage H7 : ES = +25 µm, EI = 0.\nArbre g6 : écart fondamental es = −9 µm, donc ei = es − IT6 = −9 − 16 = −25 µm.\nJeu = alésage − arbre : Jmin = EI − es = 0 − (−9) = +9 µm = 0,009 mm ; Jmax = ES − ei = 25 − (−25) = 50 µm = 0,050 mm.\nJeu nominal : 50 − 50 = 0."
+    },
+    {
+      "id": "iso286_k7_h6_25",
+      "titre": "ISO 286 : ajustement Ø25 K7/h6 (incertain, de −15 à +19 µm)",
+      "famille": "ISO 286",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "Alésage 25 K7", "sens": "+", "cote": 25.0, "iso": "K7", "es": null, "ei": null, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "Arbre 25 h6", "sens": "-", "cote": 25.0, "iso": "h6", "es": null, "ei": null, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_nom": 0.0, "CF_min": -0.015, "CF_max": 0.019},
+      "tolerance": {"rel": 0.0, "abs": 1e-9},
+      "source": "ISO 286-1:2010 et ISO 286-2:2010 (écarts limites des alésages et des arbres, tableaux par plage de diamètres)",
+      "calcul": "Plage de 18 à 30 mm : IT6 = 13 µm, IT7 = 21 µm.\nAlésage K7 (jusqu'à IT8, avec la correction Δ de la norme) : ES = −2 + Δ = −2 + 8 = +6 µm, donc EI = ES − IT7 = 6 − 21 = −15 µm.\nArbre h6 : es = 0, ei = −13 µm.\nJmin = EI − es = −15 − 0 = −15 µm = −0,015 mm (serrage) ; Jmax = ES − ei = 6 − (−13) = +19 µm = +0,019 mm."
+    },
+    {
+      "id": "iso286_h7_s6_100",
+      "titre": "ISO 286 : ajustement Ø100 H7/s6 (serrage de 36 à 93 µm)",
+      "famille": "ISO 286",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "Alésage 100 H7", "sens": "+", "cote": 100.0, "iso": "H7", "es": null, "ei": null, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0},
+          {"nom": "Arbre 100 s6", "sens": "-", "cote": 100.0, "iso": "s6", "es": null, "ei": null, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_nom": 0.0, "CF_min": -0.093, "CF_max": -0.036},
+      "tolerance": {"rel": 0.0, "abs": 1e-9},
+      "source": "ISO 286-1:2010 et ISO 286-2:2010 (écarts limites des alésages et des arbres, tableaux par plage de diamètres)",
+      "calcul": "Plage de 80 à 120 mm : IT6 = 22 µm, IT7 = 35 µm.\nAlésage H7 : ES = +35 µm, EI = 0.\nArbre s6 (de 80 à 100 mm) : ei = +71 µm, donc es = ei + IT6 = 71 + 22 = +93 µm.\nJmin = EI − es = 0 − 93 = −93 µm = −0,093 mm ; Jmax = ES − ei = 35 − 71 = −36 µm = −0,036 mm. Le jeu est toujours négatif : l'ajustement est serré."
+    },
+    {
+      "id": "dilatation_alu_acier",
+      "titre": "Dilatation : carter aluminium, arbre et bague acier, de 20 à 120 °C",
+      "famille": "Dilatation thermique",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 120.0},
+        "maillons": [
+          {"nom": "Carter", "sens": "+", "cote": 100.0, "iso": null, "es": 0.0, "ei": 0.0, "loi": "normale", "materiau": null, "alpha": 23.0, "tservice": 20.0},
+          {"nom": "Arbre", "sens": "-", "cote": 50.0, "iso": null, "es": 0.0, "ei": 0.0, "loi": "normale", "materiau": null, "alpha": 12.0, "tservice": 20.0},
+          {"nom": "Bague", "sens": "-", "cote": 49.0, "iso": null, "es": 0.0, "ei": 0.0, "loi": "normale", "materiau": null, "alpha": 12.0, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"CF_nom": 1.1112, "CF_nom_ref": 1.0, "dJ_th": 0.1112},
+      "tolerance": {"rel": 1e-9, "abs": 1e-12},
+      "source": "calcul à la main (voir champ calcul) ; loi de dilatation linéaire L(T) = L0 (1 + α ΔT)",
+      "calcul": "Cote à la température T : L = L0 (1 + α ΔT), avec ΔT = 120 − 20 = 100 K.\nCarter : 100 × (1 + 23·10⁻⁶ × 100) = 100 × 1,0023 = 100,23 mm.\nArbre : 50 × (1 + 12·10⁻⁶ × 100) = 50 × 1,0012 = 50,06 mm. Bague : 49 × 1,0012 = 49,0588 mm.\nJeu à 120 °C : 100,23 − 50,06 − 49,0588 = 1,1112 mm. Jeu à 20 °C : 100 − 50 − 49 = 1 mm.\nDécalage dû à la température : 1,1112 − 1 = 0,1112 mm."
+    },
+    {
+      "id": "plan_incline_30",
+      "titre": "2D : cote mesurée sur un plan incliné à 30° (sensibilité cos 30°)",
+      "famille": "Coefficients libres (2D)",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "Cote sur plan incliné", "sens": "+", "cote": 40.0, "iso": null, "es": 0.1, "ei": -0.1, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0, "angle": 30.0},
+          {"nom": "Cote axiale", "sens": "-", "cote": 20.0, "iso": null, "es": 0.05, "ei": -0.05, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"coef": [0.8660254037844386, -1.0], "CF_nom": 14.641016151377542, "CF_min": 14.504413610999098, "CF_max": 14.777618691755986, "CF_sigma": 0.03333333333333333},
+      "tolerance": {"rel": 1e-9, "abs": 1e-12},
+      "source": "calcul à la main (voir champ calcul) ; projection d'une cote sur l'axe du jeu : a = cos θ",
+      "calcul": "La première cote est portée par une direction inclinée de 30° sur l'axe du jeu : sa part sur l'axe vaut 40 × cos 30° (cos 30° = √3/2 = 0,866025). Le coefficient de sensibilité est a₁ = cos 30° = 0,866025 ; la cote axiale garde a₂ = −1.\nJeu nominal : J = 40 × 0,866025 − 20 = 20√3 − 20 = 14,641016 mm.\nPire cas : ± (|a₁| × 0,1 + 0,05) = ± (0,086603 + 0,05) = ± 0,136603 mm, donc 14,504414 à 14,777619 mm.\nÉcart type (k = 3, σi = |ai| × IT/6) : σ₁ = 0,866025 × 0,2/6 = 0,028868 ; σ₂ = 0,1/6 = 0,016667.\nσJ = √(σ₁² + σ₂²) = √(0,000833333 + 0,000277778) = √(0,04/36) = 0,2/6 = 0,033333 mm."
+    },
+    {
+      "id": "levier_facteur_2",
+      "titre": "2D : levier de rapport 2 (coefficient de sensibilité 2)",
+      "famille": "Coefficients libres (2D)",
+      "probleme": {
+        "condition": {"nom": "Jeu J", "jmin": null, "jmax": null},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [
+          {"nom": "Bras de levier", "sens": "+", "cote": 25.0, "iso": null, "es": 0.04, "ei": -0.04, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0, "facteur": 2.0},
+          {"nom": "Butée", "sens": "-", "cote": 48.0, "iso": null, "es": 0.05, "ei": -0.05, "loi": "normale", "materiau": null, "alpha": null, "tservice": 20.0}
+        ]
+      },
+      "attendu": {"coef": [2.0, -1.0], "CF_nom": 2.0, "CF_min": 1.87, "CF_max": 2.13, "CF_sigma": 0.031446603773522014},
+      "tolerance": {"rel": 1e-9, "abs": 1e-12},
+      "source": "calcul à la main (voir champ calcul) ; rapport d'un levier : déplacement de sortie = rapport × déplacement d'entrée",
+      "calcul": "Le bras de levier multiplie par 2 son déplacement à la sortie : coefficient a₁ = +2 ; la butée garde a₂ = −1.\nJeu nominal : J = 2 × 25 − 48 = 2 mm.\nPire cas : ± (2 × 0,04 + 0,05) = ± 0,13 mm, donc Jmin = 1,87 mm et Jmax = 2,13 mm.\nÉcart type (k = 3, σi = |ai| × IT/6) : σ₁ = 2 × 0,08/6 = 0,026667 ; σ₂ = 0,1/6 = 0,016667.\nσJ = √(0,16² + 0,1²)/6 = √0,0356/6 = 0,188680/6 = 0,031447 mm."
+    }
+  ]
+}

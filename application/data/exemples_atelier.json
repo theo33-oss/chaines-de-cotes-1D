@@ -258,6 +258,441 @@
           "tservice": 90.0
         }
       ]
+    },
+    {
+      "id": "modele_arbre_deux_roulements",
+      "titre": "Modèle : jeu axial d'un arbre sur deux roulements (5 pièces)",
+      "description": "Un arbre est tenu entre deux roulements logés dans un carter. Le jeu axial J est le logement du carter moins les deux largeurs de roulement, moins l'arbre entre épaulements et moins une cale de réglage. Il doit rester entre 0,10 et 0,90 mm. Hypothèses : cotes indépendantes en loi normale (procédé centré, tolérance = ±3 σ), calcul à 20 °C. Sens des cotes : le logement du carter est positif (il agrandit le jeu), tout ce qui occupe la longueur (roulements, arbre, cale) est négatif. Valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin.",
+      "source": "Modèle métier pédagogique du site : valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin (hors application MATLAB)",
+      "methodologie": [
+        "**Sens des cotes** : le logement du carter est en « + » (il ouvre le jeu), les largeurs de roulement, l'arbre et la cale sont en « − » (elles le referment). J = somme des « + » moins somme des « − ».",
+        "**Lois de répartition** : toutes les cotes sont en loi normale, sans dérive de procédé. Si une pièce est rectifiée ou triée, changez sa loi dans la colonne « Loi » et regardez l'effet sur le Cpk.",
+        "**Largeur de roulement** : la tolérance 0 / −0,12 mm est une valeur d'exemple. Reprenez la tolérance de largeur donnée par le catalogue général du fabricant de roulements, selon la série et la classe de précision choisies.",
+        "**Température** : calcul à 20 °C, sans dilatation. Pour étudier l'échauffement, renseignez les matériaux et la température de service dans les réglages.",
+        "**Lecture du verdict** : regardez le pire des cas puis l'onglet Sensibilité pour voir quelle cote domine la dispersion du jeu.",
+        "**Avant d'utiliser le résultat** : toutes les valeurs de ce modèle sont des valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin."
+      ],
+      "condition": {
+        "nom": "Jeu axial J",
+        "jmin": 0.1,
+        "jmax": 0.9
+      },
+      "reglages": {
+        "kSigma": 3,
+        "tref": 20.0,
+        "modeT": "uniforme",
+        "tservice": 20.0
+      },
+      "maillons": [
+        {
+          "nom": "Logement du carter (entre épaulements)",
+          "sens": "+",
+          "cote": 130.35,
+          "iso": null,
+          "es": 0.1,
+          "ei": 0.0,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Roulement gauche (largeur)",
+          "sens": "-",
+          "cote": 25.0,
+          "iso": null,
+          "es": 0.0,
+          "ei": -0.12,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Roulement droit (largeur)",
+          "sens": "-",
+          "cote": 25.0,
+          "iso": null,
+          "es": 0.0,
+          "ei": -0.12,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Arbre (entre épaulements)",
+          "sens": "-",
+          "cote": 78.0,
+          "iso": null,
+          "es": 0.05,
+          "ei": -0.05,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Cale de réglage",
+          "sens": "-",
+          "cote": 2.0,
+          "iso": null,
+          "es": 0.0,
+          "ei": -0.05,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        }
+      ]
+    },
+    {
+      "id": "modele_joint_torique",
+      "titre": "Modèle : écrasement radial d'un joint torique dans sa gorge (5 cotes)",
+      "description": "Étanchéité statique radiale par joint torique sur un piston dans un alésage. L'écrasement J est la section du joint plus le rayon du piston, moins la profondeur de la gorge, moins le rayon de l'alésage, moins l'excentricité. Il doit rester entre 0,45 et 0,95 mm (environ 13 à 27 % de la section de 3,5 mm) : trop faible l'étanchéité n'est plus assurée, trop fort le montage et le frottement deviennent excessifs. Hypothèses : cotes indépendantes en loi normale, excentricité en loi uniforme, calcul à 20 °C, sans gonflement du joint. Les cotes sont des rayons et des profondeurs, donc les tolérances sont celles d'une demi-cote. Valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin.",
+      "source": "Modèle métier pédagogique du site : valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin (hors application MATLAB)",
+      "methodologie": [
+        "**Principe** : l'écrasement est la section du joint moins l'espace radial disponible (rayon de l'alésage moins rayon du fond de gorge). Le rayon du fond de gorge est le rayon du piston moins la profondeur de gorge.",
+        "**Sens des cotes** : la section du joint et le rayon du piston sont en « + » ; la profondeur de gorge, le rayon de l'alésage et l'excentricité piston / alésage sont en « − ».",
+        "**Lois de répartition** : normale pour les cotes usinées et pour la section du joint, uniforme pour l'excentricité (on ne connaît que sa borne, de 0 à une valeur maximale).",
+        "**Tolérance du joint** : la tolérance de section est une valeur d'exemple. Reprenez celle de la norme ISO 3601 (joints toriques) ou de la fiche du fabricant, selon la qualité de joint choisie.",
+        "**Taux d'écrasement** : la plage visée (13 à 27 %) est un ordre de grandeur pédagogique. Les écrasements recommandés dépendent du montage (statique ou dynamique) et de la matière : voir le catalogue général du fabricant du joint.",
+        "**Limites** : le modèle ne tient compte ni du gonflement du joint dans le fluide, ni de sa dilatation, ni de sa déformation permanente. Toutes les valeurs de ce modèle sont des valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin."
+      ],
+      "condition": {
+        "nom": "Écrasement radial J",
+        "jmin": 0.45,
+        "jmax": 0.95
+      },
+      "reglages": {
+        "kSigma": 3,
+        "tref": 20.0,
+        "modeT": "uniforme",
+        "tservice": 20.0
+      },
+      "maillons": [
+        {
+          "nom": "Section du joint torique",
+          "sens": "+",
+          "cote": 3.5,
+          "iso": null,
+          "es": 0.08,
+          "ei": -0.08,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Rayon du piston",
+          "sens": "+",
+          "cote": 24.9,
+          "iso": null,
+          "es": 0.0,
+          "ei": -0.03,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Profondeur de la gorge",
+          "sens": "-",
+          "cote": 2.7,
+          "iso": null,
+          "es": 0.04,
+          "ei": 0.0,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Rayon de l'alésage",
+          "sens": "-",
+          "cote": 25.0,
+          "iso": null,
+          "es": 0.02,
+          "ei": 0.0,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Excentricité piston / alésage",
+          "sens": "-",
+          "cote": 0.0,
+          "iso": null,
+          "es": 0.03,
+          "ei": 0.0,
+          "loi": "uniforme",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        }
+      ]
+    },
+    {
+      "id": "modele_guidage_glissant",
+      "titre": "Modèle : jeu d'un guidage cylindrique glissant, arbre dans alésage ø25 (5 cotes)",
+      "description": "Un arbre coulisse dans un alésage de guidage de diamètre nominal 25 mm. Le jeu diamétral J est l'alésage moins l'arbre, moins le retrait de l'alésage dû à l'emmanchement de la bague, moins les défauts de forme des deux surfaces. Il doit rester entre 0,005 et 0,080 mm : trop serré le guidage grippe, trop large il flotte. Les diamètres sont donnés par ajustement ISO 286 (alésage H7, arbre f7), dont le solveur calcule les écarts. Hypothèses : lois normales pour les diamètres, uniformes pour les défauts de forme, calcul à 20 °C. Sens : l'alésage est positif, l'arbre et ce qui réduit le jeu sont négatifs. Valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin.",
+      "source": "Modèle métier pédagogique du site : valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin (hors application MATLAB)",
+      "methodologie": [
+        "**Sens des cotes** : le diamètre de l'alésage est en « + » (il ouvre le jeu) ; le diamètre de l'arbre, le retrait de l'alésage et les défauts de forme sont en « − » (ils le referment).",
+        "**Ajustement ISO 286** : l'alésage (H7) et l'arbre (f7) sont saisis dans la colonne ISO 286 ; le solveur calcule les écarts, ne les recopiez pas. Essayez g6 ou h6 avec l'assistant d'ajustement pour voir le jeu diminuer.",
+        "**Lois de répartition** : normale pour les diamètres usinés, uniforme pour les défauts de forme (de 0 à la tolérance de forme indiquée).",
+        "**Retrait à l'emmanchement** : si l'alésage est celui d'une bague emmanchée, le retrait est une valeur d'exemple ; mesurez-le sur une pièce réelle ou demandez-le au fabricant de la bague.",
+        "**Température** : calcul à 20 °C. Une température de service différente change le jeu si les matières de l'arbre et du corps sont différentes : renseignez les matériaux pour l'étudier.",
+        "**Avant d'utiliser le résultat** : toutes les valeurs de ce modèle sont des valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin."
+      ],
+      "condition": {
+        "nom": "Jeu diamétral J",
+        "jmin": 0.005,
+        "jmax": 0.08
+      },
+      "reglages": {
+        "kSigma": 3,
+        "tref": 20.0,
+        "modeT": "uniforme",
+        "tservice": 20.0
+      },
+      "maillons": [
+        {
+          "nom": "Alésage de guidage",
+          "sens": "+",
+          "cote": 25.0,
+          "iso": "H7",
+          "es": null,
+          "ei": null,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Arbre de guidage",
+          "sens": "-",
+          "cote": 25.0,
+          "iso": "f7",
+          "es": null,
+          "ei": null,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Retrait de l'alésage à l'emmanchement",
+          "sens": "-",
+          "cote": 0.006,
+          "iso": null,
+          "es": 0.002,
+          "ei": -0.002,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Défaut de forme de l'alésage",
+          "sens": "-",
+          "cote": 0.0,
+          "iso": null,
+          "es": 0.003,
+          "ei": 0.0,
+          "loi": "uniforme",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Défaut de forme de l'arbre",
+          "sens": "-",
+          "cote": 0.0,
+          "iso": null,
+          "es": 0.003,
+          "ei": 0.0,
+          "loi": "uniforme",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        }
+      ]
+    },
+    {
+      "id": "modele_dilatation_acier_aluminium",
+      "titre": "Modèle : dilatation d'un arbre acier dans un carter aluminium, jeu à 100 °C (5 pièces)",
+      "description": "Un arbre en acier est monté entre deux roulements dans un carter aluminium. À 100 °C l'aluminium se dilate plus que l'acier, donc le jeu axial J augmente par rapport à 20 °C. Il doit rester entre 0,05 et 0,80 mm à 100 °C. Hypothèses : toutes les pièces sont à la même température de service de 100 °C (mode « uniforme »), les cotes sont définies à la température de référence de 20 °C, les coefficients de dilatation viennent de la bibliothèque de matériaux du site, lois normales. Sens : le logement du carter est positif, les roulements, l'arbre et l'entretoise sont négatifs. Valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin.",
+      "source": "Modèle métier pédagogique du site : valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin (hors application MATLAB)",
+      "methodologie": [
+        "**Sens des cotes** : le logement du carter aluminium est en « + » ; les largeurs de roulement, l'arbre et l'entretoise en acier sont en « − ».",
+        "**Température** : cotes définies à 20 °C (température de référence), pièces toutes à 100 °C (mode uniforme). Chaque pièce garde sa matière : logement en aluminium, le reste en acier.",
+        "**Deux scénarios à comparer** : refaites le calcul avec une température de service de 20 °C pour obtenir le jeu à froid. Le jeu à froid doit lui aussi rester acceptable pour votre application.",
+        "**Lois de répartition** : normale pour toutes les cotes. Les coefficients de dilatation sont ceux de la bibliothèque, sans incertitude : si vous les connaissez mal, ajoutez une marge.",
+        "**Hypothèse de température** : pas de gradient entre pièces. En réalité le carter est souvent plus froid que l'arbre ; passez en mode « par cote » pour saisir une température par pièce.",
+        "**Avant d'utiliser le résultat** : toutes les valeurs de ce modèle sont des valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin."
+      ],
+      "condition": {
+        "nom": "Jeu axial J à chaud",
+        "jmin": 0.05,
+        "jmax": 0.8
+      },
+      "reglages": {
+        "kSigma": 3,
+        "tref": 20.0,
+        "modeT": "uniforme",
+        "tservice": 100.0
+      },
+      "maillons": [
+        {
+          "nom": "Logement du carter aluminium",
+          "sens": "+",
+          "cote": 150.2,
+          "iso": null,
+          "es": 0.08,
+          "ei": 0.0,
+          "loi": "normale",
+          "materiau": "Aluminium 6061",
+          "alpha": null,
+          "tservice": 100.0
+        },
+        {
+          "nom": "Roulement gauche (largeur)",
+          "sens": "-",
+          "cote": 20.0,
+          "iso": null,
+          "es": 0.0,
+          "ei": -0.1,
+          "loi": "normale",
+          "materiau": "Acier C45",
+          "alpha": null,
+          "tservice": 100.0
+        },
+        {
+          "nom": "Roulement droit (largeur)",
+          "sens": "-",
+          "cote": 20.0,
+          "iso": null,
+          "es": 0.0,
+          "ei": -0.1,
+          "loi": "normale",
+          "materiau": "Acier C45",
+          "alpha": null,
+          "tservice": 100.0
+        },
+        {
+          "nom": "Arbre acier (entre épaulements)",
+          "sens": "-",
+          "cote": 100.0,
+          "iso": "h9",
+          "es": null,
+          "ei": null,
+          "loi": "normale",
+          "materiau": "Acier C45",
+          "alpha": null,
+          "tservice": 100.0
+        },
+        {
+          "nom": "Entretoise acier",
+          "sens": "-",
+          "cote": 10.0,
+          "iso": null,
+          "es": 0.0,
+          "ei": -0.05,
+          "loi": "normale",
+          "materiau": "Acier C45",
+          "alpha": null,
+          "tservice": 100.0
+        }
+      ]
+    },
+    {
+      "id": "modele_assemblage_visse",
+      "titre": "Modèle : perçage de passage sur une vis M8, montage à deux vis (5 cotes)",
+      "description": "Deux pièces sont assemblées par deux vis M8. L'une est percée à ø9 (perçage de passage, série moyenne de la norme ISO 273), l'autre est taraudée. Condition de montage : J est le diamètre du perçage moins le diamètre de la vis, plus l'entraxe des taraudages, moins l'entraxe des perçages, moins le défaut de position du taraudage. J doit rester au moins égal à 0,05 mm pour que les deux vis passent à tous les coups. Hypothèses : cotes indépendantes, lois normales pour les diamètres et les entraxes, uniforme pour le défaut de position, pièces non serrées pendant le montage. Valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin.",
+      "source": "Modèle métier pédagogique du site : valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin (hors application MATLAB)",
+      "methodologie": [
+        "**Principe** : avec deux vis, le montage est possible si le perçage absorbe l'écart entre les deux entraxes. Le jeu disponible est le diamètre du perçage moins celui de la vis, diminué de l'écart d'entraxe.",
+        "**Sens des cotes** : le diamètre du perçage et l'entraxe des taraudages sont en « + » ; le diamètre de la vis, l'entraxe des perçages et le défaut de position du taraudage sont en « − ». On vérifie ainsi le sens défavorable ; l'autre sens de l'écart d'entraxe est symétrique.",
+        "**Perçage de passage** : le diamètre ø9 et sa tolérance sont des valeurs d'exemple. Reprenez le diamètre de la série voulue (fine, moyenne ou large) dans la norme ISO 273.",
+        "**Diamètre de la vis** : la tolérance de la tige est une valeur d'exemple ; consultez la norme du produit de la vis et le catalogue du fabricant.",
+        "**Lois de répartition** : normale pour les diamètres et les entraxes, uniforme pour le défaut de position (on ne connaît que sa borne).",
+        "**Limites** : une seule dimension, pas de défaut d'orientation du taraudage ni de serrage. Toutes les valeurs de ce modèle sont des valeurs d'exemple pédagogiques, à remplacer par celles de votre dessin."
+      ],
+      "condition": {
+        "nom": "Jeu de montage J",
+        "jmin": 0.05,
+        "jmax": 2.0
+      },
+      "reglages": {
+        "kSigma": 3,
+        "tref": 20.0,
+        "modeT": "uniforme",
+        "tservice": 20.0
+      },
+      "maillons": [
+        {
+          "nom": "Perçage de passage (diamètre)",
+          "sens": "+",
+          "cote": 9.0,
+          "iso": null,
+          "es": 0.36,
+          "ei": 0.0,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Vis M8 (diamètre de la tige)",
+          "sens": "-",
+          "cote": 8.0,
+          "iso": null,
+          "es": 0.0,
+          "ei": -0.15,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Entraxe des taraudages",
+          "sens": "+",
+          "cote": 60.0,
+          "iso": null,
+          "es": 0.15,
+          "ei": -0.15,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Entraxe des perçages",
+          "sens": "-",
+          "cote": 60.0,
+          "iso": null,
+          "es": 0.15,
+          "ei": -0.15,
+          "loi": "normale",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        },
+        {
+          "nom": "Défaut de position du taraudage",
+          "sens": "-",
+          "cote": 0.0,
+          "iso": null,
+          "es": 0.1,
+          "ei": 0.0,
+          "loi": "uniforme",
+          "materiau": null,
+          "alpha": null,
+          "tservice": 20.0
+        }
+      ]
     }
   ]
 }

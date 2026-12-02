@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -171,3 +172,116 @@ def test_pont_dossier_et_fichiers():
     assert "base64" in json.loads(pont.dossierFichier(texte, "resume", "docx"))
     p["maillons"] = []
     assert "erreur" in json.loads(pont.dossierFichier(json.dumps(p), "resume", "docx"))
+
+
+# ---------------------------------------------------------------- options : sections, sensibilité, mise, logo
+
+
+def _png(largeur: int = 4, hauteur: int = 2) -> bytes:
+    import struct
+    import zlib
+
+    def bloc(nom: bytes, donnees: bytes) -> bytes:
+        return struct.pack(">I", len(donnees)) + nom + donnees + struct.pack(">I", zlib.crc32(nom + donnees))
+
+    ihdr = struct.pack(">IIBBBBB", largeur, hauteur, 8, 2, 0, 0, 0)
+    brut = b"".join(b"\x00" + b"\xff\x00\x00" * largeur for _ in range(hauteur))
+    return b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", ihdr) + bloc(b"IDAT", zlib.compress(brut)) + bloc(b"IEND", b"")
+
+
+def _images_word(octets: bytes) -> int:
+    return len(Document(io.BytesIO(octets)).inline_shapes) + sum(
+        len(s.header._element.xpath(".//w:drawing")) for s in Document(io.BytesIO(octets)).sections
+    )
+
+
+@pytest.mark.parametrize("contenu", ["resume", "complet"])
+def test_options_par_defaut_ne_changent_rien(etude, contenu):
+    p, b, d = etude
+    sans = structureDossier(p, b, contenu, d, "01/10/2026 10:00")
+    avec = structureDossier(p, b, contenu, d, "01/10/2026 10:00", {"sections": None, "logo": None, "mise": "standard"})
+    assert sans == avec and "logo" not in sans and "mise" not in sans
+
+
+@pytest.mark.parametrize("contenu", ["resume", "complet"])
+def test_chaque_section_a_un_id_stable(etude, contenu):
+    p, b, d = etude
+    ids = [x["id"] for x in structureDossier(p, b, contenu, d)["sections"]]
+    attendus = {
+        "resume": ["cartouche", "cote_condition", "maillons", "resultats", "conclusion", "controles"],
+        "complet": ["cartouche", "saisie", "resultats", "conclusion", "hypotheses", "controles", "bilan", "avertissements"],
+    }
+    assert ids == attendus[contenu]
+    assert all(re.fullmatch(r"[a-z_]+", i) for i in ids)
+
+
+def test_options_sections_filtre(etude):
+    p, b, d = etude
+    s = structureDossier(p, b, "complet", d, options={"sections": ["conclusion", "saisie"]})
+    assert [x["id"] for x in s["sections"]] == ["saisie", "conclusion"]  # ordre du dossier, pas de la demande
+    assert structureDossier(p, b, "complet", d, options={"sections": []})["sections"] == []
+    with pytest.raises(ValueError):
+        structureDossier(p, b, "complet", d, options={"sections": ["inexistante"]})
+
+
+@pytest.mark.parametrize("contenu", ["resume", "complet"])
+def test_section_sensibilite(etude, contenu):
+    from chainecotes.core.sensibilite import gainSiResserre, indicesSensibilite
+
+    p, b, d = etude
+    assert "sensibilite" not in [x["id"] for x in structureDossier(p, b, contenu, d)["sections"]]
+    s = structureDossier(p, b, contenu, d, options={"sections": ["resultats", "sensibilite"]})
+    assert [x["id"] for x in s["sections"]] == ["resultats", "sensibilite"]
+    section = s["sections"][1]
+    assert section["titre"] == "Sensibilité"
+    tableau = next(x for x in section["blocs"] if x["type"] == "tableau")
+    indices = indicesSensibilite(b["res"])
+    assert len(tableau["lignes"]) == len(indices)
+    assert [ligne[0] for ligne in tableau["lignes"]] == [str(i) for i in range(1, len(indices) + 1)]  # classés par rang
+    plus_influent = next(i["nom"] for i in indices if i["rang"] == 1)
+    assert tableau["lignes"][0][1] == plus_influent
+    gain = next(g for g, i in zip(gainSiResserre(b["res"], 0.5), indices, strict=True) if i["rang"] == 1)
+    assert tableau["lignes"][0][4].valeur == pytest.approx(gain["gainSigmaPct"])
+    assert plus_influent in enTexte(s) and plus_influent in _texteWord(enWord(s))
+    assert plus_influent in "\n".join(str(c.value) for c in _cases(enExcel(s)))
+
+
+def test_mise_revue_ajoute_seulement_des_champs(etude):
+    p, b, d = etude
+    standard = structureDossier(p, b, "resume", d, "01/10/2026 10:00")
+    revue = structureDossier(p, b, "resume", d, "01/10/2026 10:00", {"mise": "revue"})
+    assert revue["sections"][0]["id"] == "revue" and revue["sections"][1:] == standard["sections"]
+    cases = [c for t in revue["sections"][0]["blocs"] for ligne in t["lignes"] for c in ligne]
+    assert {"Relecteur", "Date de revue", "Visa"} <= set(cases)
+    assert "Relecteur" in _texteWord(enWord(revue)) and "Relecteur" not in _texteWord(enWord(standard))
+    with pytest.raises(ValueError):
+        structureDossier(p, b, "resume", d, options={"mise": "autre"})
+
+
+def test_logo_valide_en_entete_word(etude):
+    p, b, d = etude
+    logo = _png()
+    s = structureDossier(p, b, "resume", d, options={"logo": logo})
+    assert s["logo"] == logo
+    assert _images_word(enWord(s)) == 1
+    assert _images_word(enWord(structureDossier(p, b, "resume", d), logo=logo)) == 1
+    assert _images_word(enWord(structureDossier(p, b, "resume", d))) == 0
+    assert "logo" not in json.dumps(p) and "logo" not in p  # le .json d'étude ne reçoit jamais le logo
+
+
+@pytest.mark.parametrize(
+    "logo",
+    [b"GIF89a" + b"\x00" * 50, b"pas une image", b"", b"\x89PNG\r\n\x1a\n" + b"\x00" * 300_000, "texte", 12],
+)
+def test_logo_invalide_ignore_sans_planter(etude, logo):
+    p, b, d = etude
+    s = structureDossier(p, b, "resume", d, options={"logo": logo})
+    assert "logo" not in s
+    assert _images_word(enWord(s, logo=logo)) == 0
+
+
+def test_logo_png_corrompu_ignore(etude):
+    p, b, d = etude
+    corrompu = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40  # en-tête correct, contenu illisible
+    octets = enWord(structureDossier(p, b, "resume", d), logo=corrompu)
+    assert octets[:2] == b"PK" and _images_word(octets) == 0

@@ -15,8 +15,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from chainecotes.core.chaine import TOL_COMPARAISON, capabilitesMaillons, estVide, libelleVerdict
+from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.inertiel import verdictBender
 from chainecotes.core.nombres import fr, ppmLisible, ppmSimule
+from chainecotes.core.sensibilite import gainSiResserre, indicesSensibilite
 from chainecotes.services.cartouche import REVISIONS, lignesCartouche, revisions
 from chainecotes.services.conclusion import conclusionEtude
 from chainecotes.services.projet_io import _neutre
@@ -24,6 +26,22 @@ from chainecotes.services.validation import dossierValidation
 from chainecotes.services.validation_html import HYPOTHESES, OK, SECTIONS, colonnesSaisie
 
 CONTENUS = (("resume", "Résumé court"), ("complet", "Dossier complet"))
+MISES = ("standard", "revue")
+IDS_SECTIONS = (
+    "cartouche",
+    "saisie",
+    "cote_condition",
+    "maillons",
+    "resultats",
+    "sensibilite",
+    "conclusion",
+    "hypotheses",
+    "controles",
+    "bilan",
+    "avertissements",
+)
+LOGO_TAILLE_MAX = 200 * 1024  # octets
+_ENTETES_LOGO = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")  # PNG, JPEG
 NIVEAUX = {"Conforme": "succes", "Non conforme": "erreur", "Sans limite": "info", OK: "succes", "ÉCART": "erreur"}
 _INTERDITS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")  # refusés par Word et Excel
 _FORMATS_EXCEL = {
@@ -99,7 +117,7 @@ def _sectionCartouche(probleme: dict) -> list[dict]:
     if historique:
         cases = [[r[c] for c, _ in REVISIONS] for r in historique]
         blocs.append(_tableau([t for _, t in REVISIONS], cases, "Historique des révisions"))
-    return [{"titre": "Cartouche", "blocs": blocs}] if blocs else []
+    return [{"id": "cartouche", "titre": "Cartouche", "blocs": blocs}] if blocs else []
 
 
 def _blocsCondition(bundle: dict) -> list[dict]:
@@ -283,11 +301,11 @@ def _sectionsResume(probleme: dict, bundle: dict, d: dict) -> list[dict]:
         controles.append(_texte(f"{n} avertissement(s) du calcul : voir le dossier complet."))
     return [
         *_sectionCartouche(probleme),
-        {"titre": "Cote condition", "blocs": _blocsCondition(bundle)},
-        {"titre": "Maillons", "blocs": [_blocMaillons(bundle)]},
-        {"titre": "Résultats", "blocs": _blocsResultats(bundle, complet=False)},
-        {"titre": "Conclusion", "blocs": [_verdict(conclusion["titre"], conclusion["niveau"])]},
-        {"titre": "Contrôles", "blocs": controles},
+        {"id": "cote_condition", "titre": "Cote condition", "blocs": _blocsCondition(bundle)},
+        {"id": "maillons", "titre": "Maillons", "blocs": [_blocMaillons(bundle)]},
+        {"id": "resultats", "titre": "Résultats", "blocs": _blocsResultats(bundle, complet=False)},
+        {"id": "conclusion", "titre": "Conclusion", "blocs": [_verdict(conclusion["titre"], conclusion["niveau"])]},
+        {"id": "controles", "titre": "Contrôles", "blocs": controles},
     ]
 
 
@@ -345,24 +363,83 @@ def _sectionsComplet(probleme: dict, bundle: dict, d: dict) -> list[dict]:
     ]
     return [
         *_sectionCartouche(probleme),
-        {"titre": "Saisie", "blocs": _blocsSaisie(probleme)},
+        {"id": "saisie", "titre": "Saisie", "blocs": _blocsSaisie(probleme)},
         {
+            "id": "resultats",
             "titre": "Résultats",
             "blocs": [*_blocsCondition(bundle), *_blocsResultats(bundle, complet=True), *_blocsParts(bundle)],
         },
-        {"titre": "Conclusion", "blocs": blocsConclusion},
-        {"titre": "Hypothèses", "blocs": hypotheses},
-        {"titre": "Contrôles", "blocs": controles},
-        {"titre": "Bilan", "blocs": bilan},
+        {"id": "conclusion", "titre": "Conclusion", "blocs": blocsConclusion},
+        {"id": "hypotheses", "titre": "Hypothèses", "blocs": hypotheses},
+        {"id": "controles", "titre": "Contrôles", "blocs": controles},
+        {"id": "bilan", "titre": "Bilan", "blocs": bilan},
         {
+            "id": "avertissements",
             "titre": "Avertissements",
             "blocs": [_liste(avertissements) if avertissements else _texte("Aucun avertissement pour ce calcul.")],
         },
     ]
 
 
+def _sectionSensibilite(bundle: dict) -> list[dict]:
+    """Section « Sensibilité » : classement des maillons (rang) et effet d'une tolérance divisée par deux."""
+    res = bundle["res"]
+    try:
+        indices, gains = indicesSensibilite(res), gainSiResserre(res, 0.5)
+    except (KeyError, TypeError, ValueError, ErreurChaine):
+        texte = _texte("Sensibilité non disponible pour ce calcul.")
+        return [{"id": "sensibilite", "titre": "Sensibilité", "blocs": [texte]}]
+    lignes = [
+        [
+            str(i["rang"]),
+            i["nom"],
+            Nombre(100 * i["indice"], ".1f"),
+            Nombre(100 * i["partPireCas"], ".1f"),
+            Nombre(g["gainSigmaPct"], ".1f"),
+            Nombre(g["cpk"], ".2f"),
+            Nombre(g["gainCpk"], "+.4f"),
+        ]
+        for i, g in sorted(zip(indices, gains, strict=True), key=lambda c: c[0]["rang"])
+    ]
+    entetes = [
+        "Rang",
+        "Maillon",
+        "Part de variance (%)",
+        "Part du pire cas (%)",
+        "Gain sur σ si IT/2 (%)",
+        "Cpk si IT/2",
+        "Gain de Cpk",
+    ]
+    blocs = [
+        _texte(
+            "Rang 1 = maillon qui contribue le plus à la dispersion. Les dernières colonnes donnent l'effet d'une seule "
+            "tolérance divisée par deux, les autres restant inchangées."
+        ),
+        _tableau(entetes, lignes),
+    ]
+    return [{"id": "sensibilite", "titre": "Sensibilité", "blocs": blocs}]
+
+
+def _sectionRevue() -> dict:
+    cases = [["Relecteur", ""], ["Date de revue", ""], ["Visa", ""]]
+    return {"id": "revue", "titre": "Revue", "blocs": [_tableau(["Rubrique", "Valeur"], cases)]}
+
+
+def logoValide(logo) -> bytes | None:
+    """Logo utilisable (PNG ou JPEG de 200 ko au plus, vérifié sur les octets d'en-tête), sinon None."""
+    if not isinstance(logo, (bytes, bytearray)) or not 0 < len(logo) <= LOGO_TAILLE_MAX:
+        return None
+    octets = bytes(logo)
+    return octets if octets.startswith(_ENTETES_LOGO) else None
+
+
 def structureDossier(
-    probleme: dict, bundle: dict, contenu: str = "resume", validation: dict | None = None, date: str | None = None
+    probleme: dict,
+    bundle: dict,
+    contenu: str = "resume",
+    validation: dict | None = None,
+    date: str | None = None,
+    options: dict | None = None,
 ) -> dict:
     """Structure neutre d'un dossier, que enTexte, enHtml, enWord et enExcel mettent en forme.
 
@@ -371,21 +448,48 @@ def structureDossier(
     Sortie : dict titre, sousTitre, date, sections (liste de dict titre, blocs). Un bloc a un type : « texte » (texte),
     « verdict » (texte, niveau), « liste » (titre, elements) ou « tableau » (titre, entetes, lignes ; cases en texte
     ou Nombre).
-    Erreur : ValueError si le contenu est inconnu.
+    options (facultatif) : {"sections": liste d'id ou None = toutes, "logo": bytes ou None, "mise": "standard" ou
+    "revue"}. Chaque section porte un « id » stable (cartouche, saisie, cote_condition, maillons, resultats,
+    sensibilite, conclusion, hypotheses, controles, bilan, avertissements ; « revue » en mise « revue »). La section
+    « sensibilite » n'est ajoutée que si elle est demandée dans options["sections"] (après « resultats »). La mise
+    « revue » ajoute en tête les champs relecteur, date et visa, sans toucher aux chiffres. Un logo valide (voir
+    logoValide) est gardé sous la clé « logo » de la structure, pour enWord ; il n'entre jamais dans le .json d'étude.
+    Erreur : ValueError si le contenu, la mise ou un id de section est inconnu.
     """
     libelles = dict(CONTENUS)
     if contenu not in libelles:
         raise ValueError(f"contenu de dossier inconnu : {contenu!r}")
+    options = options or {}
+    mise = options.get("mise") or "standard"
+    if mise not in MISES:
+        raise ValueError(f"mise de dossier inconnue : {mise!r}")
+    choix = options.get("sections")
+    if choix is not None:
+        inconnus = [x for x in choix if x not in IDS_SECTIONS]
+        if inconnus:
+            raise ValueError(f"section de dossier inconnue : {inconnus[0]!r}")
     d = validation if validation is not None else dossierValidation(probleme, bundle)
     sections = (_sectionsResume if contenu == "resume" else _sectionsComplet)(probleme, bundle, d)
-    return _propre(
-        {
-            "titre": f"Dossier de validation — {bundle['res']['condition']['nom']}",
-            "sousTitre": libelles[contenu],
-            "date": date or datetime.now().strftime("%d/%m/%Y %H:%M"),
-            "sections": sections,
-        }
-    )
+    if choix is not None:
+        if "sensibilite" in choix:
+            place = next((k + 1 for k, x in enumerate(sections) if x["id"] == "resultats"), len(sections))
+            sections[place:place] = _sectionSensibilite(bundle)
+        sections = [x for x in sections if x["id"] in choix]
+    if mise == "revue":
+        sections = [_sectionRevue(), *sections]
+    structure = {
+        "titre": f"Dossier de validation — {bundle['res']['condition']['nom']}",
+        "sousTitre": libelles[contenu],
+        "date": date or datetime.now().strftime("%d/%m/%Y %H:%M"),
+        "sections": sections,
+    }
+    if mise != "standard":
+        structure["mise"] = mise
+    structure = _propre(structure)
+    logo = logoValide(options.get("logo"))
+    if logo is not None:
+        structure["logo"] = logo
+    return structure
 
 
 # ---------------------------------------------------------------- texte
@@ -504,8 +608,27 @@ def pageHtml(structure: dict) -> str:
 # ---------------------------------------------------------------- Word
 
 
-def enWord(structure: dict) -> bytes:
-    """Dossier Word (.docx), A4, avec python-docx."""
+def _logoEnTete(document, logo: bytes) -> None:
+    """Place le logo en en-tête (hauteur 1,2 cm, largeur 6 cm au plus) ; un logo illisible est ignoré."""
+    from docx.shared import Cm
+
+    paragraphe = document.sections[0].header.paragraphs[0]
+    try:
+        image = paragraphe.add_run().add_picture(io.BytesIO(logo), height=Cm(1.2))
+        if image.width > Cm(6):
+            image.height = int(image.height * Cm(6) / image.width)
+            image.width = Cm(6)
+    except Exception:  # noqa: BLE001  image que python-docx ne sait pas lire : le dossier sort sans logo
+        for r in list(paragraphe.runs):
+            r._r.getparent().remove(r._r)
+
+
+def enWord(structure: dict, logo: bytes | None = None) -> bytes:
+    """Dossier Word (.docx), A4, avec python-docx.
+
+    logo (facultatif) : PNG ou JPEG de 200 ko au plus, placé en en-tête ; à défaut, celui de la structure.
+    Un logo invalide est ignoré, sans erreur.
+    """
     from docx import Document
     from docx.shared import Cm, Pt, RGBColor
 
@@ -531,6 +654,9 @@ def enWord(structure: dict) -> bytes:
         style.font.size, style.font.color.rgb = Pt(taille), VIOLET
         style.paragraph_format.space_before, style.paragraph_format.space_after = Pt(avant), Pt(2)
 
+    logo = logoValide(logo) or logoValide(structure.get("logo"))
+    if logo is not None:
+        _logoEnTete(document, logo)
     document.add_heading(structure["titre"], level=0)
     document.add_paragraph(f"{structure['sousTitre']}. Date : {structure['date']}")
     for section in structure["sections"]:

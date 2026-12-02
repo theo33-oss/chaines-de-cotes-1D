@@ -10,8 +10,6 @@ import io
 import re
 import unicodedata
 
-from openpyxl import load_workbook
-
 from chainecotes.core.chaine import LOIS, estVide
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.iso286 import lireDesignation
@@ -93,6 +91,8 @@ def _lignesTexte(texte: str) -> list[list[str]]:
 
 
 def _lignesXlsx(contenu: bytes) -> list[list]:
+    from openpyxl import load_workbook  # import paresseux : openpyxl n'est pas chargé au import du module (Pyodide)
+
     try:
         classeur = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
     except Exception as e:  # noqa: BLE001 : openpyxl lève des erreurs variées sur un fichier abîmé
