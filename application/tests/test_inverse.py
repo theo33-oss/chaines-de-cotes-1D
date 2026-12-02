@@ -9,6 +9,7 @@ from chainecotes.core import iso286
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.chaine import solveurChaine
 from chainecotes.core.inverse import CRITERES, recentrerJeu, repartirTolerances
+from chainecotes.services import repartition as rep
 from chainecotes.services.exemples import chargerExemple
 
 EXEMPLE = "ajustements_h7_h6_n7"
@@ -217,3 +218,59 @@ def test_recentrage_ecarte_les_maillons_geometriques():
     r = recentrerJeu(p)
     assert all(x["nom"] != "Planéité" for x in r["propositions"])
     assert any(x["nom"] == "Planéité" and "géométrique" in x["motif"] for x in r["ecartes"])
+
+
+# ---------- décalage du maillon de réglage : le verdict « conforme » ne doit pas cacher un gros décalage ----------
+
+
+def _cas_serrage(angle: float = 0.0) -> dict:
+    """A 20 (+), B 15 (+), Carter F 39,5 (−), [0,2 ; 1,0] : jeu nominal de −4,5 mm (serrage) quand l'angle vaut 0."""
+
+    def m(nom, sens, cote, ang=0.0):
+        return {"nom": nom, "sens": sens, "cote": cote, "angle": ang, "iso": None, "es": 0.0, "ei": 0.0, "loi": "normale"}
+
+    return {
+        "condition": {"nom": "Jeu", "jmin": 0.2, "jmax": 1.0},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [m("Pièce A", "+", 20.0, angle), m("Pièce B", "+", 15.0, angle), m("Carter F", "-", 39.5)],
+    }
+
+
+def test_decalage_important_jeu_de_serrage_avertit():
+    r = repartirTolerances(_cas_serrage(), "egale", "pire_cas", [], 0)
+    assert r["jeuNominal"] == pytest.approx(-4.5)
+    assert r["decalage"] == pytest.approx(5.1)
+    assert r["tenue"] and r["decalageImportant"]
+    assert "−4,50" in r["avertissement"] and "Pièce A" in r["avertissement"] and "+5,10" in r["avertissement"]
+    assert "hors de [0,20 ; 1,00]" in r["avertissement"] and "25,10" in r["avertissement"]
+
+
+def test_decalage_important_cas_de_l_utilisateur_avec_angle():
+    """Pièces A et B inclinées de 20° : le coefficient vaut cos 20° et le décalage de A atteint +7,67 mm."""
+    r = repartirTolerances(_cas_serrage(20.0), "egale", "pire_cas", [], 0)
+    assert r["decalage"] == pytest.approx(7.6735, abs=1e-3)
+    assert r["maillons"][0]["es"] == pytest.approx(7.8124, abs=1e-3)
+    assert r["jeuNominal"] == pytest.approx(-6.611, abs=1e-3)
+    assert r["decalageImportant"] and "+7,67" in r["avertissement"] and "27,67" in r["avertissement"]
+
+
+def test_decalage_faible_pas_d_avertissement():
+    p = _cas_serrage()
+    p["maillons"][2]["cote"] = 34.4  # jeu nominal 0,6 : déjà au milieu de [0,2 ; 1,0]
+    r = repartirTolerances(p, "egale", "pire_cas", [], 0)
+    assert r["jeuNominal"] == pytest.approx(0.6)
+    assert r["decalage"] == pytest.approx(0.0, abs=1e-9)
+    assert not r["decalageImportant"] and r["avertissement"] is None
+    assert rep.verdictRepartition(r) == {"niveau": "succes", "message": r["message"], "avertissement": None}
+
+
+def test_verdict_et_explication_citent_le_jeu_nominal():
+    r = repartirTolerances(_cas_serrage(), "egale", "pire_cas", [], 0)
+    v = rep.verdictRepartition(r)
+    assert v["niveau"] == "avertissement" and v["avertissement"] == r["avertissement"]
+    assert "le jeu est conforme" not in v["message"]
+    assert "Conforme seulement avec un décalage de « Pièce A » de +5,10 mm" in v["message"]
+    centrage = rep.explicationRepartition(r)[-1]["texte"]
+    assert "−4,50 mm" in centrage and "Ce décalage est important" in centrage
+    normal = repartirTolerances(_probleme(), "egale", "pire_cas")
+    assert "jeu nominal" in rep.explicationRepartition(normal)[-1]["texte"]

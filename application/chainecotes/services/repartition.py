@@ -245,11 +245,33 @@ def explicationRepartition(sortie: dict) -> list[dict]:
             }
         )
     nomReglage = sortie["maillons"][sortie["reglage"]]["nom"]
-    blocs.append(
-        {
-            "texte": f"**Centrage** : les écarts des maillons non figés sont centrés (± IT/2), puis « {nomReglage} » est décalé "
-            f"de {fr(sortie['decalage'] * 1000, '+.1f')} µm pour amener le jeu moyen au milieu de [Jmin ; Jmax].",
-            "formules": [],
-        }
+    jeu = fr(sortie["jeuNominal"], ".2f").replace("-", "−")
+    texte = (
+        f"**Centrage** : les écarts des maillons non figés sont centrés (± IT/2). Le jeu nominal (jeu moyen avant "
+        f"réglage) vaut {jeu} mm ; « {nomReglage} » est donc décalé de {fr(sortie['decalage'] * 1000, '+.1f')} µm "
+        "pour amener le jeu moyen au milieu de [Jmin ; Jmax]."
     )
+    if sortie["avertissement"]:
+        texte += " **Ce décalage est important** : " + sortie["avertissement"]
+    blocs.append({"texte": texte, "formules": []})
     return blocs
+
+
+def verdictRepartition(sortie: dict) -> dict:
+    """Verdict affiché après la répartition : honnête quand la conformité ne tient qu'avec un gros décalage.
+
+    Entrée : sortie (core.inverse.repartirTolerances). Sortie : dict niveau (« succes », « avertissement » ou « erreur »),
+    message (bandeau) et avertissement (texte ou None, à afficher à la suite du message).
+    """
+    message, avertissement = sortie["message"], sortie["avertissement"]
+    if not sortie["tenue"]:
+        return {"niveau": "erreur", "message": message, "avertissement": avertissement}
+    if not avertissement:
+        return {"niveau": "succes", "message": message, "avertissement": None}
+    nom = sortie["maillons"][sortie["reglage"]]["nom"]
+    seul = f"Conforme seulement avec un décalage de « {nom} » de {fr(sortie['decalage'], '+.2f').replace('-', '−')} mm."
+    if "; le jeu est conforme." in message:
+        message = message.replace("; le jeu est conforme.", ". " + seul)
+    else:
+        message += " " + seul
+    return {"niveau": "avertissement", "message": message, "avertissement": avertissement}

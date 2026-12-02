@@ -32,6 +32,16 @@ METHODES = ("egale", "proportionnelle", "iso", "cout_minimal")
 CRITERES = ("pire_cas", "statistique")
 _ID = "Chaine:Inverse:"
 
+# Seuils de l'avertissement « décalage important » : le maillon de réglage est décalé pour amener le jeu moyen au milieu
+# de [Jmin ; Jmax]. Un petit décalage est un simple centrage ; un grand décalage cache souvent une erreur de saisie (sens
+# +/− inversé, cote nominale fausse) et rend le verdict « conforme » trompeur. L'avertissement est levé dès que l'un
+# des trois critères est vrai :
+#   1. |décalage| dépasse l'IT alloué au maillon de réglage ;
+#   2. |décalage| dépasse cette fraction de sa cote nominale ;
+#   3. le jeu nominal (avant décalage) est hors de [Jmin ; Jmax] de plus que le budget (Jmax − Jmin).
+DECALAGE_FRACTION_COTE = 0.05
+DECALAGE_SORTIE_BUDGET = 1.0  # critère 3 : écart tolérable hors de l'intervalle, en multiples du budget
+
 
 def uniteTolerance(d: float) -> float:
     """Unité de tolérance ISO i = 0,45·∛D + 0,001·D.
@@ -39,6 +49,38 @@ def uniteTolerance(d: float) -> float:
     Entrée : D (mm, > 0). Sortie : i (µm).
     """
     return 0.45 * d ** (1 / 3) + 0.001 * d
+
+
+def avertissementDecalage(
+    nom: str, cote: float, it: float, decalage: float, jeuNominal: float, jmin: float, jmax: float
+) -> tuple[bool, str | None]:
+    """Dit si le décalage du maillon de réglage est suspect et, si oui, l'écrit en français.
+
+    Entrées : nom, cote (mm, nominale) et it (mm, alloué) du maillon de réglage, decalage (mm), jeuNominal (mm, jeu moyen
+    avant décalage), jmin et jmax (mm). Règle : voir DECALAGE_FRACTION_COTE en tête de module.
+    Sortie : (important, texte) ; texte vaut None quand le décalage est faible.
+    """
+    budget = jmax - jmin
+    ecart = max(jmin - jeuNominal, jeuNominal - jmax, 0.0)  # distance du jeu nominal à l'intervalle
+    important = (
+        abs(decalage) > it + 1e-9
+        or (abs(cote) > 0 and abs(decalage) > DECALAGE_FRACTION_COTE * abs(cote) + 1e-9)
+        or ecart > DECALAGE_SORTIE_BUDGET * budget + 1e-9
+    )
+    if not important:
+        return False, None
+
+    def moins(v: float, fmt: str) -> str:  # vrai signe moins dans le texte
+        return fr(v, fmt).replace("-", "−")
+
+    intervalle = f"[{fr(jmin, '.2f')} ; {fr(jmax, '.2f')}]"
+    situation = f"hors de {intervalle}" if ecart > 0 else f"loin du milieu de {intervalle}"
+    but = "rentrer" if ecart > 0 else "centrer le jeu"
+    return True, (
+        f"Le jeu nominal est de {moins(jeuNominal, '.2f')} mm, {situation}. Pour {but}, le maillon « {nom} » doit être "
+        f"décalé de {moins(decalage, '+.2f')} mm (cote réelle ≈ {moins(cote + decalage, '.2f')} mm) : vérifiez les sens "
+        "(+/−) et les cotes nominales avant d'accepter cette répartition."
+    )
 
 
 def repartirTolerances(
@@ -63,7 +105,8 @@ def repartirTolerances(
     designation ; pour « cout_minimal », « cout » : dict total (relatif), egale, proportionnelle (coûts de ces
     répartitions soumises aux mêmes bornes de procédé que l'optimum, donc gains ≥ 0), gainEgale,
     gainProportionnelle (fractions, > 0 = économie), procedes, arrondi),
-    decalage (mm, déplacement de la cote moyenne du maillon de réglage), reglage (indice),
+    decalage (mm, déplacement de la cote moyenne du maillon de réglage), reglage (indice), jeuNominal (mm, jeu moyen
+    avant ce décalage), decalageImportant (bool) et avertissement (texte français ou None, voir avertissementDecalage),
     verification (sortie de solveurChaine sur la chaîne obtenue), tenue (bool), message (texte).
     Erreur : ErreurChaine si la condition n'a pas deux limites, si tout est figé, ou si les maillons figés
     consomment déjà tout le budget ; pour « cout_minimal », si un coût est invalide, si une cote est ≤ 0 ou s'il
@@ -231,6 +274,10 @@ def repartirTolerances(
             q = qs[libres.index(i)] if qs else cout_mod.qualiteEquivalente(cotes[i], float(es[i] - ei[i]))
             lignes[-1]["designation"] = "" if q is None else (f"IT{q}" if qs else f"≈ IT{q}")
             lignes[-1]["qualiteEquivalente"] = q
+    important, avertissement = avertissementDecalage(
+        res["Nom"][reglage], float(cotes[reglage]), float(es[reglage] - ei[reglage]), decalage, jmoy,
+        c["jmin"], c["jmax"],
+    )  # fmt: skip
     nom_critere = "au pire des cas" if critere == "pire_cas" else f"en statistique (± {fr(k, 'g')} σ)"
     message = (
         f"Tolérances réparties {nom_critere} sur {len(libres)} maillon(s) ; "
@@ -250,6 +297,9 @@ def repartirTolerances(
         "maillons": lignes,
         "decalage": decalage,
         "reglage": reglage,
+        "jeuNominal": jmoy,
+        "decalageImportant": important,
+        "avertissement": avertissement,
         "verification": verif,
         "tenue": bool(tenue),
         "message": message,

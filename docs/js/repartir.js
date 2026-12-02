@@ -129,7 +129,8 @@
 
   function resultat(r) {
     $("rp-resultat").hidden = false;
-    App.message($("rp-message"), r.tenue ? "succes" : "erreur", r.message);
+    // Verdict honnête : orange quand la conformité ne tient qu'avec un gros décalage du maillon de réglage.
+    App.message($("rp-message"), r.niveau || (r.tenue ? "succes" : "erreur"), r.message + (r.avertissement ? " " + r.avertissement : ""));
     App.tracer($("rp-schema"), r.schema.fig);
     $("rp-schema-legende").textContent = r.schema.legende;
     $("rp-valeurs").replaceChildren(App.metriques(r.valeurs));

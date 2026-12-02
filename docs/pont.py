@@ -1865,7 +1865,9 @@ def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglage:
     valeurs = [["Budget Jmax − Jmin", f"{fr(sortie['budget'])} mm"]]
     if sortie["qualite"] is not None:
         valeurs.append(["Qualité ISO retenue", f"IT{sortie['qualite']}"])
+    valeurs.append(["Jeu nominal (avant réglage)",f"{fr(sortie['jeuNominal'], '.3f')} mm"])
     valeurs.append([f"Décalage de « {nomReglage} »", f"{fr(sortie['decalage'] * 1000, '+.1f')} µm"])
+    verdict = rep.verdictRepartition(sortie)
     colonnes = rep.colonnesRepartition(garde)
     formats = {"Cote (mm)": ".3f", "IT avant (mm)": ".4f", "IT après (mm)": ".4f", "ES (mm)": "+.4f", "EI (mm)": "+.4f",
                "Coût avant": ".3f", "Coût après": ".3f"}
@@ -1891,7 +1893,8 @@ def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglage:
     pr = rep.tableProcedes(garde["specs"]) if info else None
     return json.dumps(
         {
-            "tenue": bool(sortie["tenue"]), "message": sortie["message"],
+            "tenue": bool(sortie["tenue"]), "message": verdict["message"], "niveau": verdict["niveau"],
+            "avertissement": verdict["avertissement"], "decalageImportant": bool(sortie["decalageImportant"]),
             "schema": {"fig": json.loads(schema.to_json()), "legende": legendeSchema},
             "valeurs": valeurs, "metriquesCout": metriquesCout, "tableau": tableau, "figures": figures,
             "explication": [{"texte": b["texte"], "formules": [texVersHtml(f) for f in b["formules"]]} for b in rep.explicationRepartition(sortie)],

@@ -570,3 +570,17 @@ def test_maillons_importer_csv():
     faux = _sortie(pont.maillonsImporter, "Maillon;Sens;Cote\nA;+;abc\n", "a.csv")
     assert any("Ligne 2" in e for e in faux["erreurs"])
     assert "titres" in _sortie(pont.maillonsImporter, "rien du tout", "a.csv")["erreur"]
+
+
+def test_repartir_serrage_affiche_un_verdict_orange():
+    """Jeu nominal de −4,5 mm : « conforme » seulement avec un gros décalage, donc bandeau d'avertissement, pas de succès."""
+    def serrage(p):
+        p["condition"].update(jmin=0.2, jmax=1.0)
+        p["maillons"] = [dict(p["maillons"][0], nom="Pièce A", sens="+", cote=20.0, iso=None, es=0.0, ei=0.0),
+                         dict(p["maillons"][0], nom="Pièce B", sens="+", cote=15.0, iso=None, es=0.0, ei=0.0),
+                         dict(p["maillons"][0], nom="Carter F", sens="-", cote=39.5, iso=None, es=0.0, ei=0.0)]
+
+    r = _sortie(pont.repartir, _texte(_avec(serrage)), "egale", "pire_cas", "[]", 0)
+    assert r["tenue"] and r["niveau"] == "avertissement" and r["decalageImportant"]
+    assert "Conforme seulement avec un décalage de « Pièce A » de +5,10 mm" in r["message"]
+    assert "−4,50" in r["avertissement"]
