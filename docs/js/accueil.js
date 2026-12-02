@@ -27,7 +27,7 @@
       dossier: "Dossier de validation", assistant: "Assistant de chaîne", exemples: "Bibliothèque d'exemples", arbrealesage: "Arbre et alésage (jeu, serrage)",
       ajustement: "Choisir un ajustement ISO 286", iso286: "Tables ISO 286", generales: "Tolérances générales ISO 2768",
       geometriques: "Tolérances géométriques ISO 1101", filetage: "Filetage (M, MF, G)", rugosite: "Rugosité", rotulage: "Rotulage d'une liaison", angles: "Convertisseur d'angles",
-      materiaux: "Matériaux et dilatation", sources: "Sources et bibliographie" };
+      materiaux: "Matériaux et dilatation", validation: "Validation et formules", sources: "Sources et bibliographie" };
     $("ac-outils").replaceChildren(...Object.entries(titres).map(([id, texte]) => {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire", textContent: texte });
       b.dataset.page = id; // clé de la phrase d'infobulle (App : AIDES_NAVIGATION)

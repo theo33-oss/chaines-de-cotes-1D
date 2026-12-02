@@ -259,7 +259,7 @@
     bas.append(Object.assign(document.createElement("span"), { textContent: "Inclinaison" }), angle, Object.assign(document.createElement("span"), { textContent: "°" }),
       tourner(-90, "Tourner à gauche"), tourner(90, "Tourner à droite"));
     tdImage.append(haut, bas);
-    tr.append(tdImage);
+    tr.append(...celluleLevier(tr, m, numero), tdImage);
     tr.append(cellulePoids());
     const td =Object.assign(document.createElement("td"), { className: "actions" });
     const agir = (libelle, contenu, action) => { // dupliquer, monter, descendre, supprimer (sans action) : un bouton par geste sur la ligne
@@ -296,13 +296,13 @@
   // ---------- colonnes du tableau : Écarts et ISO, Loi (affichage seulement), puis Thermique, Image, 2e condition (cases existantes) ----------
 
   const CLE_COLONNES = "chainecotes.colonnes";
-  const colonnes = { ecarts: false, loi: false };
+  const colonnes = { ecarts: false, loi: false, levier: false };
 
   function colonnesGardees() {
     try { return JSON.parse(localStorage.getItem(CLE_COLONNES) || "{}") || {}; } catch (e) { return {}; }
   }
   function gardeColonnes() { // appelé par un geste de l'utilisateur seulement : un exemple chargé ne change pas ce choix
-    try { localStorage.setItem(CLE_COLONNES, JSON.stringify({ ecarts: colonnes.ecarts, loi: colonnes.loi, thermique: $("thermique").checked, image: $("representation").checked })); } catch (e) { /* sans mémoire */ }
+    try { localStorage.setItem(CLE_COLONNES, JSON.stringify({ ecarts: colonnes.ecarts, loi: colonnes.loi, thermique: $("thermique").checked, image: $("representation").checked, levier: colonnes.levier })); } catch (e) { /* sans mémoire */ }
   }
 
   // Valeur que la colonne Tolérance ne montre pas à elle seule : loi autre que normale ; ES ou EI seul, sans désignation ISO.
@@ -312,9 +312,11 @@
       return !String(m.iso || "").trim() && (es !== "" || ei !== "") && !(typeof es === "number" && typeof ei === "number");
     });
     const autreLoi = maillons.some((m) => (m.loi || "normale") !== "normale");
-    if (!(partiel && !colonnes.ecarts) && !(autreLoi && !colonnes.loi)) return;
+    const avecLevier = maillons.some((m) => { const e = m.extra || {}; return (nombre(e.facteur) !== "" && nombre(e.facteur) !== 1) || (nombre(e.angle) !== "" && nombre(e.angle) !== 0); });
+    if (!(partiel && !colonnes.ecarts) && !(autreLoi && !colonnes.loi) && !(avecLevier && !colonnes.levier)) return;
     if (partiel) colonnes.ecarts = true;
     if (autreLoi) colonnes.loi = true;
+    if (avecLevier) colonnes.levier = true;
     colonnesThermiques();
   }
 
@@ -370,8 +372,68 @@
       tservice: tr.querySelector(".m-tserv").value,
       image: tr.querySelector(".m-image").value,
       imageAngle: tr.querySelector(".m-angle").value,
-      extra: tr._extra,
+      extra: extraLigne(tr),
     }));
+  }
+
+  // ---------- colonnes « Facteur » et « Angle » : facteur de levier et angle de la cote avec l'axe de la chaîne ----------
+  // Les deux valeurs sont les champs « facteur » et « angle » du maillon (fichier d'étude et calcul) : gardées dans extra, que la
+  // ligne relit ici à chaque lecture (champ vidé : champ retiré). Le schéma est celui de js/projection.js.
+
+  // Premier refus d'une saisie de facteur ou d'angle : { champ, message }, ou null si elle est bonne ou vide.
+  function refusLevier(facteur, angle) {
+    const f = nombre(facteur), a = nombre(angle);
+    if (typeof f === "string" && f !== "") return { champ: "facteur", message: "Facteur : un nombre est attendu (par exemple 1 ou 2,5)." };
+    if (typeof a === "string" && a !== "") return { champ: "angle", message: "Angle : un nombre est attendu, en degrés." };
+    if (typeof f === "number" && !(f > 0)) return { champ: "facteur", message: "Le facteur doit être strictement positif (1 par défaut)." };
+    if (typeof a === "number" && Math.abs(a) >= 90) {
+      return { champ: "angle", message: "L'angle doit rester strictement entre −90° et +90° : au-delà, cos θ devient négatif et le sens de la cote s'inverse. Pour inverser une cote, changez son sens (+ ou −)." };
+    }
+    return null;
+  }
+
+  function celluleLevier(tr, m, numero) { // renvoie les deux cellules : facteur, angle
+    const [tdFacteur, tdAngle] = [1, 2].map(() => Object.assign(document.createElement("td"), { className: "td-levier" })); // une cellule par colonne
+    const f = champ(m.extra && m.extra.facteur, "m-facteur", true), a = champ(m.extra && m.extra.angle, "m-incl", true);
+    f.placeholder = "1";
+    a.placeholder = "0°";
+    f.setAttribute("aria-label", `Facteur de levier, maillon ${numero}`);
+    a.setAttribute("aria-label", `Angle de la cote avec l'axe de la chaîne, en degrés, maillon ${numero}`);
+    const note = Object.assign(document.createElement("span"), { className: "levier-note legende" });
+    note.setAttribute("aria-live", "polite");
+    const maj = (voir) => {
+      const refus = refusLevier(f.value, a.value);
+      for (const [champEl, nom] of [[f, "facteur"], [a, "angle"]]) {
+        const mauvais = Boolean(refus && refus.champ === nom);
+        champEl.classList.toggle("invalide", mauvais);
+        champEl.setAttribute("aria-invalid", String(mauvais));
+      }
+      note.classList.toggle("levier-refus", Boolean(refus));
+      const fv = nombre(f.value), av = nombre(a.value);
+      note.textContent = refus ? refus.message
+        : fv === "" && av === "" ? ""
+        : "coefficient a = " + ((typeof fv === "number" ? fv : 1) * Math.cos(((typeof av === "number" ? av : 0) * Math.PI) / 180)).toLocaleString("fr-FR", { maximumFractionDigits: 4 });
+      if (voir) App.projection.afficher({ nom: tr.querySelector(".m-nom").value.trim() || `n° ${numero}`, angle: a.value, facteur: f.value });
+    };
+    for (const c of [f, a]) {
+      c.addEventListener("input", () => maj(true));
+      c.addEventListener("focus", () => maj(true));
+    }
+    queueMicrotask(() => maj(false)); // la ligne est dans le tableau : le nom du maillon est lisible
+    tdFacteur.append(f);
+    tdAngle.append(a, note);
+    return [tdFacteur, tdAngle];
+  }
+
+  // Champs que la page ne saisit pas (extra), plus le facteur et l'angle des deux colonnes ci-dessus (vide : champ retiré).
+  function extraLigne(tr) {
+    const extra = { ...tr._extra };
+    for (const [cle, classe] of [["facteur", "m-facteur"], ["angle", "m-incl"]]) {
+      const v = nombre(tr.querySelector("." + classe).value);
+      if (v === "") delete extra[cle];
+      else extra[cle] = v;
+    }
+    return extra;
   }
 
   // ---------- champ « Tolérance » : réaffichage d'après ISO, ES et EI, et saisie ----------
@@ -736,8 +798,10 @@
     t.classList.toggle("images", $("representation").checked);
     t.classList.toggle("ecarts", colonnes.ecarts);
     t.classList.toggle("loi", colonnes.loi);
+    t.classList.toggle("levier", colonnes.levier);
+    $("levier-aide").hidden = !colonnes.levier;
     const deux = $("deux-cf").checked;
-    for (const [id, actif] of [["col-ecarts", colonnes.ecarts], ["col-loi", colonnes.loi], ["col-therm", $("thermique").checked], ["col-image", $("representation").checked], ["col-cf2", deux]]) {
+    for (const [id, actif] of [["col-ecarts", colonnes.ecarts], ["col-loi", colonnes.loi], ["col-levier", colonnes.levier], ["col-therm", $("thermique").checked], ["col-image", $("representation").checked], ["col-cf2", deux]]) {
       $(id).setAttribute("aria-pressed", String(actif));
     }
     vue.permettre(deux);
@@ -745,7 +809,7 @@
     $("cf2-champs").hidden = !deux;
     $("cf-choix").hidden = !deux;
     $("perso-zone").hidden = !$("representation").checked;
-    $("zone-maillons").classList.toggle("large", $("representation").checked || $("thermique").checked || colonnes.ecarts || colonnes.loi || deux || vue.active()); // colonnes en plus : tableau plus large
+    $("zone-maillons").classList.toggle("large", $("representation").checked || $("thermique").checked || colonnes.ecarts || colonnes.loi || colonnes.levier || deux || vue.active()); // colonnes en plus : tableau plus large
   }
 
   // ---------- aperçu en direct ----------
@@ -1668,6 +1732,8 @@
     const basculer = (id) => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event("change", { bubbles: true })); };
     $("col-ecarts").addEventListener("click", () => { colonnes.ecarts = !colonnes.ecarts; colonnesThermiques(); gardeColonnes(); });
     $("col-loi").addEventListener("click", () => { colonnes.loi = !colonnes.loi; colonnesThermiques(); gardeColonnes(); });
+    $("col-levier").addEventListener("click", () => { colonnes.levier = !colonnes.levier; colonnesThermiques(); gardeColonnes(); });
+    App.projection.monter($("levier-aide")); // schéma et explication de la projection (js/projection.js)
     $("col-therm").addEventListener("click", () => basculer("thermique"));
     $("col-image").addEventListener("click", () => basculer("representation"));
     $("col-cf2").addEventListener("click", () => basculer("deux-cf"));
@@ -1798,6 +1864,7 @@
     const gardees = colonnesGardees(); // colonnes choisies lors d'une visite précédente (en plus de celles que l'étude demande)
     colonnes.ecarts ||= gardees.ecarts === true;
     colonnes.loi ||= gardees.loi === true;
+    colonnes.levier ||= gardees.levier === true;
     if (gardees.thermique === true) $("thermique").checked = true;
     if (gardees.image === true) $("representation").checked = true;
     colonnesThermiques();

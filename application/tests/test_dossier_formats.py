@@ -285,3 +285,35 @@ def test_logo_png_corrompu_ignore(etude):
     corrompu = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40  # en-tête correct, contenu illisible
     octets = enWord(structureDossier(p, b, "resume", d), logo=corrompu)
     assert octets[:2] == b"PK" and _images_word(octets) == 0
+
+
+def test_pont_dossier_options_et_logo():
+    """Page web : options JSON de sections et de mise, logo en base64 (Word seulement), jamais dans le JSON renvoyé."""
+    import pont
+
+    donnees = json.loads(pont.dossierOptionsDonnees())
+    assert [s["id"] for s in donnees["sections"]][:2] == ["cartouche", "saisie"] and "sensibilite" in [s["id"] for s in donnees["sections"]]
+    assert [m["id"] for m in donnees["mises"]] == ["standard", "revue"] and donnees["logoMax"] == 200 * 1024
+
+    texte = json.dumps({**chargerExemple("ajustements_h7_h6_n7"), "cartouche": CARTOUCHE})
+    options = json.dumps({"sections": ["resultats", "sensibilite", "conclusion"], "mise": "revue"})
+    r = json.loads(pont.dossier(texte, options))
+    assert "SENSIBILITÉ" in r["contenus"]["resume"]["texte"] and "Relecteur" in r["contenus"]["resume"]["texte"]
+    assert "CONTRÔLES" not in r["contenus"]["complet"]["texte"]
+    logo = _png()
+    avec = base64.b64decode(json.loads(pont.dossierFichier(texte, "resume", "docx", options, base64.b64encode(logo).decode()))["base64"])
+    sans = base64.b64decode(json.loads(pont.dossierFichier(texte, "resume", "docx", options))["base64"])
+    illisible = base64.b64decode(json.loads(pont.dossierFichier(texte, "resume", "docx", options, "pas du base64 !"))["base64"])
+    assert _images_word(avec) == 1 and _images_word(sans) == 0 and _images_word(illisible) == 0
+    assert "erreur" in json.loads(pont.dossier(texte, json.dumps({"sections": ["inconnue"]})))
+    assert "erreur" in json.loads(pont.dossier(texte, "[1]"))
+
+
+def test_pont_options_alignees_sur_dossier_formats():
+    """Les listes écrites dans pont.py (sans importer jinja2) suivent celles de dossier_formats."""
+    import pont
+    from chainecotes.services import dossier_formats as f
+
+    donnees = json.loads(pont.dossierOptionsDonnees())
+    assert tuple(s["id"] for s in donnees["sections"]) == f.IDS_SECTIONS
+    assert tuple(m["id"] for m in donnees["mises"]) == f.MISES and donnees["logoMax"] == f.LOGO_TAILLE_MAX

@@ -572,6 +572,7 @@ const App = (() => {
     "page:exemples": "Études déjà remplies, avec leur verdict, à ouvrir dans l'Étude.",
     "page:materiaux": "Dilatation des matériaux et allongement d'une cote selon la température.",
     "page:sources": "Normes et ouvrages qui appuient chaque partie du site.",
+    "page:validation": "Cas calculés à la main, formules écrites et vérification du solveur du site.",
     "page:arbrealesage": "Jeu ou serrage entre un arbre et un alésage, d'après leurs tolérances.",
     "page:ajustement": "Choisit un ajustement ISO 286 d'après la fonction de la liaison.",
     "page:iso286": "Intervalles de tolérance, écarts fondamentaux et calculatrice ISO 286.",
@@ -921,7 +922,7 @@ const App = (() => {
   const UTILISENT_ETUDE = ["mecanisme"]; // pages qui travaillent sur l'étude de la page Étude
   // regroupées sous « Tolérances », dans l'ordre de la sous-barre
   const TOLERANCES = ["arbrealesage", "ajustement", "iso286", "generales", "geometriques", "filetage", "rugosite", "rotulage", "angles"];
-  const AIDES = ["assistant", "exemples", "materiaux", "sources"]; // regroupées sous « Aides »
+  const AIDES = ["assistant", "exemples", "materiaux", "validation", "sources"]; // regroupées sous « Aides »
   const FAMILLES = { tolerances: TOLERANCES, aides: AIDES }; // entrées de la barre qui ont leur liste de pages
   // Sommaire de la page Étude : [élément, titre]. Un élément « page-… » déclaré avec dans: "analyser" est un bloc de la page.
   const SOMMAIRE = [["b-depart", "Départ"], ["b-condition", "Condition"], ["b-maillons", "Maillons"], ["resultats", "Résultats"],
@@ -1225,7 +1226,7 @@ const App = (() => {
     const entrees = [["accueil", "Accueil", "Présentation et points de départ."], ["analyser", "Étude", "Saisir une chaîne de cotes et la calculer."],
       ["mecanisme", "Mécanisme", "Calculer d'un coup plusieurs chaînes d'un même assemblage."],
       ["tolerances", "Tolérances", "Ajustements ISO 286, tolérances générales et géométriques, filetage, rugosité, rotulage et angles."],
-      ["aides", "Aides", "Assistant de chaîne, exemples, matériaux et sources de toute l'application."]];
+      ["aides", "Aides", "Assistant de chaîne, exemples, matériaux, validation du calcul et sources de toute l'application."]];
     const principal = document.createElement("div");
     principal.className = "principal";
     principal.append(...entrees.map(([id, titre, bulle]) => {

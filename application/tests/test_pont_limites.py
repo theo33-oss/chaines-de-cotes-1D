@@ -503,3 +503,18 @@ def test_rotulageAjustementInexistantCorrige():
 
 def test_rotulageCoteHorsTablesNonCorrigee():
     assert "hors des tables" in _liaison("H7/g6", 1e6)["erreur"]
+
+
+def test_angle_de_cote_hors_limites_refuse():
+    """Page web : un angle de cote de 90° ou plus (cos θ ≤ 0, sens inversé) est refusé avec un message clair ; 89,9° passe."""
+    for angle in (90, -90, 120, "95"):
+        p = json.loads(_texte(PROBLEME))
+        p["maillons"][0]["angle"] = angle
+        r = _sortie(pont.apercu, json.dumps(p))
+        assert "entre −90° et +90°" in r["erreur"] and "Maillon 1" in r["erreur"], angle
+        assert "entre −90° et +90°" in _sortie(pont.calculer, json.dumps(p))["erreur"], angle
+    p = json.loads(_texte(PROBLEME))
+    p["maillons"][0].update(angle=89.9, facteur=2)
+    assert _sortie(pont.apercu, json.dumps(p))["erreur"] in (None, "")
+    p["maillons"][0].update(angle=-60, facteur="")
+    assert not _sortie(pont.calculer, json.dumps(p)).get("erreur")

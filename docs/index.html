@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="d0a8a89a">
-<meta name="zip" content="d472b684">
-<meta name="pont" content="26fc995d">
+<meta name="build" content="8f090c88">
+<meta name="zip" content="042fd05f">
+<meta name="pont" content="c689205d">
 <meta name="moteur" content="3a280341">
 <meta name="plotly" content="paquets/plotly-6.9.0-4970b096.zip">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -25,13 +25,13 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=7c285a6c">
+<link rel="stylesheet" href="style.css?v=b629b864">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
 <header>
   <h1 class="marque"><img src="icone.svg" alt="" width="36" height="36"><span>Chaînes de cotes <em>1D</em></span></h1>
-  <p class="intro legende">Tout est calculé dans votre navigateur : aucune cote n'est envoyée sur Internet.</p>
+  <p class="intro legende">Vos cotes restent dans votre navigateur : aucune donnée saisie n'est envoyée. Seuls des programmes sont téléchargés (Pyodide, Plotly…).</p>
   <a class="telecharger" href="https://github.com/theo33-oss/chaines-de-cotes-1D/releases/latest" data-aide="Application de bureau pour Windows : démarrage immédiat, hors ligne, dossiers PDF et Word.">Télécharger pour Windows</a>
 </header>
 <div id="barre"><nav id="menu" aria-label="Pages" hidden></nav></div>
@@ -133,17 +133,19 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <button data-aide="Désignation ISO 286, écart supérieur ES et écart inférieur EI. La colonne « Tolérance » les remplit déjà." id="col-ecarts" type="button" class="secondaire petit" aria-pressed="false">Écarts et ISO</button>
         <button data-aide="Loi de répartition de chaque cote : normale, uniforme ou triangulaire." id="col-loi" type="button" class="secondaire petit" aria-pressed="false">Loi</button>
         <button data-aide="Matériau, coefficient α et température de chaque cote, pour calculer le jeu à chaud ou à froid." id="col-therm" type="button" class="secondaire petit" aria-pressed="false">Thermique</button>
+        <button data-aide="Facteur de levier et angle de chaque cote avec l'axe de la chaîne : la cote compte alors facteur × cos θ dans le jeu." id="col-levier" type="button" class="secondaire petit" aria-pressed="false">Angle et levier</button>
         <button data-aide="Silhouette de pièce dessinée sur la flèche de chaque maillon (même réglage que « Représentation » plus bas)." id="col-image" type="button" class="secondaire petit" aria-pressed="false">Image</button>
         <button data-aide="Une seconde cote condition sur les mêmes maillons, avec son propre sens dans le tableau." id="col-cf2" type="button" class="secondaire petit expert-seul" aria-pressed="false">2e condition</button>
       </div>
       <div class="defile">
         <table id="maillons">
           <thead><tr><th data-aide="Nom de la cote, repris sur le schéma et dans les résultats.">Nom</th><th data-aide="« + » si agrandir cette cote agrandit le jeu, « − » si cela le réduit.">Sens<span class="th-cf2"> CF1</span></th><th data-aide="Sens du maillon pour la seconde cote condition." class="th-cf2">Sens CF2</th><th data-aide="Valeur nominale de la cote, celle du plan.">Cote (mm)</th><th data-aide="Un seul champ : désignation ISO (H7, g6), ±0,1 ou +0,1/-0,02. Vide : tolérance générale. Il remplit ISO 286, ES et EI.">Tolérance</th><th data-aide="Tolérance normalisée, par exemple h7 ou H8. Elle remplit ES et EI à votre place." class="th-ecarts">ISO 286</th><th class="th-ecarts">ES (mm)</th><th class="th-ecarts">EI (mm)</th><th data-aide="Comment les pièces fabriquées se répartissent dans la tolérance. Normale : surtout près du milieu (cas habituel). Uniforme : partout pareil. Triangulaire : entre les deux." class="th-loi">Loi</th>
-            <th data-aide="Le matériau donne le coefficient de dilatation α de la cote." class="th-therm">Matériau</th><th class="th-therm">α (1e-6/K)</th><th data-aide="Température de cette cote en fonctionnement." class="th-therm th-tcote">T service (°C)</th><th data-aide="Silhouette de pièce dessinée sur la flèche de ce maillon." class="th-image">Image</th><th data-aide="Part de la variance du jeu due à ce maillon (calcul statistique) : plus la barre est longue, plus resserrer cette cote améliore le jeu." class="th-poids">Poids</th><th><span class="cache">Actions</span></th></tr></thead>
+            <th data-aide="Le matériau donne le coefficient de dilatation α de la cote." class="th-therm">Matériau</th><th class="th-therm">α (1e-6/K)</th><th data-aide="Température de cette cote en fonctionnement." class="th-therm th-tcote">T service (°C)</th><th data-aide="Rapport de levier de la cote (strictement positif, 1 par défaut) : il multiplie son effet sur le jeu." class="th-levier">Facteur</th><th data-aide="Angle de la cote avec l'axe de la chaîne, en degrés, strictement entre −90° et 90° : sa part sur l'axe est la cote × cos θ." class="th-levier">Angle θ (°)</th><th data-aide="Silhouette de pièce dessinée sur la flèche de ce maillon." class="th-image">Image</th><th data-aide="Part de la variance du jeu due à ce maillon (calcul statistique) : plus la barre est longue, plus resserrer cette cote améliore le jeu." class="th-poids">Poids</th><th><span class="cache">Actions</span></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
       <p id="coller-message" class="message" role="status" hidden></p>
+      <section id="levier-aide" class="levier-aide" aria-label="Angle et levier d'une cote" hidden></section>
       </div>
       <div class="vue-pieces">
         <p class="legende">Une ligne par cote de pièce, puis les surfaces qui se touchent. La cote condition est celle de l'étape 2 ; les maillons de l'étude suivent dès que la chaîne est complète. Une fois saisis ici, pièces et contacts sont enregistrés avec l'étude (fichier, lien de partage si assez court).</p>
@@ -399,10 +401,22 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <label class="case" data-aide="Environ une page : cartouche, maillons, résultats, conclusion et bilan des contrôles."><input type="radio" name="dos-contenu" value="resume" checked> Résumé court</label>
         <label class="case" data-aide="Saisie, résultats, conclusion, hypothèses, tous les contrôles et les avertissements."><input type="radio" name="dos-contenu" value="complet"> Dossier complet</label>
       </div></fieldset>
+      <details id="dos-options">
+        <summary data-aide="Sections du dossier, mise en page « revue » et logo du Word.">Options du dossier</summary>
+        <fieldset class="familles"><legend>Sections à inclure</legend><div id="dos-sections"></div></fieldset>
+        <p class="legende">Une section absente du contenu choisi n'apparaît pas (le résumé court n'a ni saisie, ni hypothèses, ni bilan, ni avertissements).</p>
+        <fieldset class="familles"><legend>Mise</legend><div id="dos-mises"></div></fieldset>
+        <fieldset class="familles"><legend>Logo (Word)</legend><div>
+          <label data-aide="Image PNG ou JPEG de 200 ko au plus, placée en en-tête du fichier Word. Gardée dans ce navigateur, jamais dans l'étude ni envoyée.">Fichier PNG ou JPEG (200 ko au plus)<input id="dos-logo" type="file" accept="image/png,image/jpeg"></label>
+          <img id="dos-logo-vue" alt="Logo choisi" hidden>
+          <button id="dos-logo-retirer" type="button" class="secondaire petit" hidden>Retirer le logo</button>
+        </div></fieldset>
+        <p id="dos-logo-message" class="message erreur" role="alert" hidden></p>
+      </details>
       <p><button data-aide="Refait tous les calculs à la main et les compare au solveur." id="dos-generer" type="button" class="primaire">Générer le dossier de validation</button></p>
       <p id="dos-erreur" class="message erreur" role="alert" hidden></p>
       <section id="dos-resultat" hidden>
-        <p id="dos-ancien" class="message avertissement" role="status" hidden>Dossier ancien : l'étude a changé depuis sa génération. <button id="dos-regenerer" type="button" class="primaire petit">Régénérer</button></p>
+        <p id="dos-ancien" class="message avertissement" role="status" hidden>Dossier ancien : l'étude ou les options ont changé depuis sa génération. <button id="dos-regenerer" type="button" class="primaire petit">Régénérer</button></p>
         <p id="dos-bilan" class="message"></p>
         <div id="dos-ecarts"></div>
         <div class="dos-formats">
@@ -975,6 +989,16 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <div id="src-rubriques"></div>
   </div>
 
+  <!-- ===== Page « Validation et formules » (js/validation.js), onglet Aides ===== -->
+  <div id="page-validation" hidden>
+    <h2>Validation et formules</h2>
+    <p class="legende">Cas dont la réponse est calculée à la main, avec la formule écrite. À chaque affichage, le solveur du site refait le calcul dans votre navigateur et le compare à la valeur attendue : un écart dans la tolérance du cas est un succès. Les valeurs attendues ne viennent jamais du solveur.</p>
+    <p id="val-bilan" class="message info" role="status" hidden></p>
+    <p id="val-erreur" class="message erreur" role="alert" hidden></p>
+    <p><button id="val-relancer" type="button" class="secondaire" data-aide="Refait le calcul de chaque cas avec le solveur et le compare aux valeurs attendues.">Relancer la vérification</button></p>
+    <div id="val-cas"></div>
+  </div>
+
   <!-- ===== Page « Matériaux et dilatation » (js/materiaux.js) ===== -->
   <div id="page-materiaux" hidden>
     <h2 data-aide="Dilatation : ΔL = α · L · (T − Tref).">Matériaux et dilatation</h2>
@@ -1032,17 +1056,18 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 </footer>
 
 <script src="js/poignees.js?v=6ff12415"></script>
-<script src="app.js?v=3de88a32"></script>
+<script src="app.js?v=c8ff6c78"></script>
 <script src="js/copie.js?v=737f9e9a"></script>
 <script src="js/jauge.js?v=c069328a"></script>
-<script src="js/accueil.js?v=cb89b997"></script>
+<script src="js/accueil.js?v=e16b3800"></script>
 <script src="js/saisiepieces.js?v=729ba873"></script>
 <script src="js/piecesetude.js?v=f6baf207"></script>
-<script src="js/chaine.js?v=903b87a8"></script>
+<script src="js/projection.js?v=15da7a1b"></script>
+<script src="js/chaine.js?v=554ac653"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
 <script src="js/comparer.js?v=efda1267"></script>
 <script src="js/mecanisme.js?v=387a1edc"></script>
-<script src="js/dossier.js?v=6fed84ef"></script>
+<script src="js/dossier.js?v=a92625f0"></script>
 <script src="js/assistant.js?v=ff7672b0"></script>
 <script src="js/exemples.js?v=efd459f3"></script>
 <script src="js/arbrealesage.js?v=64672b03"></script>
@@ -1056,10 +1081,11 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/filetage.js?v=292e04ee"></script>
 <script src="js/rugosite.js?v=49a042c7"></script>
 <script src="js/sources.js?v=d237a8d3"></script>
+<script src="js/validation.js?v=ef45f1af"></script>
 <script src="js/materiaux.js?v=fe3e8335"></script>
 <script src="js/etudes.js?v=71a1b5d3"></script>
 <script src="js/comparatif.js?v=9605500d"></script>
-<script src="js/recherche.js?v=9d09252c"></script>
+<script src="js/recherche.js?v=8cd13af6"></script>
 <script>App.demarrer();</script>
 </body>
 </html>

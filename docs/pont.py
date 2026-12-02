@@ -141,6 +141,23 @@ def _refus(prefixe: str, sujet: str, quoi: str, valeur: str, unite: str) -> Erre
     return ErreurChaine(_ID_PLAFOND, f"{prefixe}{sujet} : {quoi} vaut {valeur}, au-delà de 10¹⁸{unite} : vérifiez l'unité.")
 
 
+def _controlerAngle(angle, sujet: str) -> None:
+    """Refuse (ErreurChaine) un angle de cote hors de ]−90° ; 90°[ : au-delà, cos θ devient négatif et le sens de la cote
+    s'inverse (règle du site : la page « Angle et levier » l'impose aussi). Vide, texte ou nan : non concernés ici."""
+    if angle is None or isinstance(angle, bool):
+        return
+    try:
+        x = float(angle)
+    except (OverflowError, TypeError, ValueError):
+        return
+    if math.isfinite(x) and abs(x) >= 90:
+        raise ErreurChaine(
+            _ID_PLAFOND,
+            f"{sujet} : l'angle ({fr(x, '.6g')} °) doit rester strictement entre −90° et +90° ; au-delà, cos θ devient négatif "
+            "et le sens de la cote s'inverse. Pour inverser une cote, changez son sens (+ ou −).",
+        )
+
+
 def _controlerPlafond(p: dict, prefixe: str = "") -> None:
     """Refuse (ErreurChaine) tout nombre fini de valeur absolue > PLAFOND dans un problème (condition, réglages, maillons).
 
@@ -160,6 +177,7 @@ def _controlerPlafond(p: dict, prefixe: str = "") -> None:
         for cle, (quoi, unite) in _CHAMPS_MAILLON.items():
             if (v := _trop_grand(m.get(cle))) is not None:
                 raise _refus(prefixe, sujet, quoi, v, unite)
+        _controlerAngle(m.get("angle"), prefixe + sujet)
 
 
 class _ProblemeRefuse(dict):
@@ -1580,6 +1598,43 @@ def sourcesDonnees() -> str:
     return json.dumps({"rubriques": rubriques})
 
 
+# ---------- validation et formules (cas de référence) ----------
+
+_GRANDEURS_CAS = {
+    "CF_nom": "Jeu nominal (mm)", "CF_moy": "Jeu moyen (mm)", "CF_min": "Jeu minimal, pire cas (mm)",
+    "CF_max": "Jeu maximal, pire cas (mm)", "CF_sigma": "Écart type du jeu (mm)", "CF_nom_ref": "Jeu nominal à Tref (mm)",
+    "dJ_th": "Variation thermique du jeu (mm)", "coef": "Coefficients aᵢ de la chaîne", "cp": "Cp", "cpk": "Cpk",
+    "ppm": "Hors tolérance (ppm)", "mc_moyenne": "Moyenne simulée (mm)", "mc_ecartType": "Écart type simulé (mm)",
+    "mc_ppm": "Hors tolérance simulé (ppm)",
+}  # fmt: skip
+
+
+def _nombresCas(v) -> str:
+    return " ; ".join(fr(x, ".6g") for x in v) if isinstance(v, list) else fr(v, ".6g")
+
+
+def casReferenceVerifier() -> str:
+    """Page « Validation et formules » : chaque cas de référence recalculé par le solveur et comparé à sa valeur calculée
+    à la main (services/cas_reference.py). JSON {"cas": [{id, titre, famille, calcul, source, ok, erreur, lignes}], "nOk",
+    "nTotal"} ; une ligne : grandeur, attendu, obtenu, écart (texte à la française) et ok."""
+    from chainecotes.services.cas_reference import listeCas, verifierCas
+
+    textes = {c["id"]: c for c in listeCas()}
+    cas = []
+    for r in verifierCas():
+        t = textes[r["id"]]
+        lignes = [
+            {"grandeur": _GRANDEURS_CAS.get(k["cle"], k["cle"]), "attendu": _nombresCas(k["attendu"]),
+             "obtenu": _nombresCas(k["obtenu"]), "ecart": fr(k["ecart"], ".2g"), "ok": bool(k["ok"])}
+            for k in r["cles"]
+        ]  # fmt: skip
+        cas.append(
+            {"id": r["id"], "titre": r["titre"], "famille": t.get("famille", ""), "calcul": t["calcul"], "source": t["source"],
+             "ok": bool(r["ok"]), "erreur": r.get("erreur", ""), "lignes": lignes}
+        )  # fmt: skip
+    return json.dumps({"cas": cas, "nOk": sum(c["ok"] for c in cas), "nTotal": len(cas)}, allow_nan=False)
+
+
 # ---------- matériaux et dilatation ----------
 
 
@@ -1942,55 +1997,115 @@ def empreinteProbleme(texte: str) -> str:
 
 _dossierGarde: dict = {"cle": None, "structures": None}  # dernier dossier : Word et Excel le reprennent, même date
 
+_TITRES_SECTIONS_DOSSIER = {
+    "cartouche": "Cartouche", "saisie": "Saisie", "cote_condition": "Cote condition", "maillons": "Maillons",
+    "resultats": "Résultats", "sensibilite": "Sensibilité", "conclusion": "Conclusion", "hypotheses": "Hypothèses",
+    "controles": "Contrôles", "bilan": "Bilan", "avertissements": "Avertissements",
+}  # fmt: skip
+_TITRES_MISES_DOSSIER = {"standard": "Standard", "revue": "Revue (relecteur, date et visa en tête)"}
+
+
+def dossierOptionsDonnees() -> str:
+    """Options du dossier pour la page : sections (id, titre ; toutes cochées au départ), mises et taille maximale du logo.
+
+    Les listes sont écrites ici (pas lues dans dossier_formats : ce module charge jinja2, que la page ne charge qu'à la
+    première génération) ; un test les compare à IDS_SECTIONS, MISES et LOGO_TAILLE_MAX.
+    """
+    return json.dumps(
+        {
+            "sections": [{"id": i, "titre": t} for i, t in _TITRES_SECTIONS_DOSSIER.items()],
+            "mises": [{"id": i, "titre": t} for i, t in _TITRES_MISES_DOSSIER.items()],
+            "logoMax": 200 * 1024,
+        }
+    )
+
+
+def _optionsDossier(options: str) -> dict | None:
+    """Options reçues de la page (JSON {"sections": [id] ou null, "mise": id}) → options de structureDossier ; vide : aucune.
+
+    Le logo n'y passe jamais : il va seulement à enWord (dossierFichier), en octets, et n'entre dans aucun JSON.
+    """
+    if not options:
+        return None
+    o = json.loads(options)
+    sections = o.get("sections") if isinstance(o, dict) else None
+    if not isinstance(o, dict) or not (sections is None or (isinstance(sections, list) and all(isinstance(x, str) for x in sections))):
+        raise ValueError("options de dossier illisibles")
+    return {"sections": sections, "mise": o.get("mise") or "standard"}
+
+
+def _logoDossier(logo: str) -> bytes | None:
+    """Logo envoyé par la page en base64 (texte) → octets ; illisible ou trop gros : None, le dossier sort sans logo."""
+    import base64
+    import binascii
+
+    from chainecotes.services import dossier_formats as formats
+
+    if not logo or len(logo) > formats.LOGO_TAILLE_MAX * 4 // 3 + 8:
+        return None
+    try:
+        return formats.logoValide(base64.b64decode(logo, validate=True))
+    except (binascii.Error, ValueError):
+        return None
+
 
 @_traduireArithmetique
-def dossier(texte: str) -> str:
+def dossier(texte: str, options: str = "") -> str:
     """Dossier de validation : contrôles refaits sans le solveur et bilan (JSON, voir validation.py).
 
     « contenus » donne pour « resume » et « complet » (services/dossier_formats.py) l'aperçu (fragment HTML), la page
     HTML à télécharger et le texte. La page HTML complète est celle de validation.py, avec ses graphiques interactifs
     (Plotly) : le navigateur n'a pas de moteur d'images pour les PNG du bureau.
+    options (facultatif) : JSON {"sections": [id] ou null, "mise": "standard" ou "revue"}, voir dossierOptionsDonnees. Sans
+    options, les sections de départ de chaque contenu.
     """
     from chainecotes.services import dossier_formats as formats
     from chainecotes.services.graphiques_dossier import graphiquesDossier  # kaleido n'est pas demandé (avecImages=False)
     from chainecotes.services.validation import dossierValidation
 
     try:
+        choix = _optionsDossier(options)
         probleme = _nettoyer(json.loads(texte), garderCartouche=True)
         bundle = calculerChaine(probleme)
         d = dossierValidation(probleme, bundle, graphiquesDossier(bundle, avecImages=False))
         date = datetime.now().strftime("%d/%m/%Y %H:%M")
-        structures = {c: formats.structureDossier(probleme, bundle, c, d, date) for c, _ in formats.CONTENUS}
+        structures = {c: formats.structureDossier(probleme, bundle, c, d, date, choix) for c, _ in formats.CONTENUS}
+        # la page HTML complète de validation.py (graphiques interactifs) n'a pas de sections à choisir : elle sert seulement
+        # quand le dossier complet est celui de départ (sans options, ou avec exactement ses sections et la mise standard)
+        departComplet = [x["id"] for x in formats.structureDossier(probleme, bundle, "complet", d, date)["sections"]]
+        pageComplete = choix is None or (choix["mise"] == "standard" and sorted(choix["sections"] or departComplet) == sorted(departComplet))
         contenus = {
-            c: {"apercu": formats.enHtml(s), "texte": formats.enTexte(s), "html": d["html"] if c == "complet" else formats.pageHtml(s)}
+            c: {"apercu": formats.enHtml(s), "texte": formats.enTexte(s),
+                "html": d["html"] if c == "complet" and pageComplete else formats.pageHtml(s)}
             for c, s in structures.items()
-        }
+        }  # fmt: skip
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
     except (ValueError, TypeError, KeyError) as e:
         return json.dumps({"erreur": _messageSaisie(e)})
-    _dossierGarde.update(cle=texte, structures=structures)
+    _dossierGarde.update(cle=(texte, options), structures=structures)
     ecarts = [{"nom": c["nom"], "attendu": fr(c["attendu"], ".6g"), "obtenu": fr(c["obtenu"], ".6g")} for c in d["controles"] if c["statut"] != "OK"]
     return json.dumps({"contenus": contenus, "nOk": d["nOk"], "nTotal": d["nTotal"], "bilan": d["bilan"], "ecarts": ecarts}, allow_nan=False)
 
 
 @_traduireArithmetique
-def dossierFichier(texte: str, contenu: str, genre: str) -> str:
+def dossierFichier(texte: str, contenu: str, genre: str, options: str = "", logo: str = "") -> str:
     """Dossier Word (genre « docx ») ou Excel (« xlsx ») en JSON {"base64"} ou {"erreur"}.
 
-    texte : le problème donné à dossier() ; son résultat est repris s'il est encore là, sinon refait. La page charge
-    python-docx ou openpyxl avant le premier appel.
+    texte, options : ceux donnés à dossier() ; son résultat est repris s'il est encore là, sinon refait. La page charge
+    python-docx ou openpyxl avant le premier appel. logo (Word seulement) : PNG ou JPEG en base64, 200 ko au plus ; un logo
+    illisible est ignoré.
     """
     import base64
 
     from chainecotes.services import dossier_formats as formats
 
-    if _dossierGarde["cle"] != texte:
-        refait = json.loads(dossier(texte))
+    if _dossierGarde["cle"] != (texte, options):
+        refait = json.loads(dossier(texte, options))
         if "erreur" in refait:
             return json.dumps(refait)
-    ecrire = {"docx": formats.enWord, "xlsx": formats.enExcel}[genre]
-    octets = ecrire(_dossierGarde["structures"][contenu])
+    structure = _dossierGarde["structures"][contenu]
+    octets = formats.enWord(structure, logo=_logoDossier(logo)) if genre == "docx" else formats.enExcel(structure)
     return json.dumps({"base64": base64.b64encode(octets).decode("ascii")})
 
 

@@ -36,6 +36,7 @@
     ["Filetage (M, MF, G)", "tolerances filetage taraudage ecrou vis percage foret avant taraudage filet metrique pas gros fin gaz m3 m4 m5 m6 m8 m10 m12 m16 m20 mf g1/2 6h 6g angle helice", page("filetage")],
     ["Rugosité (Ra, Rz, classes N)", "tolerances rugosite etat de surface ra rz n1 n7 n8 usinage procede rectification tournage fraisage iso 1302 21920", page("rugosite")],
     ["Matériaux et dilatation", "materiaux dilatation alpha acier aluminium temperature courbes", page("materiaux")],
+    ["Validation et formules (cas de référence)", "aides validation formules cas de reference verification solveur calcul a la main ecart attendu obtenu test controle pire cas monte-carlo iso 286 levier angle", page("validation")],
     ["Sources (bibliographie)", "aides sources bibliographie references normes liens cours methodes calcul iso tolerances filetage rugosite rotulage materiaux logiciels bibliotheques licences", page("sources")],
     ["Capabilité Cp et Cpk", "cp cpk capabilite ppm hors tolerance", etape("resultats")],
     ["Monte-Carlo", "simulation tirages aleatoires rebut", etape("resultats")],
