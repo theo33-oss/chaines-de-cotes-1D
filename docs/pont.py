@@ -13,6 +13,7 @@ from datetime import datetime
 from chainecotes.core import ajustement as ajust
 from chainecotes.core import cout as cout_mod
 from chainecotes.core import filetage as filet
+from chainecotes.core import geometrie as geo
 from chainecotes.core import rotulage as rot
 from chainecotes.core.chaine import capabilitesMaillons, contributions, libelleVerdict
 from chainecotes.core.donnees import chargerJson
@@ -55,6 +56,8 @@ from chainecotes.plots.schema import figureSchema
 from chainecotes.plots.comparatif import figuresComparatif
 from chainecotes.plots.mecanisme import figureCpkMecanisme
 from chainecotes.services import comparatif
+from chainecotes.services import import_maillons
+from chainecotes.services import revisions as revisions_mod
 from chainecotes.services import mecanisme as meca
 from chainecotes.services import procedes_atelier, projet_io
 from chainecotes.services.tolerance import lireTolerance
@@ -795,6 +798,117 @@ def maillonsAjustement(designation: str, cote: float, nomsPris: str = "[]", tref
         return json.dumps({"maillons": ajust.maillonsAjustement(designation, float(cote), json.loads(nomsPris), float(tref))})
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
+
+
+# types proposés par « Ajouter un défaut géométrique » : (identifiant de core/geometrie, avec effet de levier ?, libellé)
+_DEFAUTS_GEO = {
+    "parallelisme": ("parallelisme", True, "Parallélisme"),
+    "perpendicularite": ("perpendicularite", True, "Perpendicularité"),
+    "battement_axial": ("battement", True, "Battement axial"),
+    "battement_radial": ("battement", False, "Battement radial"),
+}  # fmt: skip
+
+
+def _nombreGeo(v, nom: str) -> float | None:
+    """Nombre saisi (texte déjà lu par la page) ; vide : None ; autre texte ou non fini : ErreurChaine."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    return _nombreSaisi(v, nom)
+
+
+@_traduireArithmetique
+def maillonGeometriqueTexte(type: str, tolerance, longueurRef="", levier="", sens: str = "+", loi: str = "uniforme", nomsPris: str = "[]") -> str:
+    """Maillon d'un défaut géométrique (zone de largeur t, effet de levier 2·d/L) prêt à ajouter à la chaîne (JSON).
+
+    type : parallelisme, perpendicularite, battement_axial ou battement_radial (± t/2 d'excentration, sans levier).
+    longueurRef (L) et levier (d, mesuré depuis le MILIEU de la surface) : à donner ensemble, ou à laisser vides tous
+    les deux (le maillon reste alors ± t/2, facteur 1). Sortie : {"maillon", "facteur", "phrase", "note"} ou
+    {"erreur"}. Le maillon vient de core/geometrie.maillonGeometrique ; levier et longueurRef sont gardés avec lui.
+    """
+    try:
+        if type not in _DEFAUTS_GEO:
+            raise ErreurChaine(_SAISIE, "Type de défaut géométrique inconnu : choisissez dans la liste.")
+        if sens not in ("+", "-"):
+            raise ErreurChaine(_SAISIE, "Sens : « + » ou « − ».")
+        if loi not in ("uniforme", "normale", "triangulaire"):
+            raise ErreurChaine(_SAISIE, "Loi : uniforme, normale ou triangulaire.")
+        identifiant, avecLevier, libelle = _DEFAUTS_GEO[type]
+        t = _nombreGeo(tolerance, "Tolérance t (mm)")
+        if t is None:
+            raise ErreurChaine(_SAISIE, "Tolérance t (mm) : saisir un nombre.")
+        L, d = _nombreGeo(longueurRef, "Longueur de référence L (mm)"), _nombreGeo(levier, "Levier d (mm)")
+        if not avecLevier:
+            L = d = None  # battement radial : excentration ± t/2, pas de bascule
+        nom = f"{libelle} {geo.TYPES[identifiant][1]} {fr(t, '.4g')}"
+        nom = ajust._nomLibre(nom, set(json.loads(nomsPris)))
+        m = geo.maillonGeometrique(identifiant, t, sens, nom=nom, loi=loi, levier=d, longueurRef=L)
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    facteur = m.get("facteur")
+    mm = lambda v: fr(v, ".4g") + " mm"  # noqa: E731
+    note = ""
+    if facteur is None:
+        phrase = (
+            f"{libelle} de {mm(t)} : le point bouge de ± {mm(t / 2)} (excentration, ou zone de largeur t), facteur 1."
+            if not avecLevier
+            else f"{libelle} de {mm(t)} sans levier : le maillon vaut ± {mm(t / 2)}, facteur 1. Donnez L et d pour compter la bascule."
+        )
+    else:  # le facteur est celui de core/geometrie (jamais sous 1) : rien n'est recalculé ici
+        brut = 2 * d / L
+        phrase = (
+            f"{libelle} de {mm(t)}, L = {mm(L)}, d = {mm(d)} : 2·d/L = {fr(brut, '.4g')}, facteur retenu {fr(facteur, '.4g')}. "
+            f"Le maillon vaut ± {mm(t * facteur / 2)} (± t/2 × facteur), soit une tolérance de {mm(t * facteur)} dans la chaîne."
+        )
+        if brut < 1:
+            note = "Point sur la surface (d < L/2) : le facteur reste 1, car la zone ± t/2 couvre déjà la bascule et la forme."
+    return json.dumps({"maillon": m, "facteur": facteur if facteur is not None else 1.0, "phrase": phrase, "note": note}, allow_nan=False)
+
+
+# ---------- import de maillons (CSV) ----------
+
+_FORMATS_TABLEUR = (".xlsx", ".xlsm", ".xls", ".ods")  # lus par le bureau ; la page n'a pas openpyxl au démarrage
+
+
+def maillonsModeleCsv() -> str:
+    """Modèle de fichier CSV à remplir (texte en UTF-8, point-virgule), pour « Importer un CSV »."""
+    return import_maillons.MODELE_CSV.decode("utf-8-sig")
+
+
+@_traduireArithmetique
+def maillonsImporter(texte: str, nom: str = "", nomsPris: str = "[]") -> str:
+    """Maillons lus dans un texte CSV (ou collé depuis un tableur), avec leur aperçu (JSON).
+
+    Appuyée sur services/import_maillons.lireMaillons, sans openpyxl : un classeur (.xlsx…) est refusé avec le conseil de
+    l'enregistrer en CSV. Sortie : {"maillons", "erreurs" (messages avec numéro de ligne ; non vide : rien ne s'ajoute),
+    "apercu" (tableau), "colonnes"} ou {"erreur"}. Les noms déjà pris (nomsPris) sont numérotés.
+    """
+    refus = (
+        "Ce format de classeur n'est pas lu sur le site. Dans Excel : Fichier, Enregistrer sous, "
+        "« CSV (séparateur : point-virgule) », puis choisissez ce fichier CSV. (L'application de bureau lit aussi les .xlsx.)"
+    )
+    if str(nom).lower().endswith(_FORMATS_TABLEUR) or str(texte)[:2] == "PK":
+        return json.dumps({"erreur": refus})
+    try:
+        r = import_maillons.lireMaillons(str(texte))
+        pris = set(json.loads(nomsPris))
+        for m in r["maillons"]:
+            m["nom"] = ajust._nomLibre(m["nom"], pris)
+            pris.add(m["nom"])
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    except (ValueError, TypeError, KeyError) as e:
+        return json.dumps({"erreur": _messageSaisie(e, "Import impossible")})
+
+    def tolerance(m):
+        if m.get("iso"):
+            return m["iso"]
+        return "—" if m.get("es") is None or m.get("ei") is None else f"{fr(m['es'], '+.4g')} / {fr(m['ei'], '+.4g')}"
+
+    apercu = _table(
+        ["Nom", "Sens", "Cote (mm)", "Tolérance", "Loi"],
+        [[m["nom"], "−" if m["sens"] == "-" else "+", "—" if m["cote"] is None else fr(m["cote"], ".6g"), tolerance(m), m["loi"]] for m in r["maillons"]],
+    )
+    return json.dumps({"maillons": r["maillons"], "erreurs": r["erreurs"], "apercu": apercu, "colonnes": r["colonnes"]}, allow_nan=False)
 
 
 # ---------- arbre / alésage ----------
@@ -1821,22 +1935,40 @@ def comparer(texteA: str, texteB: str, nomB: str = "B") -> str:
         return json.dumps({"erreur": e.message})
     except (ValueError, TypeError, KeyError) as e:
         return json.dumps({"erreur": _messageSaisie(e)})
+    return json.dumps(_tablesComparaison(cmp, "A (étude en cours)", nomB), allow_nan=False)
+
+
+def _tablesComparaison(cmp: dict, nomA: str, nomB: str) -> dict:
+    """Résultat de comparerScenarios mis en tableaux et en figure pour la page (phrases, grandeurs, maillons, fig, legende)."""
 
     def f(v):
         return "—" if v is None else fr(v, ".4f")
 
     libelles = {"jeuMini": "Jeu mini (mm)", "jeuMaxi": "Jeu maxi (mm)", "cpk": "Cpk", "ppm": "ppm"}
-    fig, legende = figureScenarios(cmp["maillons"], "A (étude en cours)", nomB)
-    return json.dumps(
-        {
-            "phrases": cmp["phrases"], "identiques": cmp["identiques"],
-            "grandeurs": _table(["Grandeur", "A", "B", "Écart B − A"], [[lib, f(cmp[k]["a"]), f(cmp[k]["b"]), f(cmp[k]["delta"])] for k, lib in libelles.items()]),
-            "maillons": _table(["Maillon", "Statut", "IT A (mm)", "IT B (mm)", "Écart (mm)"],
-                               [[m["nom"], m["statut"], f(m["itA"]), f(m["itB"]), f(m["delta"])] for m in cmp["maillons"]]),
-            "fig": json.loads(fig.to_json()), "legende": legende,
-        },
-        allow_nan=False,
-    )
+    fig, legende = figureScenarios(cmp["maillons"], nomA, nomB)
+    return {
+        "phrases": cmp["phrases"], "identiques": cmp["identiques"],
+        "grandeurs": _table(["Grandeur", "A", "B", "Écart B − A"], [[lib, f(cmp[k]["a"]), f(cmp[k]["b"]), f(cmp[k]["delta"])] for k, lib in libelles.items()]),
+        "maillons": _table(["Maillon", "Statut", "IT A (mm)", "IT B (mm)", "Écart (mm)"],
+                           [[m["nom"], m["statut"], f(m["itA"]), f(m["itB"]), f(m["delta"])] for m in cmp["maillons"]]),
+        "fig": json.loads(fig.to_json()), "legende": legende,
+    }  # fmt: skip
+
+
+@_traduireArithmetique
+def revisionsComparer(texteA: str, texteB: str, nomA: str = "A", nomB: str = "B") -> str:
+    """Compare deux révisions (ou une révision et l'étude en cours) : changements de saisie puis effet sur les résultats (JSON).
+
+    Appuyée sur services/revisions.comparerRevisions (sans Monte-Carlo). Sortie : celle de comparer() plus « saisie »
+    (liste de phrases : ce qui a changé entre A et B), ou {"erreur"}.
+    """
+    try:
+        r = revisions_mod.comparerRevisions(_nettoyer(json.loads(texteA)), _nettoyer(json.loads(texteB)))
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    except (ValueError, TypeError, KeyError) as e:
+        return json.dumps({"erreur": _messageSaisie(e)})
+    return json.dumps({**_tablesComparaison(r["resultats"], str(nomA)[:60], str(nomB)[:60]), "saisie": r["saisie"]}, allow_nan=False)
 
 
 # ---------- mécanisme (plusieurs chaînes) ----------
@@ -2005,15 +2137,27 @@ _TITRES_SECTIONS_DOSSIER = {
 _TITRES_MISES_DOSSIER = {"standard": "Standard", "revue": "Revue (relecteur, date et visa en tête)"}
 
 
+_AIDES_SECTIONS_DOSSIER = {
+    "sensibilite": "ajoute le classement des contributeurs",
+    "cote_condition": "propre au résumé court",
+    "maillons": "propre au résumé court",
+}  # fmt: skip
+_DEFAUT_DOSSIER = ("cartouche", "saisie", "resultats", "conclusion", "hypotheses", "controles", "bilan", "avertissements")
+
+
 def dossierOptionsDonnees() -> str:
-    """Options du dossier pour la page : sections (id, titre ; toutes cochées au départ), mises et taille maximale du logo.
+    """Options du dossier pour la page : sections (id, titre, aide), cases cochées au départ, mises et taille maximale du logo.
+
+    « defaut » : les sections du dossier complet de départ (sans la sensibilité, disponible mais non cochée) ; la page
+    n'envoie pas de liste de sections tant que la sélection est celle-là.
 
     Les listes sont écrites ici (pas lues dans dossier_formats : ce module charge jinja2, que la page ne charge qu'à la
     première génération) ; un test les compare à IDS_SECTIONS, MISES et LOGO_TAILLE_MAX.
     """
     return json.dumps(
         {
-            "sections": [{"id": i, "titre": t} for i, t in _TITRES_SECTIONS_DOSSIER.items()],
+            "sections": [{"id": i, "titre": t, "aide": _AIDES_SECTIONS_DOSSIER.get(i, "")} for i, t in _TITRES_SECTIONS_DOSSIER.items()],
+            "defaut": list(_DEFAUT_DOSSIER),
             "mises": [{"id": i, "titre": t} for i, t in _TITRES_MISES_DOSSIER.items()],
             "logoMax": 200 * 1024,
         }
@@ -2049,6 +2193,19 @@ def _logoDossier(logo: str) -> bytes | None:
         return None
 
 
+def _noteSectionsDossier(choix: dict | None, departs: list[str], nomContenu: str) -> str:
+    """Message pour un contenu dont certaines sections cochées n'existent pas (ignorées), ou dont aucune n'est gardée."""
+    if choix is None or choix["sections"] is None:
+        return ""
+    possibles = {*departs, "sensibilite", "cartouche"}  # le cartouche n'existe que s'il est rempli : jamais signalé
+    absentes = [_TITRES_SECTIONS_DOSSIER[x] for x in _TITRES_SECTIONS_DOSSIER if x in choix["sections"] and x not in possibles]
+    if not any(x in possibles for x in choix["sections"]):
+        return f"Aucune des sections cochées n'existe dans « {nomContenu} » : le dossier est vide. Cochez-en d'autres, ou choisissez l'autre contenu."
+    if absentes:
+        return f"Sections cochées absentes de « {nomContenu} », ignorées : {', '.join(absentes)}."
+    return ""
+
+
 @_traduireArithmetique
 def dossier(texte: str, options: str = "") -> str:
     """Dossier de validation : contrôles refaits sans le solveur et bilan (JSON, voir validation.py).
@@ -2071,12 +2228,13 @@ def dossier(texte: str, options: str = "") -> str:
         date = datetime.now().strftime("%d/%m/%Y %H:%M")
         structures = {c: formats.structureDossier(probleme, bundle, c, d, date, choix) for c, _ in formats.CONTENUS}
         # la page HTML complète de validation.py (graphiques interactifs) n'a pas de sections à choisir : elle sert seulement
-        # quand le dossier complet est celui de départ (sans options, ou avec exactement ses sections et la mise standard)
-        departComplet = [x["id"] for x in formats.structureDossier(probleme, bundle, "complet", d, date)["sections"]]
-        pageComplete = choix is None or (choix["mise"] == "standard" and sorted(choix["sections"] or departComplet) == sorted(departComplet))
+        # quand le dossier complet obtenu a exactement les sections de départ et la mise standard
+        departs = {c: [x["id"] for x in formats.structureDossier(probleme, bundle, c, d, date)["sections"]] for c, _ in formats.CONTENUS}
+        pageComplete = choix is None or (choix["mise"] == "standard" and [x["id"] for x in structures["complet"]["sections"]] == departs["complet"])
         contenus = {
             c: {"apercu": formats.enHtml(s), "texte": formats.enTexte(s),
-                "html": d["html"] if c == "complet" and pageComplete else formats.pageHtml(s)}
+                "html": d["html"] if c == "complet" and pageComplete else formats.pageHtml(s),
+                "note": _noteSectionsDossier(choix, departs[c], dict(formats.CONTENUS)[c])}
             for c, s in structures.items()
         }  # fmt: skip
     except ErreurChaine as e:

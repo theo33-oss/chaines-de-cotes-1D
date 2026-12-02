@@ -542,3 +542,31 @@ def test_maillon_geometrique_texte_et_aller_retour():
     assert "levier" in _sortie(pont.maillonGeometriqueTexte, "parallelisme", 0.1, 40, "", "+", "uniforme", "[]")["erreur"]
     assert "erreur" in _sortie(pont.maillonGeometriqueTexte, "parallelisme", "", 40, 60, "+", "uniforme", "[]")
     assert "erreur" in _sortie(pont.maillonGeometriqueTexte, "planeite", 0.1, 40, 60, "+", "uniforme", "[]")
+
+
+# ---------------------------------------------------------------- comparaison de révisions et import CSV (site)
+
+
+def test_revisions_comparer():
+    a = PROBLEME
+    b = _avec(lambda p: p["maillons"][1].update(es=0.03, ei=-0.03))
+    r = _sortie(pont.revisionsComparer, _texte(a), _texte(b), "A : B1", "B : B2")
+    assert any("Arbre" in x for x in r["saisie"]) and r["grandeurs"]["lignes"] and r["fig"] and not r["identiques"]
+    meme = _sortie(pont.revisionsComparer, _texte(a), _texte(a))
+    assert meme["saisie"] == [] and meme["identiques"]
+    refus = _sortie(pont.revisionsComparer, _texte(a), _texte(_avec(lambda p: p["maillons"][1].update(cote=1e30))))
+    assert "erreur" in refus
+
+
+def test_maillons_importer_csv():
+    modele = pont.maillonsModeleCsv()
+    r = _sortie(pont.maillonsImporter, modele, "modele.csv", json.dumps(["Alésage du carter"]))
+    assert r["erreurs"] == [] and len(r["maillons"]) == 3 and len(r["apercu"]["lignes"]) == 3
+    assert r["maillons"][0]["nom"] == "Alésage du carter (2)"  # nom déjà pris : numéroté
+    # un classeur est refusé avec le conseil « CSV », sans openpyxl
+    for nom, texte in (("etude.xlsx", "x"), ("etude.csv", "PK\x03\x04...")):
+        assert "CSV" in _sortie(pont.maillonsImporter, texte, nom)["erreur"]
+    # une ligne fausse : lisible, avec son numéro, et le CSV n'est pas pris à moitié
+    faux = _sortie(pont.maillonsImporter, "Maillon;Sens;Cote\nA;+;abc\n", "a.csv")
+    assert any("Ligne 2" in e for e in faux["erreurs"])
+    assert "titres" in _sortie(pont.maillonsImporter, "rien du tout", "a.csv")["erreur"]

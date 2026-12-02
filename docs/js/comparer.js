@@ -69,6 +69,53 @@
     App.message($("cp-erreur"), "erreur", "");
   }
 
+  // ---------- « Comparer deux révisions » : révisions du fichier d'étude ouvert, et l'étude en cours ----------
+
+  const EN_COURS = "cours";
+  const libelleRevision = (r) => [r.indice, r.date, r.objet].filter(Boolean).join(" — ") || "Révision sans indice";
+
+  // Listes A et B : les révisions de l'étude, plus l'étude en cours. Par défaut : la dernière révision contre l'étude en cours.
+  function majRevisions() {
+    const revisions = App.analyser.revisions().filter((r) => r && r.probleme);
+    const choix = [...revisions.map((r, i) => [String(i), libelleRevision(r)]), [EN_COURS, "Étude en cours (non enregistrée)"]];
+    const avant = [$("cr-a").value, $("cr-b").value];
+    for (const [id, defaut] of [["cr-a", revisions.length ? String(revisions.length - 1) : EN_COURS], ["cr-b", EN_COURS]]) {
+      App.remplir($(id), choix, choix.some(([v]) => v === avant[id === "cr-a" ? 0 : 1]) ? avant[id === "cr-a" ? 0 : 1] : defaut);
+    }
+    $("cr-calculer").disabled = !revisions.length;
+    $("cr-aide").textContent = revisions.length
+      ? "Les révisions viennent du fichier d'étude ouvert (le bureau les enregistre). A est la référence, B la variante ; les écarts sont B − A."
+      : "Cette étude n'a pas de révision : ouvrez un fichier d'étude qui en contient (le bureau les enregistre), puis revenez ici.";
+  }
+
+  let jetonRev = 0;
+  async function comparerRevisions() {
+    const mien = ++jetonRev;
+    App.message($("cr-erreur"), "erreur", "");
+    $("cr-resultat").hidden = true;
+    const revisions = App.analyser.revisions().filter((r) => r && r.probleme);
+    const lire = (v) => (v === EN_COURS ? { probleme: App.analyser.probleme(), nom: "Étude en cours" } : { probleme: revisions[Number(v)].probleme, nom: libelleRevision(revisions[Number(v)]) });
+    if ($("cr-a").value === $("cr-b").value) return App.message($("cr-erreur"), "erreur", "Choisissez deux états différents pour A et B.");
+    $("cr-calculer").disabled = true;
+    try {
+      const [a, b] = [lire($("cr-a").value), lire($("cr-b").value)];
+      const r = JSON.parse(await pont.revisionsComparer(JSON.stringify(a.probleme), JSON.stringify(b.probleme), "A : " + a.nom, "B : " + b.nom));
+      if (mien !== jetonRev) return;
+      if (r.erreur) return App.message($("cr-erreur"), "erreur", r.erreur);
+      $("cr-resultat").hidden = false;
+      $("cr-saisie").replaceChildren(...(r.saisie.length ? r.saisie : ["Aucun changement de saisie entre ces deux états."]).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+      $("cr-phrases").textContent = r.phrases.join(" ");
+      $("cr-grandeurs").replaceChildren(App.tableau(r.grandeurs));
+      $("cr-maillons").replaceChildren(App.tableau(r.maillons));
+      App.tracer($("cr-fig"), r.fig);
+      $("cr-legende").textContent = r.legende;
+    } catch (e) {
+      if (mien === jetonRev) App.message($("cr-erreur"), "erreur", "Erreur inattendue : " + e);
+    } finally {
+      if (mien === jetonRev) $("cr-calculer").disabled = !App.analyser.revisions().length;
+    }
+  }
+
   async function apres(p) {
     pont = p;
     App.remplir($("cp-exemple"), JSON.parse(await pont.exemples()).map((e) => [e.id, e.titre]));
@@ -77,6 +124,10 @@
     $("cp-fichier").addEventListener("change", async (e) => { await ouvrirFichier(e.target.files[0]); e.target.value = ""; });
     $("cp-calculer").addEventListener("click", comparer);
     majSource();
+    $("cr-calculer").addEventListener("click", comparerRevisions);
+    $("cmp-rev").addEventListener("toggle", () => { if ($("cmp-rev").open) majRevisions(); });
+    document.addEventListener("etuderemplacee", () => { $("cr-resultat").hidden = true; majRevisions(); }); // fichier ouvert, exemple, « Annuler »
+    majRevisions();
   }
 
   App.enregistrerPage({ id: "comparer", dans: "analyser", titre: "Comparer", apres });

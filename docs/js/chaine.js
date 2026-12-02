@@ -320,7 +320,7 @@
     colonnesThermiques();
   }
 
-  // ---------- colonne « Poids » : part de la variance du jeu due à chaque maillon (partsVariance de l'aperçu) ----------
+  // ---------- colonne « Part de variance » : part de la variance du jeu due à chaque maillon (partsVariance de l'aperçu) ----------
 
   function cellulePoids() {
     const td = Object.assign(document.createElement("td"), { className: "td-poids" });
@@ -933,7 +933,7 @@
     }
     if (r.erreur) App.message($(ids.verdict), "avertissement", "Saisie à compléter : " + r.erreur);
     else App.message($(ids.verdict), r.pireCas.niveau, r.pireCas.texte);
-    if (r.erreur) App.message($(ids.stat), "", ""); // r.statistique et r.partsVariance : part de variance par maillon, pour la colonne « Poids »
+    if (r.erreur) App.message($(ids.stat), "", ""); // r.statistique et r.partsVariance : part de variance par maillon, pour la colonne « Part de variance »
     else App.message($(ids.stat), r.statistique.niveau, r.statistique.texte);
     if (!vue.active()) { // vue « Pièces » : le plan de la chaîne remplace le schéma
       if ($("representation").checked) vignettes(r.fig, lignes, $(ids.fig));
@@ -1734,6 +1734,8 @@
     $("col-loi").addEventListener("click", () => { colonnes.loi = !colonnes.loi; colonnesThermiques(); gardeColonnes(); });
     $("col-levier").addEventListener("click", () => { colonnes.levier = !colonnes.levier; colonnesThermiques(); gardeColonnes(); });
     App.projection.monter($("levier-aide")); // schéma et explication de la projection (js/projection.js)
+    App.defautGeo.monter($("defaut-geo"), pont, $("ajouter-geo")); // formulaire « défaut géométrique » (js/defautgeo.js)
+    App.importMaillons.monter($("import-csv"), pont, $("importer-csv")); // « Importer un CSV » (js/importmaillons.js)
     $("col-therm").addEventListener("click", () => basculer("thermique"));
     $("col-image").addEventListener("click", () => basculer("representation"));
     $("col-cf2").addEventListener("click", () => basculer("deux-cf"));

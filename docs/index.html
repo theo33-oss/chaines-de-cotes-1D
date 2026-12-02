@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="8f090c88">
-<meta name="zip" content="042fd05f">
-<meta name="pont" content="c689205d">
+<meta name="build" content="0d260816">
+<meta name="zip" content="374ef36f">
+<meta name="pont" content="ad247443">
 <meta name="moteur" content="3a280341">
 <meta name="plotly" content="paquets/plotly-6.9.0-4970b096.zip">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=b629b864">
+<link rel="stylesheet" href="style.css?v=faa1e40d">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -140,12 +140,14 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <div class="defile">
         <table id="maillons">
           <thead><tr><th data-aide="Nom de la cote, repris sur le schéma et dans les résultats.">Nom</th><th data-aide="« + » si agrandir cette cote agrandit le jeu, « − » si cela le réduit.">Sens<span class="th-cf2"> CF1</span></th><th data-aide="Sens du maillon pour la seconde cote condition." class="th-cf2">Sens CF2</th><th data-aide="Valeur nominale de la cote, celle du plan.">Cote (mm)</th><th data-aide="Un seul champ : désignation ISO (H7, g6), ±0,1 ou +0,1/-0,02. Vide : tolérance générale. Il remplit ISO 286, ES et EI.">Tolérance</th><th data-aide="Tolérance normalisée, par exemple h7 ou H8. Elle remplit ES et EI à votre place." class="th-ecarts">ISO 286</th><th class="th-ecarts">ES (mm)</th><th class="th-ecarts">EI (mm)</th><th data-aide="Comment les pièces fabriquées se répartissent dans la tolérance. Normale : surtout près du milieu (cas habituel). Uniforme : partout pareil. Triangulaire : entre les deux." class="th-loi">Loi</th>
-            <th data-aide="Le matériau donne le coefficient de dilatation α de la cote." class="th-therm">Matériau</th><th class="th-therm">α (1e-6/K)</th><th data-aide="Température de cette cote en fonctionnement." class="th-therm th-tcote">T service (°C)</th><th data-aide="Rapport de levier de la cote (strictement positif, 1 par défaut) : il multiplie son effet sur le jeu." class="th-levier">Facteur</th><th data-aide="Angle de la cote avec l'axe de la chaîne, en degrés, strictement entre −90° et 90° : sa part sur l'axe est la cote × cos θ." class="th-levier">Angle θ (°)</th><th data-aide="Silhouette de pièce dessinée sur la flèche de ce maillon." class="th-image">Image</th><th data-aide="Part de la variance du jeu due à ce maillon (calcul statistique) : plus la barre est longue, plus resserrer cette cote améliore le jeu." class="th-poids">Poids</th><th><span class="cache">Actions</span></th></tr></thead>
+            <th data-aide="Le matériau donne le coefficient de dilatation α de la cote." class="th-therm">Matériau</th><th class="th-therm">α (1e-6/K)</th><th data-aide="Température de cette cote en fonctionnement." class="th-therm th-tcote">T service (°C)</th><th data-aide="Rapport de levier de la cote (strictement positif, 1 par défaut) : il multiplie son effet sur le jeu." class="th-levier">Facteur</th><th data-aide="Angle de la cote avec l'axe de la chaîne, en degrés, strictement entre −90° et 90° : sa part sur l'axe est la cote × cos θ." class="th-levier">Angle θ (°)</th><th data-aide="Silhouette de pièce dessinée sur la flèche de ce maillon." class="th-image">Image</th><th data-aide="Part de la variance du jeu due à ce maillon (calcul statistique), pas une part du jeu lui-même. Elle dépend du carré de l'effet du maillon : un angle de 60° divise son effet par 2 et sa part par 4. Plus la barre est longue, plus resserrer cette cote améliore le jeu. Au pire des cas, les parts sont différentes (effet non élevé au carré), voir l'onglet Sensibilité." class="th-poids">Part de variance</th><th><span class="cache">Actions</span></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
       <p id="coller-message" class="message" role="status" hidden></p>
       <section id="levier-aide" class="levier-aide" aria-label="Angle et levier d'une cote" hidden></section>
+      <section id="defaut-geo" class="levier-aide" aria-label="Ajouter un défaut géométrique" hidden></section>
+      <section id="import-csv" class="levier-aide" aria-label="Importer un CSV" hidden></section>
       </div>
       <div class="vue-pieces">
         <p class="legende">Une ligne par cote de pièce, puis les surfaces qui se touchent. La cote condition est celle de l'étape 2 ; les maillons de l'étude suivent dès que la chaîne est complète. Une fois saisis ici, pièces et contacts sont enregistrés avec l'étude (fichier, lien de partage si assez court).</p>
@@ -169,6 +171,8 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       </div>
       <div class="ligne boutons">
         <button data-aide="Ajoute une ligne. Des cellules Excel se collent aussi dans le tableau." id="ajouter" type="button" class="secondaire vue-tableau">Ajouter un maillon</button>
+        <button data-aide="Parallélisme, perpendicularité ou battement : un maillon de cote nulle (± t/2), avec l'effet de levier 2·d/L." id="ajouter-geo" type="button" class="secondaire vue-tableau" aria-controls="defaut-geo">Ajouter un défaut géométrique</button>
+        <button data-aide="Lit un fichier CSV (une ligne par maillon), l'affiche en aperçu, puis l'ajoute à la chaîne." id="importer-csv" type="button" class="secondaire vue-tableau" aria-controls="import-csv">Importer un CSV</button>
         <button id="annuler" type="button" class="secondaire" disabled title="Ctrl+Z">↶ Annuler</button>
         <button id="retablir" type="button" class="secondaire" disabled title="Ctrl+Y">↷ Rétablir</button>
         <button id="moitie" type="button" class="secondaire" title="Tableau et schéma à égalité (50 / 50), côte à côte">Moitié-moitié</button>
@@ -390,6 +394,25 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <p id="cp-legende" class="legende"></p>
       </section>
       </details>
+      <details id="cmp-rev" class="repli">
+        <summary><h3 data-aide="Deux états datés de l'étude (révisions du fichier d'étude) : ce qui a changé dans la saisie et l'effet sur le jeu.">Comparer deux révisions</h3></summary>
+        <p id="cr-aide" class="legende">Les révisions viennent du fichier d'étude ouvert (le bureau les enregistre). A est la référence, B la variante ; les écarts sont B − A.</p>
+        <div class="grille">
+          <label>Révision A (référence)<select id="cr-a"></select></label>
+          <label>Révision B (variante)<select id="cr-b"></select></label>
+        </div>
+        <p><button id="cr-calculer" type="button" class="primaire" data-aide="Compare les deux états : changements de saisie, puis effet sur le jeu, le Cpk et les tolérances.">Comparer les deux révisions</button></p>
+        <p id="cr-erreur" class="message erreur" role="alert" hidden></p>
+        <section id="cr-resultat" hidden>
+          <h4>Ce qui a changé dans la saisie</h4>
+          <ul id="cr-saisie"></ul>
+          <p id="cr-phrases" class="message info"></p>
+          <div id="cr-grandeurs"></div>
+          <div id="cr-maillons"></div>
+          <div id="cr-fig" class="figure"></div>
+          <p id="cr-legende" class="legende"></p>
+        </section>
+      </details>
   </details>
 
   <!-- ===== Page « Dossier de validation » (js/dossier.js) ===== -->
@@ -404,7 +427,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <details id="dos-options">
         <summary data-aide="Sections du dossier, mise en page « revue » et logo du Word.">Options du dossier</summary>
         <fieldset class="familles"><legend>Sections à inclure</legend><div id="dos-sections"></div></fieldset>
-        <p class="legende">Une section absente du contenu choisi n'apparaît pas (le résumé court n'a ni saisie, ni hypothèses, ni bilan, ni avertissements).</p>
+        <p class="legende">Au départ : les sections du dossier complet. Une section cochée mais absente du contenu choisi est ignorée, et le dossier le dit (le résumé court n'a ni saisie, ni hypothèses, ni bilan, ni avertissements).</p>
         <fieldset class="familles"><legend>Mise</legend><div id="dos-mises"></div></fieldset>
         <fieldset class="familles"><legend>Logo (Word)</legend><div>
           <label data-aide="Image PNG ou JPEG de 200 ko au plus, placée en en-tête du fichier Word. Gardée dans ce navigateur, jamais dans l'étude ni envoyée.">Fichier PNG ou JPEG (200 ko au plus)<input id="dos-logo" type="file" accept="image/png,image/jpeg"></label>
@@ -1062,12 +1085,14 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/accueil.js?v=e16b3800"></script>
 <script src="js/saisiepieces.js?v=729ba873"></script>
 <script src="js/piecesetude.js?v=f6baf207"></script>
+<script src="js/defautgeo.js?v=8c0ca0e8"></script>
+<script src="js/importmaillons.js?v=cffb4b35"></script>
 <script src="js/projection.js?v=15da7a1b"></script>
-<script src="js/chaine.js?v=554ac653"></script>
+<script src="js/chaine.js?v=2131676d"></script>
 <script src="js/repartir.js?v=3cdf3726"></script>
-<script src="js/comparer.js?v=efda1267"></script>
+<script src="js/comparer.js?v=9723aee3"></script>
 <script src="js/mecanisme.js?v=387a1edc"></script>
-<script src="js/dossier.js?v=a92625f0"></script>
+<script src="js/dossier.js?v=ac2a99c6"></script>
 <script src="js/assistant.js?v=ff7672b0"></script>
 <script src="js/exemples.js?v=efd459f3"></script>
 <script src="js/arbrealesage.js?v=64672b03"></script>
@@ -1076,8 +1101,8 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/rotulage.js?v=492695b8"></script>
 <script src="js/schemas2768.js?v=55ea2a0a"></script>
 <script src="js/generales.js?v=81c5088c"></script>
-<script src="js/dessinsgeo.js?v=8d066fe8"></script>
-<script src="js/geometriques.js?v=9f39f263"></script>
+<script src="js/dessinsgeo.js?v=de2122f9"></script>
+<script src="js/geometriques.js?v=3f217771"></script>
 <script src="js/filetage.js?v=292e04ee"></script>
 <script src="js/rugosite.js?v=49a042c7"></script>
 <script src="js/sources.js?v=d237a8d3"></script>

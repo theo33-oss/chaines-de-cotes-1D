@@ -426,6 +426,36 @@
     return { hauteur: d.hauteur, nom: d.nom, contenu: d.dessin(t, refs).join("") + legende(d.hauteur - 12) };
   };
 
+  // Dessin du levier d'un défaut d'orientation : la surface (longueur L) s'incline au plus dans la zone de largeur t, autour de
+  // son milieu ; le point lu, à la distance d du milieu, bouge de ± t·d/L. Proportions du dessin : d/L est lu (entre 0,1 et 1,2),
+  // la zone et l'inclinaison sont exagérées. Sans valeurs lisibles, un exemple (d = 1,2 L). Même repère que les autres dessins.
+  App.dessinLevier = ({ t = "t", L = "L", d = "d", rapport = null } = {}) => {
+    const r = Number.isFinite(rapport) && rapport > 0 ? Math.min(1.2, Math.max(0.1, rapport)) : 1.2;
+    const xm = 160, y0 = 112, demi = 70, h = 14, pente = h / demi;
+    const xP = xm + 140 * r, yP = y0 - pente * (xP - xm);
+    const yL = y0 + 78, yD = y0 - 58, enDehors = r > 0.5, droite = xP > 250;
+    return {
+      hauteur: 250,
+      nom: "surface de longueur L inclinée au maximum dans la zone de largeur t, et point lu à la distance d du milieu de la surface",
+      contenu: [
+        bande([40, y0], [345, y0], h),
+        ligne("nominal", 40, y0, 345, y0),
+        forme("piece", trace([[xm - demi, y0 + h], [xm + demi, y0 - h], [xm + demi, y0 + 62], [xm - demi, y0 + 62]]) + "Z"),
+        forme("reel", trace([[xm - demi, y0 + h], [xm + demi, y0 - h]])),
+        enDehors ? ligne("fin", xm + demi, y0 - h, xP, yP) : "",
+        ovale("pointe", xm, y0, 3.2), texte(xm, y0 + 36, "milieu", "", "middle"),
+        ligne("fin", xm - demi, y0 + h, xm - demi, yL + 6), ligne("fin", xm + demi, y0 - h, xm + demi, yL + 6),
+        cote(xm - demi, yL, xm + demi, yL), texte(xm, yL + 16, "L = " + L, "valeur"),
+        ligne("fin", xm, y0 - 6, xm, yD - 6), ligne("fin", xP, yP - 6, xP, yD - 6),
+        cote(xm, yD, xP, yD), texte((xm + xP) / 2, yD - 7, "d = " + d, "valeur"),
+        ovale("pointe", xP, yP, 3.2),
+        ligne("fin", xP, y0, xP, yP), pointe(xP, yP, -Math.PI / 2), pointe(xP, y0, Math.PI / 2),
+        texte(droite ? xP - 6 : xP + 6, y0 + 26, "± t·d/L", "valeur", droite ? "end" : "start"), // sous la zone : loin de la droite prolongée
+        largeur([52, y0 - h], [52, y0 + h]), texte(60, y0 - h - 10, "zone t = " + t, "valeur", "start"),
+      ].join("") + legende(238),
+    };
+  };
+
   // ---------- export : SVG autonome (couleurs écrites, fond blanc, traits sombres) et image ----------
 
   const C = { encre: "#2A1B4A", discret: "#5E5577", alt: "#F1EEF8", zone: "#FFE8B8", limite: "#8A5A00", reel: "#C0262D", nominal: "#1E7B3C", blanc: "#FFFFFF", noir: "#000000" };

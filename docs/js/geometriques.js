@@ -298,6 +298,18 @@
     return element("section", {}, App.titre(g.nom, "h4"), bloc);
   }
 
+  // Court paragraphe « dans une chaîne de cotes » : ce que devient une zone de tolérance dans le calcul, et où l'ajouter.
+  function chaine() {
+    const ouvrir = element("button", { type: "button", className: "secondaire petit", textContent: "Ouvrir l'étude" });
+    ouvrir.addEventListener("click", () => App.afficherPage("analyser"));
+    $("geo-affichage").after(element("section", { id: "geo-chaine" },
+      element("h3", { textContent: "Dans une chaîne de cotes" }),
+      element("p", { className: "legende", textContent: "Une zone de largeur t devient un maillon de cote nulle et d'écarts ± t/2. Pour un défaut d'orientation (parallélisme, perpendicularité) "
+        + "ou un battement axial, on y ajoute un facteur de levier 2·d/L (d : distance au milieu de la surface, L : sa longueur ; jamais moins que 1), qui compte la bascule de la surface. "
+        + "Le battement radial et la position Ø t restent ± t/2. Dans l'étude, le bouton « Ajouter un défaut géométrique » (étape Maillons) fait ce calcul pour vous." }),
+      ouvrir));
+  }
+
   async function apres(pont) {
     const d = JSON.parse(await pont.geometriquesDonnees());
     $("geo-norme").textContent = d.norme;
@@ -305,6 +317,7 @@
     $("geo-affichage").textContent = d.affichage;
     demarche = d.demarche;
     d.familles.forEach(famille);
+    chaine();
     const m = d.modificateurs;
     $("geo-complements").querySelector("h2").textContent = m.titre;
     $("geo-modificateurs").replaceChildren(App.legende(m.note),

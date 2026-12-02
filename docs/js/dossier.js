@@ -10,6 +10,7 @@
   let champs = []; // [{ cle, libelle }]
   let resultat = null; // dernier dossier généré : { probleme, options (textes donnés au pont), contenus: { resume, complet } }
   let enCours = false;
+  let sectionsDepart = []; // ids cochés au départ (ceux du dossier complet de départ), donnés par Python
   const CLE_LOGO = "chainecotes.dossier.logo";
   const TYPES_LOGO = { "image/png": [0x89, 0x50, 0x4e, 0x47], "image/jpeg": [0xff, 0xd8, 0xff] }; // type accepté → octets d'en-tête
   let logoMax = 200 * 1024; // octets ; la valeur de Python (dossierOptionsDonnees) la remplace
@@ -44,7 +45,9 @@
 
   // Options envoyées à Python (JSON) : le logo n'en fait pas partie.
   function optionsSaisies() {
-    const sections = [...document.querySelectorAll('input[name="dos-section"]:checked')].map((i) => i.value);
+    const coches = [...document.querySelectorAll('input[name="dos-section"]:checked')].map((i) => i.value);
+    // Sélection de départ : aucune liste envoyée (chaque contenu garde ses sections de départ, le dossier complet reste la page interactive).
+    const sections = coches.length === sectionsDepart.length && sectionsDepart.every((x) => coches.includes(x)) ? null : coches;
     return JSON.stringify({ sections, mise: document.querySelector('input[name="dos-mise"]:checked').value });
   }
 
@@ -100,17 +103,20 @@
     App.message($("dos-logo-message"), "erreur", "");
   }
 
-  // Cases des sections et choix de mise, d'après Python (ids de services/dossier_formats.py) ; tout est coché au départ.
+  // Cases des sections et choix de mise, d'après Python (ids de services/dossier_formats.py) ; au départ, seules les sections
+  // du dossier complet de départ sont cochées (« defaut »).
   function monterOptions(o) {
     logoMax = o.logoMax;
-    const choix = (type, nom, liste, coche) => liste.map(({ id, titre }) => {
+    sectionsDepart = o.defaut;
+    const choix = (type, nom, liste, coche) => liste.map(({ id, titre, aide }) => {
       const l = Object.assign(document.createElement("label"), { className: "case" });
       const i = Object.assign(document.createElement("input"), { type, name: nom, value: id, checked: coche(id) });
       i.addEventListener("change", marquerAncien);
       l.append(i, " " + titre);
+      if (aide) { l.title = aide; l.append(Object.assign(document.createElement("span"), { className: "legende", textContent: " (" + aide + ")" })); }
       return l;
     });
-    $("dos-sections").replaceChildren(...choix("checkbox", "dos-section", o.sections, () => true));
+    $("dos-sections").replaceChildren(...choix("checkbox", "dos-section", o.sections, (id) => o.defaut.includes(id)));
     $("dos-mises").replaceChildren(...choix("radio", "dos-mise", o.mises, (id) => id === "standard"));
     logo = lireLogoGarde();
     montrerLogo();
@@ -146,6 +152,7 @@
     dire("");
     if (!resultat) return;
     $("dos-apercu").innerHTML = resultat.contenus[contenu()].apercu; // fragment fait par le calcul, textes échappés
+    dire(resultat.contenus[contenu()].note || ""); // sections cochées qui n'existent pas dans ce contenu
   }
 
   // Statut « Validé » : l'empreinte du problème est enregistrée (le bureau la compare à l'ouverture) ; sinon elle est retirée.
