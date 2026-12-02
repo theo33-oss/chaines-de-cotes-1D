@@ -7,7 +7,7 @@ géométrique peut être augmentée du « bonus » (écart entre la taille réel
 des cas, on ajoute au plus l'IT de l'élément. Ce modèle 1D ne remplace pas une analyse 2D ou 3D (zones inclinées,
 bascule) : un angle de la zone avec l'axe de la chaîne se règle avec les champs facteur et angle.
 Effet de levier d'un défaut d'orientation (parallélisme, perpendicularité, inclinaison, battement axial) : voir
-facteurOrientation ; le maillon reste ± t/2 et son facteur vaut 2·d/L. Battement radial, coaxialité et position Ø t
+facteurOrientation ; le maillon reste ± t/2 et son facteur vaut max(1, 2·d/L). Battement radial, coaxialité et position Ø t
 restent ± t/2 (excentration, ou projection d'un disque de diamètre t sur l'axe de la chaîne).
 Ce module n'importe ni streamlit ni plotly.
 """
@@ -51,14 +51,15 @@ def _nombreFini(v) -> bool:
 def facteurOrientation(levier: float, longueurRef: float) -> float:
     """Facteur de levier d'un défaut d'orientation, à appliquer au maillon géométrique ± t/2.
 
-    Modèle : la surface tolérée, de longueur de référence L, tient dans une zone de largeur t. Elle peut s'incliner
-    au plus de β = t/L (petits angles) autour de son MILIEU. À la distance d de ce milieu, mesurée le long de la
-    surface (perpendiculairement à la largeur de la zone), le point lu bouge de ± t·d/L : IT équivalent = 2·t·d/L,
-    soit facteur = 2·d/L sur la base ± t/2 du maillon. Attention : d se compte depuis le milieu de la surface, pas
-    depuis son bord (sinon le résultat est faux, jusqu'à un facteur 2). La position du milieu de la surface est
-    donnée par les autres maillons de la chaîne ; ce facteur ne compte que la bascule.
+    d est la distance du point de la chaîne au milieu de la surface tolérée, mesurée le long de la surface, et L sa
+    longueur ; pour un battement axial, d = rayon du point d'appui et L = diamètre où le battement est mesuré.
+    Le maillon vaut ± t/2 × 2d/L et ne dépasse ± t/2 que si le point est hors de la surface (d > L/2) ; sur la
+    surface, la zone ± t/2 couvre déjà la bascule et la forme. Une tolérance d'orientation ne place pas la surface :
+    gardez la cote qui la situe ; si celle-ci borne déjà toute la surface (enveloppe Ⓔ, localisation, profil), ce
+    maillon compte t/2 de trop, du côté de la sécurité. Le levier est réservé au battement axial ; le battement
+    radial reste ± t/2.
     Entrées : levier (d, ≥ 0), longueurRef (L, > 0), dans la même unité (mm le plus souvent).
-    Sortie : facteur 2·d/L (sans unité). Erreur : ErreurChaine si L ≤ 0, d < 0 ou une valeur non finie.
+    Sortie : facteur max(1, 2·d/L) (sans unité). Erreur : ErreurChaine si L ≤ 0, d < 0 ou une valeur non finie.
     """
     if not (_nombreFini(longueurRef) and longueurRef > 0):
         raise ErreurChaine(_ID + "longueurRef", "La longueur de référence L doit être un nombre strictement positif.")
@@ -66,8 +67,8 @@ def facteurOrientation(levier: float, longueurRef: float) -> float:
         raise ErreurChaine(
             _ID + "levier", "Le levier d (distance au milieu de la surface) doit être un nombre positif ou nul."
         )
-    # d depuis le MILIEU de la surface : la surface pivote autour de son milieu, pente maximale t/L.
-    return 2.0 * levier / longueurRef
+    # d depuis le MILIEU de la surface ; plancher 1 : sur la surface, la zone ± t/2 est atteinte en tout point.
+    return max(1.0, 2.0 * levier / longueurRef)
 
 
 def maillonGeometrique(
@@ -87,12 +88,12 @@ def maillonGeometrique(
     loi (« uniforme »
     par défaut : la zone est remplie à peu près également ; « normale » ou « triangulaire » possibles),
     levier et longueurRef (facultatifs, ensemble ou pas du tout ; famille orientation ou battement axial seulement) :
-    distance d du point lu au MILIEU de la surface et longueur de référence L de la surface, même unité.
+    distance d du point au MILIEU de la surface et longueur de référence L de la surface, même unité.
     Sortie : dict maillon (cote 0, es = +IT/2, ei = −IT/2, IT = t + bonus, clé geometrie = identifiant du type) ;
-    avec levier et longueurRef, il porte aussi facteur = 2·d/L (facteurOrientation), levier et longueurRef.
+    avec levier et longueurRef, il porte aussi facteur = max(1, 2·d/L) (facteurOrientation), levier et longueurRef.
     Le facteur fait foi pour le calcul ; levier et longueurRef ne servent qu'à le retrouver.
     Erreur : ErreurChaine si le type est inconnu, t ≤ 0, bonus < 0 ou non fini, un seul des deux champs de levier
-    donné, levier sur une tolérance qui n'est pas d'orientation ou de battement, d < 0, d = 0 (effet nul), L ≤ 0.
+    donné, levier sur une tolérance qui n'est pas d'orientation ou de battement, d < 0, L ≤ 0.
     """
     etiquette = libelle(identifiant)
     if not (math.isfinite(tolerance) and tolerance > 0):
@@ -112,10 +113,6 @@ def maillonGeometrique(
                 f"(reçu {etiquette}).",
             )
         facteur = facteurOrientation(levier, longueurRef)
-        if facteur == 0:
-            raise ErreurChaine(
-                _ID + "levier", "Levier nul : la bascule n'a pas d'effet en ce point, le maillon est inutile."
-            )
     it = tolerance + bonus
     suffixe = f" {MAXIMUM_MATIERE}" if bonus > 0 else ""
     m = {

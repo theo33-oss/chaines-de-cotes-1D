@@ -317,3 +317,34 @@ def test_pont_options_alignees_sur_dossier_formats():
     donnees = json.loads(pont.dossierOptionsDonnees())
     assert tuple(s["id"] for s in donnees["sections"]) == f.IDS_SECTIONS
     assert tuple(m["id"] for m in donnees["mises"]) == f.MISES and donnees["logoMax"] == f.LOGO_TAILLE_MAX
+
+
+def test_pont_dossier_depart_est_la_page_interactive():
+    """Sans options, ou avec la sélection de départ, le dossier complet reste la page de validation.py (graphiques Plotly)."""
+    import pont
+
+    texte = json.dumps(chargerExemple("ajustements_h7_h6_n7"))
+    donnees = json.loads(pont.dossierOptionsDonnees())
+    assert "sensibilite" not in donnees["defaut"] and set(donnees["defaut"]) <= {s["id"] for s in donnees["sections"]}
+    sans = json.loads(pont.dossier(texte))["contenus"]["complet"]
+    depart = json.loads(pont.dossier(texte, json.dumps({"sections": donnees["defaut"], "mise": "standard"})))["contenus"]["complet"]
+    assert "plotly-graph-div" in sans["html"] and "plotly-graph-div" in depart["html"]  # page interactive (identifiants aléatoires : pas d'égalité)
+    assert "SENSIBILITÉ" not in sans["texte"]
+
+    avec = json.loads(pont.dossier(texte, json.dumps({"sections": [*donnees["defaut"], "sensibilite"], "mise": "standard"})))["contenus"]["complet"]
+    assert "SENSIBILITÉ" in avec["texte"] and "Sensibilité" in avec["apercu"]
+    assert "plotly-graph-div" not in avec["html"]  # dossier choisi : page des sections, plus la page interactive de départ
+
+
+def test_pont_dossier_sections_absentes_du_contenu_ignorees():
+    """Une section cochée absente d'un contenu est ignorée avec un message clair, jamais une erreur « inconnu »."""
+    import pont
+
+    texte = json.dumps(chargerExemple("ajustements_h7_h6_n7"))
+    r = json.loads(pont.dossier(texte, json.dumps({"sections": ["cartouche", "saisie", "resultats", "bilan"], "mise": "standard"})))
+    assert "erreur" not in r
+    resume, complet = r["contenus"]["resume"], r["contenus"]["complet"]
+    assert "Saisie" in resume["note"] and "Bilan" in resume["note"] and "ignorées" in resume["note"] and complet["note"] == ""
+    seul = json.loads(pont.dossier(texte, json.dumps({"sections": ["saisie"], "mise": "standard"})))["contenus"]["resume"]
+    assert "vide" in seul["note"] and seul["texte"] and seul["apercu"]
+    assert json.loads(pont.dossier(texte))["contenus"]["resume"]["note"] == ""

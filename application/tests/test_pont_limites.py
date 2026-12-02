@@ -518,3 +518,27 @@ def test_angle_de_cote_hors_limites_refuse():
     assert _sortie(pont.apercu, json.dumps(p))["erreur"] in (None, "")
     p["maillons"][0].update(angle=-60, facteur="")
     assert not _sortie(pont.calculer, json.dumps(p)).get("erreur")
+
+
+# ---------------------------------------------------------------- défaut géométrique (éditeur de chaîne)
+
+
+def test_maillon_geometrique_texte_et_aller_retour():
+    """Le pont donne le maillon, le facteur de core/geometrie et une phrase ; levier et L survivent à enregistrer puis rouvrir."""
+    r = _sortie(pont.maillonGeometriqueTexte, "parallelisme", 0.1, 40, 60, "+", "uniforme", "[]")
+    m = r["maillon"]
+    assert r["facteur"] == pytest.approx(3.0) and m["facteur"] == pytest.approx(3.0) and "facteur" in r["phrase"]
+    assert (m["levier"], m["longueurRef"], m["geometrie"]) == (60.0, 40.0, "parallelisme")
+    p = _avec(lambda p: p["maillons"].append(m))
+    contenu = _sortie(pont.sauver, _texte(p))["contenu"]
+    relu = _sortie(pont.ouvrir, contenu)["probleme"]["maillons"][-1]
+    assert (relu["levier"], relu["longueurRef"], relu["geometrie"]) == (60.0, 40.0, "parallelisme")
+    assert relu["facteur"] == pytest.approx(3.0)
+    # le nom est numéroté s'il existe déjà ; battement radial : jamais de levier ; L sans d : refus lisible
+    deux = _sortie(pont.maillonGeometriqueTexte, "parallelisme", 0.1, 40, 60, "-", "normale", json.dumps([m["nom"]]))
+    assert deux["maillon"]["nom"] != m["nom"] and deux["maillon"]["sens"] == "-" and deux["maillon"]["loi"] == "normale"
+    radial = _sortie(pont.maillonGeometriqueTexte, "battement_radial", 0.05, 40, 60, "+", "uniforme", "[]")["maillon"]
+    assert "facteur" not in radial and "levier" not in radial
+    assert "levier" in _sortie(pont.maillonGeometriqueTexte, "parallelisme", 0.1, 40, "", "+", "uniforme", "[]")["erreur"]
+    assert "erreur" in _sortie(pont.maillonGeometriqueTexte, "parallelisme", "", 40, 60, "+", "uniforme", "[]")
+    assert "erreur" in _sortie(pont.maillonGeometriqueTexte, "planeite", 0.1, 40, 60, "+", "uniforme", "[]")

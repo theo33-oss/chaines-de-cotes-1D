@@ -30,12 +30,13 @@ def test_bascule_au_hasard_donne_t_d_sur_L():
             absolu = np.abs((y1 + y2) / 2 + (y2 - y1) * d / L)
             assert absolu.max() <= attendu * (1 + 1e-12)
             assert absolu.max() == pytest.approx(attendu, rel=0.02)
-        assert 2 * attendu == pytest.approx(facteurOrientation(d, L) * t)  # IT équivalent = facteur · t
+        if d >= L / 2:
+            assert 2 * attendu == pytest.approx(facteurOrientation(d, L) * t)  # IT équivalent = facteur · t
 
 
 @pytest.mark.parametrize(
     ("d", "L", "facteur"),
-    [(100.0, 50.0, 4.0), (20.0, 40.0, 1.0), (25.0, 100.0, 0.5)],  # point loin, bord de la surface, point intérieur
+    [(100.0, 50.0, 4.0), (20.0, 40.0, 1.0), (25.0, 100.0, 1.0), (0.0, 40.0, 1.0)],  # loin, bord, plancher, nul
 )
 def test_cas_a_la_main(d, L, facteur):
     t = 0.02
@@ -47,7 +48,14 @@ def test_cas_a_la_main(d, L, facteur):
     res = solveurChaine(_avec(m))
     assert res["CF_nom"] == pytest.approx(ref["CF_nom"])
     largeur = res["CF_max"] - res["CF_min"] - (ref["CF_max"] - ref["CF_min"])
-    assert largeur == pytest.approx(2 * t * d / L)  # IT équivalent 2·t·d/L
+    assert largeur == pytest.approx(t * facteur)  # IT équivalent = t · max(1, 2d/L)
+
+
+def test_plancher_sur_la_surface():
+    """Un point situé sur la surface (d < L/2) reçoit au moins ± t/2 : facteur 1, jamais moins."""
+    for d in (0.0, 1.0, 10.0, 19.99):
+        assert facteurOrientation(d, 40.0) == 1.0
+    assert facteurOrientation(20.01, 40.0) > 1.0
 
 
 def test_sans_levier_inchange():
@@ -69,7 +77,6 @@ def test_facteur_refuse(d, L):
     [
         {"levier": 10.0},  # L manquant
         {"longueurRef": 40.0},  # d manquant
-        {"levier": 0.0, "longueurRef": 40.0},  # effet nul : facteur 0 refusé par le calcul
         {"levier": 10.0, "longueurRef": 0.0},
     ],
 )

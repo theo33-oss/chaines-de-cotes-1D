@@ -37,7 +37,7 @@
       },
       "attendu": {"CF_nom": 1.0, "CF_min": 0.88, "CF_max": 1.12, "CF_sigma": 0.02, "cp": 1.0, "cpk": 1.0, "ppm": 2699.796},
       "tolerance": {"rel": 1e-6, "abs": 1e-12},
-      "source": "calcul à la main (voir champ calcul) ; valeur de Φ(3) de la table de la loi normale centrée réduite",
+      "source": "calcul à la main (voir champ calcul) ; 1 − Φ(3) = erfc(3/√2)/2 = 1,349898·10⁻³ (formule, pas lecture de table)",
       "calcul": "Jeu nominal : J = 40 + 30 − 35 − 34 = 1 mm. Chaque maillon a IT = 0,06 mm.\nPire cas : ± 4 × 0,03 = ± 0,12 mm, donc Jmin = 0,88 mm et Jmax = 1,12 mm.\nσi = IT/6 = 0,01 mm ; σJ = √(4 × 0,01²) = 2 × 0,01 = 0,02 mm.\nLimites de la condition : 0,94 à 1,06 mm, soit μ ± 3 σ (3 × 0,02 = 0,06).\nCp = (1,06 − 0,94)/(6 σ) = 0,12/0,12 = 1. Cpk = min(μ − 0,94 ; 1,06 − μ)/(3 σ) = 0,06/0,06 = 1.\nPart hors limites : 2 × (1 − Φ(3)) = 2 × 0,0013499 = 0,0026998, soit 2 699,8 ppm."
     },
     {
@@ -56,7 +56,7 @@
       },
       "attendu": {"CF_sigma": 0.02, "cp": 1.5, "cpk": 1.0, "ppm": 1349.899},
       "tolerance": {"rel": 1e-6, "abs": 1e-12},
-      "source": "calcul à la main (voir champ calcul) ; valeur de Φ(3) de la table de la loi normale centrée réduite",
+      "source": "calcul à la main (voir champ calcul) ; 1 − Φ(3) = erfc(3/√2)/2 = 1,349898·10⁻³ (formule, pas lecture de table)",
       "calcul": "Même chaîne que le cas précédent : μ = 1 mm, σ = 0,02 mm. Limites : 0,94 et 1,12 mm.\nCp = (1,12 − 0,94)/(6 × 0,02) = 0,18/0,12 = 1,5.\nCôté bas : (μ − 0,94)/(3 σ) = 0,06/0,06 = 1. Côté haut : (1,12 − μ)/(3 σ) = 0,12/0,06 = 2. Cpk = min = 1.\nPart hors limites : Φ(−3) + Φ(−6) = 0,0013499 + 0,000000001, soit 1 349,9 ppm (le côté haut à 6 σ est négligeable)."
     },
     {
@@ -110,7 +110,7 @@
       "monteCarlo": {"n": 200000, "graine": 1},
       "attendu": {"mc_moyenne": 1.0, "mc_ecartType": 0.02, "mc_ppm": 2699.796},
       "tolerance": {"rel": 0.0, "abs": 0.0003, "parCle": {"mc_ppm": {"rel": 0.15, "abs": 0.0}}},
-      "source": "calcul à la main (voir champ calcul) ; valeur de Φ(3) de la table de la loi normale centrée réduite",
+      "source": "calcul à la main (voir champ calcul) ; 1 − Φ(3) = erfc(3/√2)/2 = 1,349898·10⁻³ (formule, pas lecture de table)",
       "calcul": "Le jeu est une somme de quatre lois normales indépendantes : c'est une loi normale de moyenne 1 mm et d'écart type 0,02 mm (calcul du cas « quatre maillons identiques »).\nPart hors de 0,94 à 1,06 mm (μ ± 3 σ) : 2 × (1 − Φ(3)) = 0,0026998, soit 2 699,8 ppm.\nAvec n = 200 000 tirages et une graine fixe, la simulation ne retombe jamais exactement sur ces valeurs : l'écart type de la moyenne est σ/√n = 0,00005 mm, celui de la part hors limites vaut environ 4 % (environ 540 tirages hors limites ± 23).\nTolérances retenues : ± 0,0003 mm sur la moyenne et l'écart type, ± 15 % sur les ppm."
     },
     {
