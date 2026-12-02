@@ -14,12 +14,13 @@ from chainecotes.core import ajustement as ajust
 from chainecotes.core import cout as cout_mod
 from chainecotes.core import filetage as filet
 from chainecotes.core import rotulage as rot
-from chainecotes.core.chaine import capabilitesMaillons, libelleVerdict
+from chainecotes.core.chaine import capabilitesMaillons, contributions, libelleVerdict
 from chainecotes.core.donnees import chargerJson
 from chainecotes.core.construction import construireChaines, exempleAssistant, lireSaisie, surfaces
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.formules import texVersHtml
 from chainecotes.core.inertiel import analyseInertielle, verdictBender
+from chainecotes.core.inverse import recentrerJeu
 from chainecotes.core.iso2768 import tolGenerale
 from chainecotes.core.iso286 import (
     COTES_USUELLES,
@@ -29,6 +30,7 @@ from chainecotes.core.iso286 import (
     USAGE_QUALITE,
     libellesPlages,
     lireDesignation,
+    plusProche,
 )
 from chainecotes.core.materiaux import (
     PERSONNALISE,
@@ -40,7 +42,7 @@ from chainecotes.core.materiaux import (
     nomsMateriaux,
     sourcesMateriaux,
 )
-from chainecotes.core.nombres import fr, ppmLisible
+from chainecotes.core.nombres import fr, ppmLisible, ppmSimule
 from chainecotes.core.sensibilite import gainSiResserre, indicesSensibilite
 from chainecotes.plots import graphiques
 from chainecotes.plots._common import intervalle
@@ -55,12 +57,13 @@ from chainecotes.plots.mecanisme import figureCpkMecanisme
 from chainecotes.services import comparatif
 from chainecotes.services import mecanisme as meca
 from chainecotes.services import procedes_atelier, projet_io
+from chainecotes.services.tolerance import lireTolerance
 from chainecotes.services import repartition as rep
 from chainecotes.services.cartouche import CHAMPS as CHAMPS_CARTOUCHE
 from chainecotes.services.cartouche import STATUTS, empreinte
 from chainecotes.services.scenarios import comparerScenarios
 from chainecotes.services.calcul import apercuChaine, calculerChaine
-from chainecotes.services.conclusion import conclusionEtude
+from chainecotes.services.conclusion import CPK_CIBLE, conclusionEtude
 from chainecotes.services.controles import controlerProbleme
 from chainecotes.services.exemples import chargerExemple, lignesMaillons, listeExemples, texteCondition
 from chainecotes.services.explications import explicationsCalcul
@@ -171,10 +174,11 @@ class _ProblemeRefuse(dict):
         raise self._erreur
 
 
-def _nettoyer(p: dict, garderCartouche: bool = False, controler: bool = True) -> dict:
+def _nettoyer(p: dict, garderCartouche: bool = False, controler: bool = True, garderPieces: bool = False) -> dict:
     """Cases vides de la page (texte vide) → None pour la condition et les réglages, champ absent pour un maillon.
 
-    Refuse (ErreurChaine) un nombre dont la valeur absolue dépasse PLAFOND, sauf si controler est faux.
+    Refuse (ErreurChaine) un nombre dont la valeur absolue dépasse PLAFOND, sauf si controler est faux. Les clés inconnues
+    sont retirées ; le cartouche et les pièces (saisie par pièces, fichier d'étude seulement) ne sont gardés que sur demande.
     """
     sortie = {
         "condition": {k: (None if _vide(v) else v) for k, v in p.get("condition", {}).items()},
@@ -183,6 +187,8 @@ def _nettoyer(p: dict, garderCartouche: bool = False, controler: bool = True) ->
     }
     if garderCartouche and p.get("cartouche"):
         sortie["cartouche"] = p["cartouche"]
+    if garderPieces and p.get("pieces"):
+        sortie["pieces"] = p["pieces"]
     if controler:
         _controlerPlafond(sortie)
     return sortie
@@ -244,7 +250,8 @@ def _table(entetes: list[str], lignes: list[list], classes: list[str] | None = N
 def apercu(texte: str) -> str:
     """Aperçu pendant la saisie : schéma de la chaîne, pire des cas et contrôles de cohérence (sans Monte-Carlo).
 
-    Sortie JSON : fig, legende (schéma), erreur (texte ou null), pireCas (niveau, texte, ou null) et controles
+    Sortie JSON : fig, legende (schéma), erreur (texte ou null), pireCas et statistique (niveau, texte, ou null),
+    partsVariance (% de la variance du jeu par maillon, dans l'ordre des maillons, ou null) et controles
     (liste de niveau, maillon, message).
     """
     probleme = _nettoyer(json.loads(texte), controler=False)
@@ -264,27 +271,40 @@ def apercu(texte: str) -> str:
 def _apercuRefuse(message: str) -> str:
     """Aperçu d'une saisie refusée (nombre trop grand, erreur arithmétique) : schéma vide et message, sans calcul."""
     fig, legende = figureSchema({"condition": {}, "reglages": {}, "maillons": []}, {"erreur": message})
-    return json.dumps({"fig": json.loads(fig.to_json()), "legende": legende, "erreur": message, "pireCas": None, "controles": []})
+    return json.dumps({"fig": json.loads(fig.to_json()), "legende": legende, "erreur": message, "pireCas": None, "statistique": None, "partsVariance": None, "controles": []})
 
 
 def _apercu(probleme: dict) -> str:
     ap = apercuChaine(probleme)
     fig, legende = figureSchema(probleme, ap)
-    pire = None
+    pire = stat = parts = None
     if "erreur" not in ap:
-        c, p = ap["res"]["condition"], ap["verdicts"]["pireCas"]
+        res, v = ap["res"], ap["verdicts"]
+        c, p = res["condition"], v["pireCas"]
         verdict = libelleVerdict(p["ok"], c)
         pire = {
             "niveau": CLASSE[verdict],
             "texte": f"Pire des cas : {verdict.lower()}. Jeu de {fr(p['min'])} à {fr(p['max'])} mm, "
             f"limites exigées {intervalle(c['jmin'], c['jmax'])} mm.",
         }
+        # Statistique : même règle que le calcul complet (± kσ autour du jeu moyen et de la moyenne du procédé), sans Monte-Carlo.
+        r, rp = v["rssK"], v["rssProc"]
+        verdictStat = libelleVerdict(r["ok"] and rp["ok"], c)
+        stat = {
+            "niveau": CLASSE[verdictStat],
+            "texte": f"Statistique ± {fr(res['k_sigma'], 'g')} σ : {verdictStat.lower()}. Jeu de {fr(rp['min'])} à {fr(rp['max'])} mm."
+            if res["decalage"] != 0
+            else f"Statistique ± {fr(res['k_sigma'], 'g')} σ : {verdictStat.lower()}. Jeu de {fr(r['min'])} à {fr(r['max'])} mm.",
+        }
+        parts = [round(x["partVariance"], 4) for x in contributions(res)]  # % de la variance du jeu, dans l'ordre des maillons
     return json.dumps(
         {
             "fig": json.loads(fig.to_json()),
             "legende": legende,
             "erreur": ap.get("erreur"),
             "pireCas": pire,
+            "statistique": stat,
+            "partsVariance": parts,
             "controles": [{k: x[k] for k in ("niveau", "maillon", "message")} for x in controlerProbleme(probleme)],
         },
         allow_nan=False,
@@ -299,10 +319,7 @@ def _resultats(bundle: dict) -> dict:
     res, v, mc = bundle["res"], bundle["verdicts"], bundle["mc"]
     c, k = res["condition"], res["k_sigma"]
     exact = bundle.get("ppmExact")
-    if mc is None:
-        ppmMc = "—"
-    else:
-        ppmMc = f"< {fr(mc['resolutionPpm'], '.3g')} ppm" if mc["nHors"] == 0 else ppmLisible(mc['ppm'])
+    ppmMc = "—" if mc is None else ppmSimule(mc)
     valeurs = [
         ["Jeu nominal", f"{fr(res['CF_nom'])} mm"],
         ["Jeu moyen", f"{fr(res['CF_moy'])} mm"],
@@ -364,7 +381,7 @@ def _statistiques(bundle: dict) -> dict:
     sortie = {"monteCarlo": None, "inertiel": None}
     if mc is not None:
         q = mc["quantiles"]
-        ppmMc = f"< {fr(mc['resolutionPpm'], '.3g')} ppm" if mc["nHors"] == 0 else ppmLisible(mc['ppm'])
+        ppmMc = ppmSimule(mc)
         sortie["monteCarlo"] = {
             "texte": f"{mc['n']:,} tirages (graine {mc['graine']}).".replace(",", " "),
             "table": _table(
@@ -545,6 +562,36 @@ def calculer(texte: str) -> str:
         return json.dumps({"erreur": _messageSaisie(e)})
 
 
+@_traduireArithmetique
+def recentrer(texte: str, autre: str = "", correspondance: str = "[]") -> str:
+    """Propositions de décalage du nominal pour centrer le jeu (JSON), quand le verdict n'est pas bon ou le Cpk sous la cible.
+
+    Entrées : texte (problème de la cote condition affichée), autre (problème de la 2e condition, ou vide) et
+    correspondance (pour chaque maillon du premier problème, son indice dans le second ou null).
+    Sortie JSON : {"propositions": [...]} (liste vide si rien à proposer : une seule limite, jeu centré, verdict bon et
+    Cpk à la cible) avec, pour chacune, indice, nom, cote, nouvelleCote (mm), delta (mm), texte (dit aussi l'effet sur la
+    2e condition) et degrade (la 2e condition se dégrade) ; ou {"erreur"} si la saisie est invalide.
+    """
+    try:
+        probleme = _nettoyer(json.loads(texte))
+        suite = {"probleme": _nettoyer(json.loads(autre)), "correspondance": json.loads(correspondance)} if autre else None
+        limites = probleme["condition"]
+        if limites.get("jmin") is None or limites.get("jmax") is None:
+            return json.dumps({"propositions": []})
+        r = recentrerJeu(probleme, autre=suite)
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    except (ValueError, TypeError, KeyError, IndexError) as e:
+        return json.dumps({"erreur": _messageSaisie(e)})
+    if r["avant"]["pireCasOk"] and r["avant"]["cpk"] >= CPK_CIBLE:
+        return json.dumps({"propositions": []})
+    cles = ("indice", "nom", "cote", "nouvelleCote", "delta", "texte")
+    return json.dumps(
+        {"propositions": [{**{k: p[k] for k in cles}, "degrade": bool(p["autre"] and p["autre"]["degrade"])} for p in r["propositions"]]},
+        allow_nan=False,
+    )
+
+
 # ---------- bibliothèque d'exemples ----------
 
 
@@ -667,6 +714,14 @@ def isoEcarts(designation: str, cote: float) -> str:
     if not math.isclose(r["cote"], float(cote), abs_tol=1e-9):  # même contrôle que le solveur
         return json.dumps({"erreur": f"La désignation {designation!r} donne la cote {fr(r['cote'], 'g')} mm, différente de la cote saisie {fr(cote, 'g')} mm."})
     return json.dumps({"es": round(r["es"], 9), "ei": round(r["ei"], 9)})
+
+
+def toleranceLire(texte: str, cote=None) -> str:
+    """Analyse le champ « Tolérance » d'un maillon (JSON {genre, iso | es, ei}, ou {"erreur"}) : remplit ISO, ES et EI."""
+    try:
+        return json.dumps(lireTolerance(texte, None if cote in (None, "") else float(cote)))
+    except (ErreurChaine, ValueError) as e:
+        return json.dumps({"erreur": e.message if isinstance(e, ErreurChaine) else "La cote nominale n'est pas un nombre."})
 
 
 # ---------- assistant d'ajustement ----------
@@ -836,6 +891,48 @@ def _lignesAngle(angles: list[dict]) -> list[list[str]]:
     ]
 
 
+def _ecartMm(v: float) -> tuple[str, str]:
+    """Écart en mm avec son signe : (texte affiché « +0,025 » ou « −0,009 », texte copié « +0,025 » ou « -0,009 »)."""
+    t = fr(abs(v), ".6g")
+    signe = "" if abs(v) < 1e-12 else "+" if v > 0 else "−"
+    return signe + t, signe.replace("−", "-") + t
+
+
+def _ecartsPiece(piece: dict, nomEs: str, nomEi: str, cote: float) -> dict:
+    """Écarts d'une pièce (alésage : ES, EI ; arbre : es, ei) en mm, déjà calculés par iso286 : valeurs affichées et copiées."""
+    (es, esCopie), (ei, eiCopie) = _ecartMm(piece["es"]), _ecartMm(piece["ei"])
+    return {
+        "es": {"nom": nomEs, "texte": es, "copie": esCopie},
+        "ei": {"nom": nomEi, "texte": ei, "copie": eiCopie},
+        "diametre": f"à Ø {fr(cote, '.10g')} mm",
+    }
+
+
+def _ajustementCorrige(designation: str, cote: float) -> tuple[str, str]:
+    """Désignation « H7/g6 » corrigée si une pièce n'existe pas (j16 → j8) : (désignation à calculer, message ou « »).
+
+    La valeur valide la plus proche vient de iso286.plusProche. Une désignation illisible ou une cote hors tables n'est
+    pas corrigée : l'erreur d'origine est relevée par le calcul qui suit.
+    """
+    pieces = designation.split("/")
+    if len(pieces) != 2:
+        return designation, ""
+    sortie, messages = [], []
+    for texte in pieces:
+        try:
+            lireDesignation(texte, cote)
+            sortie.append(texte)
+            continue
+        except ErreurChaine as e:
+            m = re.fullmatch(r"([A-Za-z]{1,2})(\d{1,2})", texte.strip())
+            proche = plusProche(m.group(1), int(m.group(2)), cote) if m else None
+            if not proche:
+                return designation, ""
+            sortie.append(f"{proche[0]}{proche[1]}")
+            messages.append(f"{e.message} Remplacé par {proche[0]}{proche[1]}.")
+    return "/".join(sortie), " ".join(messages)
+
+
 @_traduireArithmetique
 def rotulageLiaison(texte: str) -> str:
     """Rotulage aux jeux mini et maxi d'une liaison arbre / alésage, avec schéma et liaison équivalente (JSON).
@@ -847,7 +944,9 @@ def rotulageLiaison(texte: str) -> str:
     try:
         diametre = _positifSaisi(s.get("diametre"), "Diamètre D (mm)")
         longueur = _positifSaisi(s.get("longueur"), "Longueur L (mm)")
+        correction = ""
         if s.get("mode") == "iso":
+            s["designation"], correction = _ajustementCorrige(s["designation"], diametre)
             r = rot.rotulageAjustement(s["designation"], diametre, longueur)
             jeu = f"{s['designation']} à {fr(diametre, '.10g')} mm ({r['nature']}) : jeu de {_mm(r['jeuMini'])} à {_mm(r['jeuMaxi'])} mm."
         else:
@@ -856,7 +955,7 @@ def rotulageLiaison(texte: str) -> str:
             )
             jeu = f"Jeu saisi : de {_mm(r['mini']['jeu'])} à {_mm(r['maxi']['jeu'])} mm."
         cote = "mini" if s.get("dessin") == "mini" else "maxi"
-        fig, legende = figureRotulage(r[cote]["jeu"], longueur, diametre, f"jeu {cote}")
+        fig, legende = figureRotulage(r[cote]["jeu"], longueur, diametre, f"jeu {cote}", r["maxi"]["jeu"])
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
     # les valeurs que la figure écrit au-dessus du dessin sont déjà dans la page : retirées, elles ne peuvent pas chevaucher
@@ -871,11 +970,27 @@ def rotulageLiaison(texte: str) -> str:
     def exact(x: dict, cle: str) -> str:
         return "arbre non arrêté" if x[cle] is None else fr(1000 * x[cle], ".6g")
 
+    def minutes(x: float) -> str:
+        return f"{fr(60 * math.degrees(x), '.4g')}′"
+
+    def survol(valeurs: list, signe: str = "±") -> list[str]:  # une bulle par colonne : mini puis maxi
+        return ["" if v is None else f"Soit {signe}{minutes(v)} (minutes d'angle)" for v in valeurs]
+
     critere = r["critere"]
     return json.dumps(
         {
             "erreur": None,
+            "correction": correction,
+            "choix": None if s.get("mode") != "iso" else [[p["lettre"], p["qualite"]] for p in (r["alesage"], r["arbre"])],
+            "ecarts": None if s.get("mode") != "iso" else [_ecartsPiece(r["alesage"], "ES", "EI", r["cote"]), _ecartsPiece(r["arbre"], "es", "ei", r["cote"])],
             "message": r["message"],
+            "survol": {
+                "message": f"En minutes d'angle : ±{minutes(r['mini']['angle'])} au jeu mini, "
+                f"±{minutes(r['maxi']['angle'])} au jeu maxi (1′ = 1/60 de degré).",
+                "angles": survol([x["angle"] for x in deux]),
+                "debattement": survol([x["debattement"] for x in deux], ""),
+                "exacts": [survol([x[cle] for x in deux]) for cle in ("angle", "angleExact", "angleExactArbreCourt")],
+            },
             "jeu": jeu,
             "avertissement": r.get("avertissement", ""),
             "angles": _table(["Angle depuis l'axe (±θ)", *entetes], jeux + _lignesAngle([x["unites"] for x in deux])),
@@ -1188,15 +1303,19 @@ def generalesCalculer(nature: str, classe: str, dimension) -> str:
 
 
 def geometriquesDonnees() -> str:
-    """Page « Géométriques » : symboles ISO 1101 rangés par famille, puis symboles complémentaires (JSON)."""
+    """Page « Géométriques » : symboles ISO 1101 rangés par famille, chacun avec son exemple de cours s'il y en a un, puis
+    symboles complémentaires (JSON)."""
     g = _references()["geometriques"]
+    cours = chargerJson("exemples_geometriques.json")
+    exemples = {e["id"]: e for e in cours["exemples"]}
     noms = {f["id"]: f["nom"].lower() for f in g["familles"]}
     references = {"oui": "Référence nécessaire", "non": "Sans référence", "selon le cas": "Référence selon le cas"}
     familles = [
         {
             **f,
             "symboles": [
-                {**s, "referenceTexte": references[s["reference"]], "aussi": ", ".join(noms[a] for a in s.get("autres_familles", []))}
+                {**s, "referenceTexte": references[s["reference"]], "aussi": ", ".join(noms[a] for a in s.get("autres_familles", [])),
+                 "cours": exemples.get(s["id"])}
                 for s in g["symboles"]
                 if s["famille"] == f["id"]
             ],
@@ -1206,7 +1325,7 @@ def geometriquesDonnees() -> str:
     return json.dumps(
         {
             "norme": g["norme"], "cadre": g["cadre"], "affichage": g["note_affichage"], "familles": familles,
-            "modificateurs": g["modificateurs"],
+            "modificateurs": g["modificateurs"], "demarche": cours["demarche"],
         }
     )  # fmt: skip
 
@@ -1364,6 +1483,12 @@ def sourcesDonnees() -> str:
         "Rotulage et critère L/D. Le cours ne donne pas la formule θ = ± J/L : elle est établie géométriquement.",
     )
 
+    cours_geometrique = source(
+        "Un cours de spécification géométrique",
+        "Exemples des cartes de la page Géométriques : élément tolérancé, référence, élément nominal, zone de tolérance "
+        "et condition de conformité (textes reformulés, dessins refaits pour le site).",
+    )
+
     emplois: dict[str, list[str]] = {}  # clé de source → matériaux qui la citent
     for m in listeMateriaux():
         for cle in m["sources"].split(","):
@@ -1422,7 +1547,7 @@ def sourcesDonnees() -> str:
                      "d'ordre général, à confirmer par le calcul et l'essai.",),
         ),
         rubrique("generales", refs["generales"]["titre"], generales),
-        rubrique("geometriques", refs["geometriques"]["titre"], referencees("geometriques")),
+        rubrique("geometriques", refs["geometriques"]["titre"], [*referencees("geometriques"), cours_geometrique]),
         rubrique(
             "filetage", "Filetage", filetages,
             normes=(
@@ -1980,9 +2105,12 @@ def ouvrir(texte: str) -> str:
 
 @_traduireArithmetique
 def sauver(texteProbleme: str, texteRevisions: str = "[]") -> str:
-    """Texte du fichier d'étude (même format que le bureau) ; JSON {"contenu"} ou {"erreur"} si la saisie est invalide."""
+    """Texte du fichier d'étude (même format que le bureau) ; JSON {"contenu"} ou {"erreur"} si la saisie est invalide.
+
+    Le bloc facultatif « pieces » (saisie par pièces) est écrit s'il est fourni ; sans lui, le fichier est celui d'avant.
+    """
     try:
-        probleme = _nettoyer(json.loads(texteProbleme), garderCartouche=True)
+        probleme = _nettoyer(json.loads(texteProbleme), garderCartouche=True, garderPieces=True)
         contenu = projet_io.exporterProjet(probleme, json.loads(texteRevisions))
         projet_io.importerProjet(contenu)  # le fichier doit se rouvrir : mêmes contrôles qu'à l'ouverture
         return json.dumps({"contenu": contenu})

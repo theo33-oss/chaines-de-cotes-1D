@@ -11,6 +11,15 @@
   };
   const liste = (id, textes) => $(id).replaceChildren(...textes.map((t) => element("li", { textContent: t })));
 
+  App.accesSections($("page-rugosite"), $("page-rugosite").querySelector("h2"), [
+    { id: "rug-b-parametres", libelle: "Paramètres", aide: "Ce que définissent Ra, Rz et les autres paramètres." },
+    { id: "rug-b-serie", libelle: "Série Ra", aide: "Les valeurs de Ra préférées, les plus courantes en couleur." },
+    { id: "rug-b-classes", libelle: "Classes N", aide: "Les classes N et le Ra qui correspond à chacune." },
+    { id: "rug-b-usages", libelle: "Usages", aide: "Quel Ra viser selon l'usage de la surface (indicatif)." },
+    { id: "rug-b-procedes", libelle: "Procédés", aide: "Le Ra que donne chaque procédé d'usinage (indicatif)." },
+    { id: "rug-b-normes", libelle: "Normes", aide: "Les normes sur l'état de surface, avec leurs notes." },
+  ], "Aller à une section de la page Rugosité");
+
   async function apres(pont) {
     const d = JSON.parse(await pont.rugositeDonnees());
     $("rug-parametres").replaceChildren(...d.parametres.map((p) => element("section", { className: "carte" },

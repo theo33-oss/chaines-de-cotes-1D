@@ -9,6 +9,13 @@
   let code = "M"; // standard choisi
   let element = "ecrou";
 
+  App.accesSections($("page-filetage"), $("fil-erreur"), [
+    { id: "fil-dessin", libelle: "Dessin", aide: "Le profil du filet dessiné à l'échelle, avec le calibrage de l'écran." },
+    { id: "fil-b-diametres", libelle: "Diamètres", aide: "Les diamètres du filet pour la classe choisie." },
+    { id: "fil-b-profil", libelle: "Profil et perçage", aide: "Le profil du filet et le diamètre de perçage avant taraudage." },
+    { id: "fil-remarques-titre", libelle: "Remarques", aide: "Les points d'attention sur ce filetage." },
+  ], "Aller à une section de la page Filetage");
+
   const standard = () => donnees.standards.find((s) => s.code === code);
   const presser = (zone, valeur) => { for (const b of $(zone).children) b.setAttribute("aria-pressed", String(b.dataset.valeur === valeur)); };
 

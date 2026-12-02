@@ -6,25 +6,37 @@
   let pont = null;
   let natures = [];
 
+  App.accesSections($("page-generales"), $("page-generales").querySelector("h2"), [
+    { id: "gen-b-calcul", libelle: "Calculette", aide: "La tolérance d'une cote sans indication, selon la classe choisie." },
+    { id: "gen-b-tableaux", libelle: "Tableaux", aide: "Les tableaux de l'ISO 2768, éditions de 1989, avec un schéma chacun." },
+    { id: "gen-b-regles", libelle: "Sans tableau", aide: "Les caractéristiques sans tableau, avec leur règle de lecture." },
+    { id: "gen-b-statut", libelle: "Statut", aide: "Le statut de chaque partie de la norme ISO 2768." },
+    { id: "gen-b-edition", libelle: "Édition 2026", aide: "Ce qui change dans l'édition 2026 de la norme." },
+  ], "Aller à une section de la page Tolérances générales");
+
   const nature = () => natures.find((n) => n.id === $("gen-nature").value);
 
-  // Une carte par tableau : titre, façon de lire la plage, tableau.
-  function carte(titre, legende, table, classe) {
+  // Une carte par tableau : titre, schéma de ce que la table mesure, façon de lire la plage, tableau.
+  function carte(titre, legende, table, nature) {
     const bloc = Object.assign(document.createElement("section"), { className: "carte" });
-    const contenu = Object.assign(document.createElement("div"), { className: classe });
+    const contenu = Object.assign(document.createElement("div"), { className: "compact" });
     contenu.append(App.tableau(table));
-    bloc.append(App.titre(titre, "h4"), App.legende(legende), contenu);
+    bloc.append(App.titre(titre, "h4"), App.schema2768(nature), App.legende(legende), contenu);
     return bloc;
   }
 
   let jeton = 0; // seule la réponse de la dernière saisie s'affiche
   async function calculer() {
     const mien = ++jeton;
+    const id = $("gen-nature").value, saisie = nombre($("gen-dimension").value);
     let r;
-    try { r = JSON.parse(await pont.generalesCalculer($("gen-nature").value, $("gen-classe").value, nombre($("gen-dimension").value))); } catch (e) { r = { erreur: "Erreur inattendue : " + e }; }
+    try { r = JSON.parse(await pont.generalesCalculer(id, $("gen-classe").value, saisie)); } catch (e) { r = { erreur: "Erreur inattendue : " + e }; }
     if (mien !== jeton) return;
     App.message($("gen-erreur"), "erreur", r.erreur || "");
     $("gen-resultat").replaceChildren(...(r.erreur ? [] : [App.metriques(r.valeurs)]));
+    // le schéma reste affiché ; en cas d'erreur il ne porte aucune valeur
+    const dimension = !r.erreur && nature().libelle ? String(+saisie.toPrecision(10)).replace(".", ",") : "";
+    $("gen-schema").replaceChildren(App.schema2768(id, r.erreur ? null : r.valeurs, dimension));
   }
 
   // Autre caractéristique : ses classes (celle choisie est gardée si elle existe), sa dimension et sa règle de lecture.
@@ -46,7 +58,7 @@
     App.message($("gen-avertissement"), "avertissement", d.avertissement);
     App.remplir($("gen-nature"), natures.map((n) => [n.id, n.nom]), natures[0].id);
     $("gen-designation").textContent = d.designation;
-    $("gen-tableaux").replaceChildren(...d.tableaux.map((t) => carte(t.titre, t.legende, t.table, "compact")));
+    $("gen-tableaux").replaceChildren(...d.tableaux.map((t, i) => carte(t.titre, t.legende, t.table, natures[i].id))); // même ordre
     $("gen-regles").replaceChildren(App.tableau(d.regles));
     $("gen-statut").replaceChildren(App.tableau(d.statut));
     $("gen-indicatif").hidden = !d.changements.indicatif;

@@ -7,6 +7,13 @@
   let pont = null;
   let donnees = null;
 
+  App.accesSections($("page-iso286"), $("page-iso286").querySelector("h2"), [
+    { id: "iso-b-calcul", libelle: "Calculatrice", aide: "Les écarts et diamètres limites d'une désignation comme 50 H7 ou 25 g6." },
+    { id: "iso-b-it", libelle: "Tolérances IT", aide: "La largeur de tolérance de IT1 à IT18, pour chaque plage de cote." },
+    { id: "iso-b-fond", libelle: "Fondamentaux", aide: "L'écart le plus proche de la ligne zéro, pour chaque position." },
+    { id: "iso-b-regles", libelle: "Lecture", aide: "Comment lire les écarts es, ei, ES, EI et la correction Δ." },
+  ], "Aller à une section de la page Tables ISO 286");
+
   function mode() {
     return document.querySelector('input[name="iso-mode"]:checked').value;
   }

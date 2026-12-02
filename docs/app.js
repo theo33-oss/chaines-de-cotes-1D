@@ -498,6 +498,7 @@ const App = (() => {
     const montrer = (el, enchainee) => {
       if (!el.isConnected || !el.getClientRects().length) return; // disparu pendant l'attente
       b.textContent = el.dataset.aide;
+      b.classList.toggle("lignes", el.dataset.aide.includes("\n")); // bulle à plusieurs paragraphes (définition + exemple)
       b.classList.toggle("enchainee", enchainee);
       b.hidden = false;
       const r = el.getBoundingClientRect();
@@ -535,6 +536,133 @@ const App = (() => {
       montrer(touchee, false);
     }, true);
     for (const el of document.querySelectorAll("th")) if (!el.dataset.aide) aide(el);
+    aidesNavigation();
+  }
+
+  // ---------- phrases de navigation ----------
+  // Une phrase (15 mots au plus) pour chaque module, dossier, onglet ou bouton de navigation interne : ce qu'il contient.
+  // Un seul endroit : la table ci-dessous. Clés :
+  //   « bloc:<id> »     bloc repliable (<details class="bandeau" id>) et le bouton de la barre ou de la rangée qui y mène ;
+  //   « page:<id> »     page du site, sur son bouton de la sous-barre (Tolérances, Aides) et de l'Accueil ;
+  //   « onglet:<id> »   onglet des résultats ; « etape:<n> » étape du parcours guidé (0 à 4) ; « guide:… » Précédent / Suivant ;
+  //   « filtre:<…> »    filtre de la bibliothèque d'exemples ; « id:<id> » bouton d'une carte de l'Accueil ;
+  //   « titre:<début> » titre d'un bloc repliable ordinaire (sans classe bandeau) ou bouton du sommaire des sources, d'après son texte.
+  // Sans phrase dans la table, un bloc ou un bouton n'a pas de bulle (rien d'inventé). Jamais sur un élément qui a déjà un data-aide
+  // ou un title : les phrases écrites à la main (index.html, js/) gardent la priorité. Pour un nouveau bandeau : id + une ligne ici.
+  const AIDES_NAVIGATION = {
+    "bloc:b-depart": "Choisir un exemple, rouvrir une étude ou repartir de zéro.",
+    "bloc:b-condition": "Le jeu à garantir : son nom, son minimum et son maximum.",
+    "bloc:b-maillons": "Une ligne par cote de la chaîne, avec son sens et sa tolérance.",
+    "bloc:apercu-section": "Le dessin de la chaîne et la liste des incohérences trouvées.",
+    "bloc:resultats": "Verdict, statistiques, graphiques et explications du calcul.",
+    "bloc:page-repartir": "Calcule les tolérances qui tiennent le jeu demandé, au moindre coût.",
+    "bloc:page-comparer": "Met plusieurs chaînes ou deux scénarios côte à côte.",
+    "bloc:page-dossier": "Refait chaque calcul à la main, à joindre à votre note de calcul.",
+    "bloc:geo-famille-forme": "Rectitude, planéité, circularité, cylindricité : la forme d'un élément seul.",
+    "bloc:geo-famille-orientation": "Parallélisme, perpendicularité et inclinaison par rapport à une référence.",
+    "bloc:geo-famille-position": "Position, coaxialité et symétrie par rapport à des références.",
+    "bloc:geo-famille-battement": "Battement simple ou total d'une surface qui tourne autour d'un axe.",
+    "bloc:geo-complements": "Modificateurs et symboles qui complètent un cadre de tolérance.",
+    "page:analyser": "Saisir une chaîne de cotes, la calculer et lire le verdict.",
+    "page:repartir": "Calcule les tolérances qui tiennent le jeu demandé, au moindre coût.",
+    "page:comparer": "Met plusieurs chaînes ou deux scénarios côte à côte.",
+    "page:dossier": "Refait chaque calcul à la main, à joindre à votre note de calcul.",
+    "page:mecanisme": "Calcule d'un coup plusieurs chaînes d'un même assemblage et repère la plus fragile.",
+    "page:assistant": "Construit la chaîne de cotes depuis vos pièces et leurs contacts.",
+    "page:exemples": "Études déjà remplies, avec leur verdict, à ouvrir dans l'Étude.",
+    "page:materiaux": "Dilatation des matériaux et allongement d'une cote selon la température.",
+    "page:sources": "Normes et ouvrages qui appuient chaque partie du site.",
+    "page:arbrealesage": "Jeu ou serrage entre un arbre et un alésage, d'après leurs tolérances.",
+    "page:ajustement": "Choisit un ajustement ISO 286 d'après la fonction de la liaison.",
+    "page:iso286": "Intervalles de tolérance, écarts fondamentaux et calculatrice ISO 286.",
+    "page:generales": "Tolérances générales ISO 2768 d'une cote sans indication de tolérance.",
+    "page:geometriques": "Symboles et zones de tolérance de forme, d'orientation, de position et de battement.",
+    "page:filetage": "Diamètres, profil et perçage des filetages métriques et gaz.",
+    "page:rugosite": "États de surface : Ra, classes N et procédés de fabrication.",
+    "page:rotulage": "Angle dont l'arbre s'incline dans l'alésage, d'après le jeu.",
+    "page:angles": "Convertit un angle entre degrés, minutes, secondes, radians et milliradians.",
+    "onglet:resultats": "Verdicts, maillons et capabilité de chaque cote.",
+    "etape:0": "Choisir un exemple ou rouvrir une étude.",
+    "etape:1": "Fixer le jeu à garantir : son minimum et son maximum.",
+    "etape:2": "Lister les cotes de la chaîne, avec leur sens et leur tolérance.",
+    "etape:3": "Lancer le calcul et lire le verdict.",
+    "etape:4": "Compléter le cartouche, puis enregistrer le dossier et l'étude.",
+    "guide:precedent": "Revient à l'étape précédente du parcours guidé.",
+    "guide:suivant": "Passe à l'étape suivante du parcours guidé.",
+    "filtre:tous": "Tous les exemples de la bibliothèque.",
+    "filtre:conforme": "Seulement les exemples dont le jeu tient au pire des cas.",
+    "filtre:nonconforme": "Seulement les exemples dont le jeu sort des limites au pire des cas.",
+    "id:ac-exemple": "Ouvre la bibliothèque d'exemples déjà remplis, avec leur verdict.",
+    "id:ac-guide": "Lance le parcours en cinq étapes expliquées.",
+    "id:ac-ouvrir": "Rouvre une étude enregistrée au format .json.",
+    "titre:Réglages du calcul": "Procédé garanti k, températures et décentrage utilisés par le calcul.",
+    "titre:Options du calcul": "Nombre de tirages, graine et seuil de Cpk pour toutes les chaînes.",
+    "titre:En savoir plus": "Méthodes de calcul, outils, mode d'emploi et limites de l'outil.",
+    "titre:Mes études": "Les études gardées dans ce navigateur, à rouvrir, exporter ou importer.",
+    "titre:Correction Δ": "Correction à ajouter à l'écart de certains alésages, selon la qualité.",
+    "titre:Valeurs exactes": "Les mêmes valeurs sans arrondi, pour contrôler le calcul.",
+    "titre:Calibrer l'écran": "Règle l'échelle pour que le dessin ait sa taille réelle à l'écran.",
+    "titre:Sources et courbes": "D'où viennent les valeurs des matériaux et leurs courbes de dilatation.",
+    "titre:Description et maillons": "Le texte de l'exemple et la liste de ses cotes.",
+    "titre:Schéma": "Le dessin de la chaîne de cotes de cet exemple.",
+    "titre:Méthodologie": "La démarche suivie pour construire cette chaîne.",
+    "titre:Étude : méthodes": "Les ouvrages derrière le pire des cas, la statistique et Monte-Carlo.",
+    "titre:Optimiser, Comparer": "Les sources de la répartition des tolérances et de la comparaison des chaînes.",
+    "titre:Dossier de validation et": "Les références du dossier de validation et des fichiers exportés.",
+    "titre:Ajustements ISO 286": "Les normes des ajustements, des écarts et des intervalles de tolérance.",
+    "titre:Tolérances générales": "Les tableaux de tolérances générales ISO 2768 et leur édition.",
+    "titre:Tolérances géométriques": "Les normes des symboles et zones de tolérance géométrique.",
+    "titre:Filetage": "Les normes des diamètres, profils et perçages des filetages.",
+    "titre:Rugosité": "Les normes de l'état de surface : Ra, classes N et procédés.",
+    "titre:Rotulage et angles": "Les références du calcul de l'angle de rotulage.",
+    "titre:Matériaux et dilatation": "Les sources des coefficients et des courbes de dilatation.",
+    "titre:Assistant de chaîne et": "Les références de l'assistant et des exemples de la bibliothèque.",
+    "titre:Logiciels": "Les logiciels et bibliothèques utilisés, avec leur licence.",
+  };
+
+  // Pose la phrase de la table sur les éléments de navigation (présents, puis ajoutés plus tard : menu, onglets, cartes, sources).
+  function aidesNavigation() {
+    const SEL = "summary, #menu .sous button, #ac-outils button, #page-accueil .carte > button, [role=tab], #guide-etapes li > button, "
+      + ".js-precedent, .js-suivant, #ex-filtre button, #src-sommaire button";
+    const cle = (el) => {
+      const d = el.dataset;
+      if (el.tagName === "SUMMARY") {
+        const bloc = el.parentElement;
+        return bloc.classList.contains("bandeau") ? bloc.id && "bloc:" + bloc.id : "titre:" + el.textContent.trim();
+      }
+      if (d.cible) return "bloc:" + d.cible;
+      if (d.page) return "page:" + d.page;
+      if (el.getAttribute("role") === "tab") return "onglet:" + d.id;
+      if (el.matches("#guide-etapes li > button")) return "etape:" + [...el.closest("ol").children].indexOf(el.parentElement);
+      if (el.matches(".js-precedent")) return "guide:precedent";
+      if (el.matches(".js-suivant")) return "guide:suivant";
+      if (el.closest("#ex-filtre")) return "filtre:" + (d.filtre || "tous");
+      if (el.closest("#src-sommaire")) return "titre:" + el.textContent.trim();
+      return el.id && "id:" + el.id;
+    };
+    const phrase = (k) => {
+      if (!k) return undefined;
+      if (!k.startsWith("titre:")) return AIDES_NAVIGATION[k];
+      const debut = Object.keys(AIDES_NAVIGATION).filter((c) => c.startsWith("titre:") && k.startsWith(c)).sort((a, b) => b.length - a.length)[0];
+      return AIDES_NAVIGATION[debut];
+    };
+    const poser = (el) => {
+      if (el.dataset.aide || el.title || el.closest("[data-aide]") || el.querySelector("[data-aide]")) return; // déjà une aide : on la garde
+      const texte = phrase(cle(el));
+      if (texte) el.dataset.aide = texte;
+    };
+    const balayer = (racine) => {
+      if (racine.matches(SEL)) poser(racine);
+      racine.querySelectorAll(SEL).forEach(poser);
+    };
+    balayer(document.body);
+    const neufs = new Set();
+    new MutationObserver((lots) => {
+      for (const l of lots) for (const n of l.addedNodes) if (n.nodeType === 1) neufs.add(n);
+      if (!neufs.size) return;
+      clearTimeout(aidesNavigation.attente);
+      aidesNavigation.attente = setTimeout(() => { const a = [...neufs]; neufs.clear(); a.forEach(balayer); }, 30);
+    }).observe(document.body, { childList: true, subtree: true });
   }
 
   // ---------- éléments de page ----------
@@ -595,7 +723,14 @@ const App = (() => {
       d.className = "metrique";
       const a = document.createElement("span"), b = document.createElement("strong");
       a.textContent = nom;
-      b.textContent = valeur;
+      // « < 30 ppm (0 rebut sur …) » : la parenthèse passe dessous, en petit ; le texte copié reste entier
+      const [, tete, detail] = /^(.*?)( \(0 rebut .*\))$/.exec(valeur) || [null, valeur];
+      b.textContent = tete;
+      if (detail) {
+        const s = document.createElement("small");
+        s.textContent = detail;
+        b.append(s);
+      }
       d.append(aide(a), b);
       grille.append(d);
     }
@@ -1040,13 +1175,21 @@ const App = (() => {
         });
         return b;
       }));
-      sous.replaceChildren(calculer, modes, ...SOMMAIRE.map(([cible, titre]) => bouton(titre, () => {
-        const page = pages.find((p) => "page-" + p.id === cible);
-        if (page) afficherPage(page.id);
-        else allerSection(cible);
-      }, false)));
+      sous.replaceChildren(calculer, modes, ...SOMMAIRE.map(([cible, titre]) => {
+        const b = bouton(titre, () => {
+          const page = pages.find((p) => "page-" + p.id === cible);
+          if (page) afficherPage(page.id);
+          else allerSection(cible);
+        }, false);
+        b.dataset.cible = cible; // clé de la phrase d'infobulle (AIDES_NAVIGATION)
+        return b;
+      }));
     } else if (FAMILLES[h]) {
-      sous.replaceChildren(...FAMILLES[h].map((id) => bouton(pages.find((p) => p.id === id).titre, () => { afficherPage(id); window.scrollTo(0, 0); }, id === courante)));
+      sous.replaceChildren(...FAMILLES[h].map((id) => {
+        const b = bouton(pages.find((p) => p.id === id).titre, () => { afficherPage(id); window.scrollTo(0, 0); }, id === courante);
+        b.dataset.page = id;
+        return b;
+      }));
     }
     if (h === "analyser" && actif) exposition.analyser.majBoutonsCalcul();
     majPrimaire();
@@ -1139,6 +1282,50 @@ const App = (() => {
         if (d.open && page && page.afficher && pretes.has(page.id)) page.afficher();
       });
     }
+  }
+
+  // Rangée de boutons d'accès rapide d'une page à blocs repliables, collée sous la barre (style.css, .acces-sections).
+  // page : élément de la page (reçoit la classe « avec-acces ») ; apres : élément après lequel la rangée est insérée ;
+  // sections : [{ id: id du <details class="bandeau">, libelle: texte court du bouton, aide: une phrase au survol et au focus }] ;
+  // nom : nom du groupe pour les lecteurs d'écran. Un bouton ouvre le bloc (l'état est mémorisé par bandeaux()) et y défile ;
+  // il se masque quand son bloc est masqué (hidden sur le bloc ou un parent dans la page). Renvoie la rangée.
+  function accesSections(page, apres, sections, nom) {
+    const rangee = document.createElement("div");
+    rangee.className = "acces-sections";
+    rangee.setAttribute("role", "group");
+    rangee.setAttribute("aria-label", nom || "Aller à une section de la page");
+    const cibles = sections.map((s) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "primaire";
+      b.textContent = s.libelle;
+      if (s.aide) b.dataset.aide = s.aide; // bulle commune du site (survol et focus clavier)
+      const titre = $(s.id)?.querySelector("summary");
+      if (s.aide && titre && !titre.dataset.aide && !titre.querySelector("[data-aide]")) titre.dataset.aide = s.aide; // la même phrase sur le titre du bloc
+      b.addEventListener("click", () => {
+        const bloc = $(s.id);
+        if (!bloc || b.hidden) return;
+        bloc.open = true;
+        bloc.querySelector("summary").focus({ preventScroll: true });
+        bloc.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      rangee.append(b);
+      return [b, s.id];
+    });
+    const masque = (el) => { for (let n = el; n && n !== page; n = n.parentElement) if (n.hidden) return true; return false; };
+    const majVisibles = () => {
+      for (const [b, id] of cibles) { const m = !$(id) || masque($(id)); if (b.hidden !== m) b.hidden = m; }
+      const tous = cibles.every(([b]) => b.hidden);
+      if (rangee.hidden !== tous) rangee.hidden = tous;
+    };
+    // ses propres changements (boutons, rangée) ne relancent pas la mise à jour
+    new MutationObserver((l) => { if (l.some((m) => !rangee.contains(m.target))) majVisibles(); }).observe(page, { attributes: true, attributeFilter: ["hidden"], subtree: true });
+    // la rangée collée cache le haut de la page : un bloc atteint s'arrête sous elle (--acces-h, lu par style.css)
+    new ResizeObserver(() => page.style.setProperty("--acces-h", rangee.offsetHeight ? rangee.offsetHeight + 8 + "px" : "")).observe(rangee);
+    page.classList.add("avec-acces");
+    apres.after(rangee);
+    majVisibles();
+    return rangee;
   }
 
   // Ouverture et fermeture glissées d'un bloc repliable (style.css) : seulement le temps d'un geste de l'utilisateur.
@@ -1538,6 +1725,36 @@ const App = (() => {
     })();
   }
 
-  const exposition = { $, versTableur, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, allerSection, noterAdresse, majPrimaire, majBlocs, demarrer, allerBandeau, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
+  const exposition = { $, versTableur, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, allerSection, noterAdresse, majPrimaire, majBlocs, demarrer, allerBandeau, accesSections, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
   return exposition; // les pages ajoutent leurs propres points d'entrée (App.analyser)
+})();
+
+// Molette sur une liste déroulante : option précédente / suivante (un seul écouteur pour tous les <select>, même créés plus tard).
+// Aux extrémités, la page défile normalement ; Ctrl (zoom) et les listes ouvertes gardent leur comportement natif.
+(() => {
+  const PAUSE_MS = 60; // un cran = une option, même avec une molette à inertie
+  let dernier = 0;
+  const utilisable = (o) => !o.disabled && !o.hidden && !(o.parentElement.tagName === "OPTGROUP" && o.parentElement.disabled);
+  document.addEventListener("wheel", (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.deltaY === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const s = e.target instanceof Element ? e.target.closest("select") : null;
+    if (!s || s.disabled || s.multiple || s.size > 1) return;
+    const sens = e.deltaY > 0 ? 1 : -1;
+    const options = Array.from(s.options);
+    let i = s.selectedIndex + sens;
+    while (i >= 0 && i < options.length && !utilisable(options[i])) i += sens;
+    if (i < 0 || i >= options.length) return; // extrémité : la page défile
+    e.preventDefault();
+    const t = performance.now();
+    if (t - dernier < PAUSE_MS) return;
+    dernier = t;
+    s.selectedIndex = i;
+    s.dispatchEvent(new Event("input", { bubbles: true }));
+    s.dispatchEvent(new Event("change", { bubbles: true }));
+  }, { passive: false });
+  // Infobulle courte, seulement si la liste n'en a pas déjà une.
+  document.addEventListener("pointerover", (e) => {
+    const s = e.target instanceof Element ? e.target.closest("select") : null;
+    if (s && !s.disabled && !s.multiple && !s.title && !s.dataset.aide && !s.closest("[data-aide]")) s.title = "Molette : changer la valeur";
+  });
 })();

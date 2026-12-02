@@ -1,7 +1,9 @@
 "use strict";
 // Vue « Pièces » de l'étape « Maillons » (page Étude) : la même cotation saisie pièce par pièce (js/saisiepieces.js), avec le
 // plan de la chaîne à la place du schéma. L'étude ne change que par une saisie faite ici qui donne une chaîne complète.
-// Les pièces et les contacts restent dans ce navigateur : jamais dans le fichier d'étude.
+// Les pièces et les contacts sont enregistrés avec l'étude (bloc facultatif « pieces » du fichier), seulement après une saisie
+// faite ici ; le site ne les met pas dans les révisions (le bureau, lui, copie tout le problème dans une révision : voulu, le fichier
+// se relit). Ils sont aussi gardés dans ce navigateur, d'où la vue les reprend pour une étude sans bloc.
 
 (() => {
   const { $, nombre } = App;
@@ -15,6 +17,24 @@
     return [texte(m.nom), m.sens, String(nombre(m.cote)), iso, iso ? "" : String(nombre(m.es)), iso ? "" : String(nombre(m.ei)), m.loi];
   }));
   const chaineDe = (lignes) => lignes.map((m) => [texte(m.nom), m.sens]);
+
+  // Bloc « pieces » du fichier d'étude : { cotes, contacts, depart, arrivee, choix }, sans la mémoire propre au navigateur.
+  // Seuls les champs et les genres de valeurs du format passent : un lien ou un fichier abîmé ne casse ni la vue ni l'enregistrement.
+  const LOIS = ["normale", "uniforme", "triangulaire"];
+  const CHAMPS_COTE = ["piece", "de", "vers", "cote", "iso", "es", "ei", "loi", "nom", "lien"];
+  const valeurOk = (cle, v) => (cle === "lien" ? Number.isInteger(v) && v >= 0
+    : cle === "loi" ? LOIS.includes(v) : typeof v === "string" || (typeof v === "number" && Number.isFinite(v)));
+  const prendre = (o, cles) => Object.fromEntries(cles.filter((k) => valeurOk(k, o[k])).map((k) => [k, o[k]]));
+  const bloc = (g) => ({
+    cotes: g.cotes.map((c) => prendre(c, CHAMPS_COTE)),
+    contacts: g.contacts.map((c) => Object.fromEntries(["a", "b"].filter((k) => typeof c[k] === "string").map((k) => [k, c[k]]))),
+    depart: typeof g.depart === "string" ? g.depart : "", arrivee: typeof g.arrivee === "string" ? g.arrivee : "",
+    choix: Number.isInteger(g.choix) && g.choix >= 0 ? g.choix : 0,
+  });
+  const lireBloc = (b) => {
+    const liste = (t) => Array.isArray(t) && t.length <= 200 && t.every((x) => x && typeof x === "object" && !Array.isArray(x));
+    return b && typeof b === "object" && liste(b.cotes) && liste(b.contacts) ? bloc(b) : null;
+  };
 
   // Pièces gardées pour les mêmes maillons : mêmes noms et mêmes sens, dans le même ordre, chacun relié à une cote.
   const correspond = (g, lignes) => g.chaine.length === lignes.length && chaineDe(lignes).every(([nom, sens], k) =>
@@ -52,18 +72,19 @@
   }
 
   // etude : accès à la page Étude (js/chaine.js) : lire(), afficher(lignes), memoriser(), apercu(), disposer(), deux(),
-  // condition(), et vide (ligne de maillon vierge).
+  // condition(), objet() (l'étude en cours : { cartouche, revisions, pieces }, remplacée à chaque étude ouverte) et vide (ligne vierge).
   App.vuePieces = (pont, etude) => {
     let actif = false;
     let memoire = null; // pièces gardées : { cotes, contacts, depart, arrivee, choix, chaine, vu }
     let chaine = [], vu = null; // maillons de l'étude auxquels les pièces ont été accordées en dernier
     let conditionVue = "", modifie = false, plan = false;
+    let proprietaire = null; // l'étude (etude.objet()) à laquelle appartiennent les pièces en mémoire
+    let ecrit = false; // vrai : les pièces font partie de l'étude (bloc du fichier lu, ou saisie faite ici) et partent avec elle
 
     const saisie = App.saisiePieces({ prefixe: "ep", fixes: true, condition: () => etude.condition(), afficher, noter });
     saisie.brancher(pont);
 
-    function lire() {
-      if (memoire) return memoire;
+    function stockees() {
       try {
         const g = JSON.parse(localStorage.getItem(CLE) || "null");
         const liste = (t) => Array.isArray(t) && t.every((x) => x && typeof x === "object");
@@ -71,15 +92,50 @@
       } catch (e) { return null; }
     }
 
-    function garder() {
-      memoire = { ...saisie.donnees(), chaine, vu };
+    function ranger() {
       try { localStorage.setItem(CLE, JSON.stringify(memoire)); } catch (e) { /* sans mémoire : pièces gardées jusqu'à la fermeture */ }
+    }
+
+    // Étude remplacée (fichier, lien, exemple, « Annuler »…) : l'étude est la source. Son bloc « pieces » remplace la mémoire ;
+    // sans bloc, les pièces gardées dans ce navigateur servent encore (si elles correspondent), mais ne font plus partie de l'étude.
+    function rattacher() {
+      const e = etude.objet();
+      if (e === proprietaire) return;
+      proprietaire = e;
+      const b = e.pieces ? lireBloc(e.pieces) : null;
+      if (b) {
+        // Maillons auxquels les pièces ont été accordées : le nom de leur cote reliée (le bureau a pu renommer ou réordonner les
+        // maillons) ; sans cela, `correspond` ne verrait pas le décalage et les pièces se rattacheraient au maillon de même rang.
+        const chaineB = etude.lire().map((m, k) => [texte(b.cotes.find((c) => c.lien === k)?.nom ?? m.nom), m.sens]);
+        memoire = { ...b, chaine: chaineB, vu: null, ecrit: true };
+        ecrit = true;
+        ranger(); // le navigateur garde les pièces avec l'étude, pour un rechargement de la page
+        return;
+      }
+      e.pieces = null;
+      ecrit = false;
+      const g = memoire || stockees();
+      if (g) { memoire = { ...g, ecrit: false }; ranger(); }
+    }
+
+    function lire() {
+      rattacher();
+      return memoire || stockees();
+    }
+
+    function garder() {
+      rattacher();
+      memoire = { ...saisie.donnees(), chaine, vu, ecrit };
+      ranger();
+      if (ecrit) etude.objet().pieces = bloc(memoire);
     }
 
     // Saisie de l'utilisateur : comme dans le tableau des maillons, un écart saisi retire la désignation ISO ;
     // une désignation ou sa cote qui change vide les écarts, repris de la norme.
     function noter(c, cle, tr) {
+      rattacher();
       modifie = true;
+      ecrit = true;
       const vider = (nom) => { c[nom] = ""; tr.querySelector(`[data-cle="${nom}"]`).value = ""; };
       if (c && (cle === "es" || cle === "ei") && texte(c.iso)) vider("iso");
       else if (c && (cle === "iso" || (cle === "cote" && texte(c.iso)))) { vider("es"); vider("ei"); }
@@ -220,11 +276,32 @@
         modifie = false;
         if (actif) montrer(false);
       },
+      // Pièces à enregistrer avec l'étude (bloc « pieces »), ou null : étude sans pièces saisies, deux cotes condition, ou maillons
+      // qui ne correspondent plus aux pièces (autres noms ou autre nombre). Les valeurs du tableau l'emportent sur celles des pièces.
+      pourFichier() {
+        rattacher();
+        if (!ecrit || !memoire || etude.deux()) return null;
+        const lignes = etude.lire();
+        let g = memoire;
+        if (g.vu !== signature(lignes)) {
+          if (!correspond(g, lignes)) return null;
+          g = reporter(g, lignes);
+        }
+        return bloc(g);
+      },
+      // Vrai : des pièces saisies font partie de l'étude mais `pourFichier()` les écarte (maillons changés, deux cotes condition).
+      ecartees: () => { rattacher(); return ecrit && !!memoire; },
+      // Après un rechargement de la page : pièces de l'étude reprise, si elles sont gardées ici avec elle (mêmes maillons).
+      reprise() {
+        const g = stockees(), lignes = etude.lire();
+        return g && g.ecrit && correspond(g, lignes) ? bloc(reporter(g, lignes)) : null;
+      },
       // Appelé à chaque aperçu : étude remplacée ou annulée, ou cote condition changée.
       suivre() {
+        rattacher(); // même vue masquée : les maillons de l'étude ouverte sont ceux auxquels ses pièces correspondent
         if (!actif || etude.deux()) return;
         const condition = JSON.stringify(etude.condition());
-        if (signature(etude.lire()) !== vu) synchroniser();
+        if (etude.objet() !== proprietaire || signature(etude.lire()) !== vu) synchroniser();
         else if (condition !== conditionVue) { conditionVue = condition; saisie.maj(); }
       },
     };

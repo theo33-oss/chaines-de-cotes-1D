@@ -6,7 +6,9 @@
   const { $, nombre, icone } = App;
   let pont = null;
   let vue = null; // vue « Pièces » des maillons (js/piecesetude.js)
-  let etude = { cartouche: null, revisions: [] }; // reportés tels quels dans le fichier enregistré (cartouche, révisions)
+  // cartouche et révisions sont reportés tels quels dans le fichier enregistré ; pieces : bloc de la vue « Pièces » (js/piecesetude.js),
+  // hors de la saisie, de l'historique et des révisions. Une étude ouverte remplace tout l'objet.
+  let etude = { cartouche: null, revisions: [], pieces: null };
   let materiaux = [];
   let materiauxCharges = false; // la liste vient du calcul : avant son arrivée, le matériau saisi est gardé tel quel
   let ongletActif = "resultats";
@@ -158,17 +160,59 @@
     cellules.forEach(([nom, el], i) => {
       el.setAttribute("aria-label", `${nom}, maillon ${numero}`);
       const td = document.createElement("td");
+      if (i === 1) td.className = "td-sens";
       if (i === 2) td.className = "td-cf2";
+      if (i >= 4 && i <= 6) td.className = "td-ecarts"; // ISO 286, ES, EI : colonnes à part (bouton « Écarts et ISO »)
+      if (i === 7) td.className = "td-loi";
       if (i >= 8) td.className = "td-therm" + (i === 10 ? " td-tcote" : "");
       td.append(el);
       tr.append(td);
     });
     // désignation ISO 286 : liste déroulante des désignations courantes à cette cote ; le choix remplit ES et EI
     const f = (c) => tr.querySelector("." + c);
+    // colonne « Tolérance » : un seul champ (H7, ±0,1, +0,1/-0,02) qui écrit ISO, ES et EI ; ces trois champs restent la source de vérité
+    const tdTol = Object.assign(document.createElement("td"), { className: "td-tol" });
+    const tol = champ("", "m-tol");
+    tol.placeholder = "H7, ±0,1…";
+    tol.title = AIDE_TOLERANCE;
+    tol.setAttribute("aria-label", `Tolérance, maillon ${numero}`);
+    // en cours de frappe : le champ n'est pas réécrit, mais ES et EI suivent dès que la saisie est valide (pause de 250 ms, tout de suite après un espace ou un collage) ;
+    // une saisie incomplète (« H » seul) n'affiche aucune erreur et n'écrase rien : Entrée, Tab ou la sortie du champ valident pour de bon
+    const valider = () => { clearTimeout(tol._minuterie); return appliquerTolerance(tr); };
+    tol.addEventListener("input", (e) => {
+      tol.dataset.saisie = "1";
+      signalerTolerance(tr, "");
+      clearTimeout(tol._minuterie);
+      const tout = e.inputType === "insertFromPaste" || e.data === " ";
+      tol._minuterie = setTimeout(() => appliquerTolerance(tr, true), tout ? 0 : 250);
+    });
+    tol.addEventListener("keydown", (e) => { if (e.key === "Enter") valider(); });
+    tol.addEventListener("change", valider);
+    tol.addEventListener("blur", () => { if (tol.dataset.saisie) valider(); }); // texte revenu à sa valeur de départ : « change » ne part pas
+    // ES et EI sous le champ : deux petits champs qui reflètent (et modifient) les champs ES/EI ; en lecture seule si une désignation ISO est saisie
+    const paire = Object.assign(document.createElement("div"), { className: "tol-paire" });
+    for (const [classe, sigle, nom] of [["tol-es", "ES", "supérieur"], ["tol-ei", "EI", "inférieur"]]) {
+      const petit = champ("", classe, true);
+      petit.title = AIDE_ECART(sigle, nom);
+      petit.setAttribute("aria-label", `Écart ${nom} ${sigle}, maillon ${numero}`);
+      petit.addEventListener("input", () => signalerTolerance(tr, ""));
+      petit.addEventListener("change", () => appliquerEcartsTol(tr, petit));
+      const etiquette = Object.assign(document.createElement("label"), { className: "tol-ecart" });
+      etiquette.append(Object.assign(document.createElement("span"), { textContent: sigle }), petit);
+      paire.append(etiquette);
+    }
+    tdTol.append(tol, paire, Object.assign(document.createElement("span"), { className: "tol-decode" }));
+    f("m-cote").closest("td").after(tdTol);
+    afficherTolerance(tr);
     f("m-iso").setAttribute("list", "liste-iso");
     f("m-iso").placeholder = "ex. h7";
     f("m-iso").addEventListener("focus", () => listeIso(f("m-cote").value));
     for (const c of ["m-iso", "m-cote"]) f(c).addEventListener("change", () => appliquerIso(tr));
+    // cote tapée : les écarts d'une désignation ISO se recalculent pendant la frappe (pause de 250 ms)
+    f("m-cote").addEventListener("input", () => {
+      clearTimeout(tr._minuterieCote);
+      tr._minuterieCote = setTimeout(() => { if (f("m-iso").value.trim() && typeof nombre(f("m-cote").value) === "number") appliquerIso(tr); }, 250);
+    });
     for (const c of ["m-es", "m-ei"]) f(c).addEventListener("input", () => { f("m-iso").value = ""; f("m-iso").classList.remove("invalide"); }); // écarts saisis : plus de désignation
     f("m-es").addEventListener("change", () => { // « ±0,1 » dans ES : ES = 0,1 et EI = −0,1
       const m = /^(?:±|\+\/-|\+-)\s*(\d*[.,]?\d+)$/.exec(f("m-es").value.trim());
@@ -216,7 +260,8 @@
       tourner(-90, "Tourner à gauche"), tourner(90, "Tourner à droite"));
     tdImage.append(haut, bas);
     tr.append(tdImage);
-    const td = Object.assign(document.createElement("td"), { className: "actions" });
+    tr.append(cellulePoids());
+    const td =Object.assign(document.createElement("td"), { className: "actions" });
     const agir = (libelle, contenu, action) => { // dupliquer, monter, descendre, supprimer (sans action) : un bouton par geste sur la ligne
       const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire", title: libelle, innerHTML: contenu });
       b.setAttribute("aria-label", `${libelle}, maillon ${numero}`);
@@ -240,10 +285,74 @@
     return tr;
   }
 
-  function afficherMaillons(maillons) {
+  // deplier : les maillons viennent d'ailleurs (exemple, fichier, collage, « Annuler ») : une colonne masquée qui a une valeur à voir s'ouvre
+  function afficherMaillons(maillons, deplier = false) {
     const lignes = maillons.map((m, i) => ligneMaillon(m, i + 1));
     document.querySelector("#maillons tbody").replaceChildren(...lignes);
     if (pont) for (const tr of lignes) if (tr.querySelector(".m-iso").value.trim()) appliquerIso(tr); // les écarts suivent la désignation
+    if (deplier) deplierColonnes(maillons);
+  }
+
+  // ---------- colonnes du tableau : Écarts et ISO, Loi (affichage seulement), puis Thermique, Image, 2e condition (cases existantes) ----------
+
+  const CLE_COLONNES = "chainecotes.colonnes";
+  const colonnes = { ecarts: false, loi: false };
+
+  function colonnesGardees() {
+    try { return JSON.parse(localStorage.getItem(CLE_COLONNES) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function gardeColonnes() { // appelé par un geste de l'utilisateur seulement : un exemple chargé ne change pas ce choix
+    try { localStorage.setItem(CLE_COLONNES, JSON.stringify({ ecarts: colonnes.ecarts, loi: colonnes.loi, thermique: $("thermique").checked, image: $("representation").checked })); } catch (e) { /* sans mémoire */ }
+  }
+
+  // Valeur que la colonne Tolérance ne montre pas à elle seule : loi autre que normale ; ES ou EI seul, sans désignation ISO.
+  function deplierColonnes(maillons) {
+    const partiel = maillons.some((m) => {
+      const es = nombre(m.es), ei = nombre(m.ei);
+      return !String(m.iso || "").trim() && (es !== "" || ei !== "") && !(typeof es === "number" && typeof ei === "number");
+    });
+    const autreLoi = maillons.some((m) => (m.loi || "normale") !== "normale");
+    if (!(partiel && !colonnes.ecarts) && !(autreLoi && !colonnes.loi)) return;
+    if (partiel) colonnes.ecarts = true;
+    if (autreLoi) colonnes.loi = true;
+    colonnesThermiques();
+  }
+
+  // ---------- colonne « Poids » : part de la variance du jeu due à chaque maillon (partsVariance de l'aperçu) ----------
+
+  function cellulePoids() {
+    const td = Object.assign(document.createElement("td"), { className: "td-poids" });
+    for (const k of [1, 2]) {
+      const d = Object.assign(document.createElement("div"), { className: "poids poids-cf" + k });
+      d.append(
+        Object.assign(document.createElement("span"), { className: "poids-cf", textContent: "CF" + k }),
+        Object.assign(document.createElement("span"), { className: "poids-barre" }),
+        Object.assign(document.createElement("span"), { className: "poids-val", textContent: "–" }),
+      );
+      d.querySelector(".poids-barre").append(document.createElement("i"));
+      td.append(d);
+    }
+    return td;
+  }
+
+  // parts : % par maillon de la chaîne k, dans l'ordre de ses maillons (null : pas de valeur) ; indices : rang de ces maillons dans le tableau
+  function poserPoids(k, parts, indices) {
+    const valide = Array.isArray(parts) && parts.length === indices.length;
+    document.querySelectorAll("#maillons tbody tr").forEach((tr, i) => {
+      const d = tr.querySelector(".poids-cf" + k);
+      if (!d) return;
+      const rang = valide ? indices.indexOf(i) : -1, p = rang >= 0 ? Number(parts[rang]) : NaN;
+      const barre = d.querySelector(".poids-barre i"), val = d.querySelector(".poids-val");
+      if (!Number.isFinite(p)) {
+        barre.style.width = "0";
+        val.textContent = "–";
+        d.title = valide && rang < 0 ? "Ce maillon n'est pas dans cette chaîne." : "";
+        return;
+      }
+      barre.style.width = Math.max(0, Math.min(100, p)) + "%";
+      val.textContent = p > 0 && p < 0.5 ? "< 1 %" : Math.round(p) + " %";
+      d.title = `${p.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % de la variance du jeu`;
+    });
   }
 
   function lireMaillons() {
@@ -263,6 +372,123 @@
       imageAngle: tr.querySelector(".m-angle").value,
       extra: tr._extra,
     }));
+  }
+
+  // ---------- champ « Tolérance » : réaffichage d'après ISO, ES et EI, et saisie ----------
+
+  const AIDE_TOLERANCE = "Désignation ISO (H7, g6), ±0,1 ou +0,1/-0,02. Vide : tolérance générale. Remplit ISO 286, ES et EI.";
+  const ecartTexte = (v) => v.toLocaleString("en-US", { maximumFractionDigits: 9, useGrouping: false }).replace(".", ",");
+  const ecartSigne = (v) => (v === 0 ? "0" : (v > 0 ? "+" : "-") + ecartTexte(Math.abs(v)));
+
+  const AIDE_ECART = (sigle, nom) => `Écart ${nom} ${sigle} en mm (virgule ou point). Vide si une désignation ISO est saisie : calculé.`;
+
+  // ES ou EI saisis dans la case Tolérance : ils s'écrivent dans les champs ES/EI (source de vérité) et vident la désignation ISO.
+  // ES < EI : refus, rien n'est écrasé.
+  function appliquerEcartsTol(tr, edite) {
+    const pes = tr.querySelector(".tol-es"), pei = tr.querySelector(".tol-ei");
+    const es = tr.querySelector(".m-es"), ei = tr.querySelector(".m-ei"), iso = tr.querySelector(".m-iso");
+    // seul le champ édité est réécrit tel quel (même fichier d'étude que dans les champs ES/EI) ; l'autre garde sa valeur
+    let tes = edite === pes ? pes.value.trim() : es.value, tei = edite === pei ? pei.value.trim() : ei.value;
+    const demi = edite === pes && /^(?:±|\+\/-|\+-)\s*(\d*[.,]?\d+)$/.exec(tes); // « ±0,1 » dans ES : ES = 0,1 et EI = −0,1
+    if (demi) { tes = demi[1]; tei = "-" + demi[1]; }
+    const a = nombre(tes), b = nombre(tei);
+    if (typeof a === "number" && typeof b === "number" && a < b) {
+      const fr = (v) => ecartTexte(v).replace("-", "−");
+      signalerTolerance(tr, `ES (${fr(a)}) doit être au moins égal à EI (${fr(b)}) : écrire d'abord l'écart supérieur.`);
+      return afficherTolerance(tr, true); // les petits champs reprennent les écarts gardés
+    }
+    signalerTolerance(tr, "");
+    delete tr.querySelector(".m-tol").dataset.saisie;
+    if (es.value !== tes || ei.value !== tei || iso.value) {
+      iso.value = "";
+      iso.classList.remove("invalide");
+      iso.title = "";
+      es.value = tes;
+      ei.value = tei;
+    }
+    afficherTolerance(tr);
+  }
+
+  // Message sous le champ (vide : retire l'erreur et remet l'aide).
+  function signalerTolerance(tr, erreur) {
+    const tol = tr.querySelector(".m-tol"), decode = tr.querySelector(".tol-decode");
+    const avait = decode.classList.contains("erreur");
+    tol.classList.toggle("invalide", !!erreur);
+    tol.title = erreur || AIDE_TOLERANCE;
+    decode.classList.toggle("erreur", !!erreur);
+    if (erreur) decode.textContent = erreur;
+    else if (avait) decode.textContent = "";
+  }
+
+  // Le champ se réécrit d'après ISO, ES et EI (changés à la main, par un exemple, un collage ou « Annuler ») ; ES et EI s'affichent dessous.
+  // garderErreur : le refus affiché reste (ES < EI).
+  function afficherTolerance(tr, garderErreur) {
+    const tol = tr.querySelector(".m-tol"), decode = tr.querySelector(".tol-decode");
+    if (!tol) return;
+    const iso = tr.querySelector(".m-iso").value.trim();
+    const ves = tr.querySelector(".m-es").value, vei = tr.querySelector(".m-ei").value;
+    const es = nombre(ves), ei = nombre(vei);
+    const complets = typeof es === "number" && typeof ei === "number";
+    const pes = tr.querySelector(".tol-es"), pei = tr.querySelector(".tol-ei");
+    const joli = (v, n) => (typeof n === "number" ? ecartSigne(n) : v);
+    for (const [p, v, n] of [[pes, ves, es], [pei, vei, ei]]) {
+      if (document.activeElement !== p || garderErreur) p.value = joli(v, n); // pas pendant la frappe
+      p.readOnly = !!iso;
+      p.classList.toggle("calcule", !!iso);
+    }
+    if (tol.dataset.saisie) return; // frappe en cours : la validation décide
+    let texte = "";
+    if (complets) texte = iso || (es === -ei && es > 0 ? "±" + ecartTexte(es) : `${ecartSigne(es)} / ${ecartSigne(ei)}`);
+    else if (iso) texte = iso;
+    tol.value = texte;
+    tol.classList.remove("invalide");
+    tol.title = AIDE_TOLERANCE;
+    if (garderErreur) return;
+    decode.classList.remove("erreur");
+    decode.textContent = !complets && (ves !== "" || vei !== "") ? "ES ou EI incomplet" : "";
+  }
+
+  // Un texte saisi (ou collé) devient ISO, ES et EI. Refus (texte illisible, ES < EI, désignation inconnue) : rien n'est écrasé.
+  async function lireToleranceTexte(texte, cote) {
+    if (!pont) return { erreur: "Le calcul se charge : réessayez dans un instant." };
+    let r;
+    try { r = JSON.parse(await pont.toleranceLire(texte, typeof cote === "number" ? cote : null)); } catch (e) { return { erreur: "Tolérance non vérifiée : " + e }; }
+    if (r.genre === "iso" && typeof cote !== "number") return { erreur: "Saisissez d'abord la cote nominale : les écarts en dépendent." };
+    return r;
+  }
+
+  const ecartsEcrits = (r) => (r.genre === "ecarts" ? { iso: "", es: String(r.es), ei: String(r.ei) } : r.genre === "vide" ? { iso: "", es: "", ei: "" } : { iso: r.iso });
+
+  // doux : pendant la frappe. Saisie vide ou refusée : rien n'est signalé ni écrasé, et le champ n'est pas réécrit.
+  function appliquerTolerance(tr, doux) {
+    const attente = poserTolerance(tr, doux), fini = () => ecartsAttendus.delete(attente);
+    ecartsAttendus.add(attente);
+    attente.then(fini, fini);
+    return attente;
+  }
+
+  async function poserTolerance(tr, doux) {
+    const tol = tr.querySelector(".m-tol"), texte = tol.value;
+    if (doux && !texte.trim()) return; // tout effacé : ES et EI ne sont vidés qu'à la validation
+    const etat = () => (doux ? [".m-cote"] : [".m-cote", ".m-iso", ".m-es", ".m-ei"]).map((c) => tr.querySelector(c).value).join("|");
+    const avant = etat();
+    if (!doux) {
+      delete tol.dataset.saisie;
+      signalerTolerance(tr, "");
+    }
+    const r = await lireToleranceTexte(texte, nombre(tr.querySelector(".m-cote").value));
+    if (tol.value !== texte || etat() !== avant) return; // saisie changée entre-temps : la nouvelle saisie décide
+    if (r.erreur) return doux ? undefined : signalerTolerance(tr, r.erreur);
+    const champs = ecartsEcrits(r), iso = tr.querySelector(".m-iso");
+    iso.value = champs.iso;
+    iso.classList.remove("invalide");
+    iso.title = "";
+    if (champs.es !== undefined) {
+      tr.querySelector(".m-es").value = champs.es;
+      tr.querySelector(".m-ei").value = champs.ei;
+    } else await appliquerIso(tr); // désignation : ES et EI viennent du calcul
+    afficherTolerance(tr);
+    apercuDiffere();
   }
 
   // ---------- désignation ISO 286 : liste déroulante, écarts ES et EI remplis ----------
@@ -294,6 +520,10 @@
   }
 
   async function remplirEcarts(tr) {
+    try { await remplirEcartsIso(tr); } finally { afficherTolerance(tr); }
+  }
+
+  async function remplirEcartsIso(tr) {
     const iso = tr.querySelector(".m-iso"), champCote = tr.querySelector(".m-cote"), c = nombre(champCote.value), d = iso.value.trim();
     iso.classList.remove("invalide");
     iso.title = "";
@@ -318,17 +548,21 @@
 
   // Cellules copiées d'un tableur → lignes {nom, sens, iso, cote, es, ei} : un texte = nom, « + » ou « − » = sens, « h7 » après le nom = désignation
   // ISO 286, puis les nombres dans l'ordre cote, ES, EI. Une ligne sans nombre (titres de colonnes) est ignorée.
+  const N_TOL = "\\d+(?:[.,]\\d+)?";
+  const CELLULE_TOLERANCE = new RegExp(`^(?:(?:±|\\+/-|\\+-)\\s*${N_TOL}|[-+−]?${N_TOL}\\s*(?:[/;]|\\s)\\s*[-+−]?${N_TOL}|[-+−]${N_TOL}\\s*[-+−]${N_TOL})$`);
+
   function collage(texte) {
     const lignes = [];
     for (const l of texte.replace(/\r/g, "").split("\n")) {
       const m = {}, nombres = [];
       for (const c of l.split("\t").map((x) => x.trim()).filter(Boolean)) {
-        if (/^[-+−]$/.test(c) && m.sens === undefined) m.sens = c === "+" ? "+" : "-";
+        if (CELLULE_TOLERANCE.test(c) && m.tol === undefined) m.tol = c; // « ±0,1 », « +0,1/-0,02 » : analysé par le calcul
+        else if (/^[-+−]$/.test(c) && m.sens === undefined) m.sens = c === "+" ? "+" : "-";
         else if (/^[-+−]?\d+(?:[.,]\d+)?$/.test(c)) nombres.push(c.replace("−", "-"));
         else if (m.nom !== undefined && /^[A-Za-z]{1,2}\d{1,2}$/.test(c)) m.iso = c;
         else if (m.nom === undefined) m.nom = c;
       }
-      if (!nombres.length) continue;
+      if (!nombres.length && m.tol === undefined) continue;
       ["cote", "es", "ei"].forEach((k, i) => { if (nombres[i] !== undefined) m[k] = nombres[i]; });
       lignes.push(m);
     }
@@ -363,15 +597,31 @@
     return new TextDecoder().decode(await new Blob(morceaux).arrayBuffer());
   }
 
+  const LIEN_MAX = 8000;
+  async function lienDe(etudeLue) {
+    const flux = new Blob([JSON.stringify(etudeLue)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    const octets = new Uint8Array(await new Response(flux).arrayBuffer());
+    return location.href.split("#")[0] + "#etude=" + btoa(String.fromCharCode(...octets)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  // Pièces saisies qui ne partent pas avec l'étude (maillons changés depuis la saisie, ou deux cotes condition) : phrase d'avertissement, sinon "".
+  // À appeler quand `vue.pourFichier()` a renvoyé null.
+  const piecesEcartees = () => !vue.ecartees() ? "" : $("deux-cf").checked
+    ? "Pièces non enregistrées : le format à deux cotes condition n'en contient pas."
+    : "Pièces non enregistrées : les maillons ont changé (nom, sens ou nombre) depuis la saisie par pièces. Rouvrez la vue Pièces pour les accorder.";
+
   async function copierLien() {
     try {
-      const flux = new Blob([JSON.stringify(lireCommun())]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-      const octets = new Uint8Array(await new Response(flux).arrayBuffer());
-      const lien = location.href.split("#")[0] + "#etude=" + btoa(String.fromCharCode(...octets)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      if (lien.length > 8000) return messageFichier("avertissement", "Étude trop grande pour un lien : utilisez « Enregistrer l'étude » et envoyez le fichier.");
+      const base = lireCommun(), pieces = vue.pourFichier();
+      let lien = await lienDe(pieces ? { ...base, pieces } : base), sansPieces = false;
+      if (pieces && lien.length > LIEN_MAX) { lien = await lienDe(base); sansPieces = true; } // lien trop long avec les pièces : l'étude seule
+      if (lien.length > LIEN_MAX) return messageFichier("avertissement", "Étude trop grande pour un lien : utilisez « Enregistrer l'étude » et envoyez le fichier.");
+      const ecartees = pieces ? "" : piecesEcartees();
       const copie = await App.copier(lien);
       App.confirmer($("copier-lien"), copie, "Lien copié", "Copie impossible", copie ? "Lien copié : collez-le dans un message." : "Copie refusée par le navigateur.");
-      messageFichier(copie ? "succes" : "erreur", copie ? "Lien copié : collez-le dans un message. Il contient l'étude, rien n'est envoyé sur Internet." : "Copie impossible : le navigateur l'a refusée.");
+      messageFichier(copie ? (sansPieces || ecartees ? "avertissement" : "succes") : "erreur", copie
+        ? "Lien copié : collez-le dans un message. Il contient l'étude, rien n'est envoyé sur Internet." + (sansPieces ? " Les pièces en sont omises (lien trop long) : elles partent avec « Enregistrer l'étude »." : "") + (ecartees ? " " + ecartees : "")
+        : "Copie impossible : le navigateur l'a refusée.");
     } catch (e) { messageFichier("erreur", "Lien impossible : " + e.message); }
   }
 
@@ -383,7 +633,7 @@
       const octets = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
       const p = JSON.parse(await lireLimite(new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw"))));
       if (!p || !Array.isArray(p.maillons) || p.maillons.length > 200) throw new Error("contenu inattendu");
-      etude = { cartouche: p.cartouche || null, revisions: [] };
+      etude = { cartouche: p.cartouche || null, revisions: [], pieces: p.pieces || null };
       poserProbleme(p);
       $("resultats").hidden = true;
       apercu();
@@ -468,7 +718,7 @@
     $("c2-jmax").value = c2 ? c2.jmax ?? "" : "";
     document.querySelector('input[name="cf-actif"][value="1"]').checked = true;
     const maillons = (p.maillons || []).map(versLigne);
-    afficherMaillons(maillons);
+    afficherMaillons(maillons, true);
     // la température de chaque maillon (20 °C dans les fichiers du bureau) ne compte pas : seuls un matériau, un α,
     // le mode « par cote » ou une température de service différente de la référence activent l'effet thermique
     const avecThermique = maillons.some((m) => m.materiau || m.alpha !== "")
@@ -484,13 +734,18 @@
     t.classList.toggle("therm", $("thermique").checked);
     t.classList.toggle("tcote", $("thermique").checked && $("r-mode").value === "par_cote");
     t.classList.toggle("images", $("representation").checked);
+    t.classList.toggle("ecarts", colonnes.ecarts);
+    t.classList.toggle("loi", colonnes.loi);
     const deux = $("deux-cf").checked;
+    for (const [id, actif] of [["col-ecarts", colonnes.ecarts], ["col-loi", colonnes.loi], ["col-therm", $("thermique").checked], ["col-image", $("representation").checked], ["col-cf2", deux]]) {
+      $(id).setAttribute("aria-pressed", String(actif));
+    }
     vue.permettre(deux);
     t.classList.toggle("cf2", deux);
     $("cf2-champs").hidden = !deux;
     $("cf-choix").hidden = !deux;
     $("perso-zone").hidden = !$("representation").checked;
-    $("zone-maillons").classList.toggle("large", $("representation").checked || $("thermique").checked || deux || vue.active()); // colonnes en plus : tableau plus large
+    $("zone-maillons").classList.toggle("large", $("representation").checked || $("thermique").checked || colonnes.ecarts || colonnes.loi || deux || vue.active()); // colonnes en plus : tableau plus large
   }
 
   // ---------- aperçu en direct ----------
@@ -579,7 +834,7 @@
     restauration = true;
     try {
       const retrouve = JSON.parse(pile[position]);
-      etude = { cartouche: retrouve.cartouche || null, revisions: pileRevisions[position] }; // sans le cartouche, « Annuler » resterait bloqué
+      etude = { cartouche: retrouve.cartouche || null, revisions: pileRevisions[position], pieces: etude.pieces }; // sans le cartouche, « Annuler » resterait bloqué ; les pièces ne sont pas dans l'historique
       poserProbleme(retrouve);
       $("representation").checked = garder;
       colonnesThermiques();
@@ -609,10 +864,13 @@
   function apercuUne(r, lignes, ids) {
     if (r.exception) {
       App.message($(ids.verdict), "erreur", "Aperçu impossible : " + r.exception);
+      App.message($(ids.stat), "", "");
       return null;
     }
     if (r.erreur) App.message($(ids.verdict), "avertissement", "Saisie à compléter : " + r.erreur);
     else App.message($(ids.verdict), r.pireCas.niveau, r.pireCas.texte);
+    if (r.erreur) App.message($(ids.stat), "", ""); // r.statistique et r.partsVariance : part de variance par maillon, pour la colonne « Poids »
+    else App.message($(ids.stat), r.statistique.niveau, r.statistique.texte);
     if (!vue.active()) { // vue « Pièces » : le plan de la chaîne remplace le schéma
       if ($("representation").checked) vignettes(r.fig, lignes, $(ids.fig));
       App.tracer($(ids.fig), r.fig);
@@ -648,8 +906,10 @@
     if (deux) $("apercu-cf2-titre").textContent = "CF2 : " + (c.condition2.nom || "sans nom");
     const lignes1 = lignesCF(1), lignes2 = deux ? lignesCF(2) : null;
     const [d1, d2] = await Promise.all([demandeApercu(chaineCF(c, 1)), deux ? demandeApercu(chaineCF(c, 2)) : null]);
-    const r1 = apercuUne(d1, lignes1, { verdict: "apercu-verdict", fig: "apercu-fig", legende: "apercu-legende" });
-    const r2 = deux ? apercuUne(d2, lignes2, { verdict: "apercu-verdict2", fig: "apercu-fig2", legende: "apercu-legende2" }) : null;
+    const r1 = apercuUne(d1, lignes1, { verdict: "apercu-verdict", stat: "apercu-stat", fig: "apercu-fig", legende: "apercu-legende" });
+    const r2 = deux ? apercuUne(d2, lignes2, { verdict: "apercu-verdict2", stat: "apercu-stat2", fig: "apercu-fig2", legende: "apercu-legende2" }) : null;
+    poserPoids(1, r1?.partsVariance, indicesCF(1));
+    poserPoids(2, deux ? r2?.partsVariance : null, deux ? indicesCF(2) : []);
     const complet = !!r1 && (!deux || !!r2), limites = conditionValide();
     maillonsValides = complet && [r1, r2].filter(Boolean).every((r) => (!r.erreur || !limites) && !r.controles.some((x) => x.niveau === "erreur" && x.maillon !== null));
     majEtapes();
@@ -807,6 +1067,57 @@
     App.majBlocs();
   }
 
+  // Jeu mal centré : propose de décaler le nominal d'une cote (le solveur refait le calcul pour chacune). Les propositions
+  // viennent du pont (rien avec une seule limite, un jeu centré ou un verdict bon). « Appliquer » écrit la cote dans le tableau.
+  let recentrage = null; // { liste, lignes (ligne du tableau de chaque cote), instantane : étude au moment du calcul }
+  async function proposerRecentrage(mien, { commun, k, probleme, lignes, autreLignes }) {
+    $("recentrage").hidden = true;
+    recentrage = null;
+    let r;
+    try {
+      const args = [JSON.stringify(probleme)];
+      if (autreLignes) {
+        args.push(JSON.stringify(chaineCF(commun, k === 1 ? 2 : 1)), JSON.stringify(lignes.map((i) => { const j = autreLignes.indexOf(i); return j < 0 ? null : j; })));
+      }
+      r = JSON.parse(await pont.recentrer(...args));
+    } catch (e) {
+      console.error("Recentrage :", e);
+      return;
+    }
+    if (mien !== jetonCalcul || r.erreur || !r.propositions.length || $("resultats").hidden) return; // un autre calcul a remplacé celui-ci
+    recentrage = { liste: r.propositions, lignes, instantane: JSON.stringify(commun) };
+    const choix = $("recentrage-maillon");
+    choix.replaceChildren(...r.propositions.map((p, i) => Object.assign(document.createElement("option"), { value: String(i), textContent: p.nom.trim() || `Ligne ${lignes[p.indice] + 1}` })));
+    choix.hidden = r.propositions.length < 2;
+    $("recentrage-texte").textContent = r.propositions[0].texte;
+    $("recentrage").hidden = false;
+  }
+
+  // Écrit la nouvelle cote nominale dans le tableau, recalcule, et propose « Annuler » tant que l'étude n'a pas changé.
+  function appliquerRecentrage() {
+    const p = recentrage && recentrage.liste[Number($("recentrage-maillon").value) || 0];
+    if (!p) return;
+    if (JSON.stringify(lireCommun()) !== recentrage.instantane) {
+      $("recentrage").hidden = true;
+      return App.messageFlottant("L'étude a changé depuis le calcul : recalculez d'abord.", "erreur");
+    }
+    clearTimeout(minuterie);
+    vue.basculer(false); // la cote se change dans le tableau
+    memoriser(); // l'état d'avant est gardé : « Annuler » y revient exactement
+    const tr = document.querySelectorAll("#maillons tbody tr")[recentrage.lignes[p.indice]];
+    tr.querySelector(".m-cote").value = String(p.nouvelleCote);
+    $("recentrage").hidden = true;
+    apercu();
+    calculer();
+    const etat = pile[position], nom = p.nom.trim() || "ligne " + (recentrage.lignes[p.indice] + 1);
+    const agir = () => {
+      if (JSON.stringify(lireCommun()) === etat) aller(-1);
+      else App.messageFlottant("L'étude a changé depuis : utilisez « ↶ Annuler ».", "erreur");
+    };
+    if (suppression) suppression.fermer();
+    suppression = { etat, fermer: App.messageFlottant(`Cote de « ${nom} » : ${String(p.cote).replace(".", ",")} → ${String(p.nouvelleCote).replace(".", ",")} mm`, "info", { libelle: "Annuler", agir }) };
+  }
+
   // Le calcul se fait dans le moteur (la page reste fluide) ; pendant ce temps les boutons « Calculer » sont désactivés et,
   // s'il dure, montrent un indicateur. La même demande n'est jamais lancée deux fois ; une autre étude (exemple chargé)
   // remplace le calcul en cours.
@@ -837,6 +1148,7 @@
     // les ES et EI d'après les désignations ISO font partie de la saisie : sans eux, le résultat s'afficherait « ancien »
     if (ecartsAttendus.size) await Promise.allSettled(ecartsAttendus);
     const commun = lireCommun(), k = cfActive(), probleme = chaineCF(commun, k); // la saisie au moment du clic
+    const lignes = indicesCF(k), autreLignes = commun.condition2 === undefined ? null : indicesCF(k === 1 ? 2 : 1);
     const demande = k + JSON.stringify(commun);
     if (enCalcul === demande) return;
     const mien = ++jetonCalcul;
@@ -853,6 +1165,7 @@
       } else {
         afficherResultats(r, { instantane: JSON.stringify(commun), deux: commun.condition2 !== undefined, k, nom: probleme.condition.nom });
         apparaitre();
+        proposerRecentrage(mien, { commun, k, probleme, lignes, autreLignes });
         // mode expert : le verdict est sous le tableau des maillons (ou dans la colonne de droite, côte à côte), on y amène l'utilisateur
         if (!guide.actif && !$("page-analyser").hidden) {
           if (App.etudeCote()) App.allerBandeau($("resultats"));
@@ -1020,11 +1333,11 @@
       messageFichier("erreur", o.erreur);
       return;
     }
-    etude = { cartouche: o.probleme.cartouche || null, revisions: o.revisions || [] };
+    etude = { cartouche: o.probleme.cartouche || null, revisions: o.revisions || [], pieces: o.probleme.pieces || null };
     poserProbleme(o.probleme);
     $("resultats").hidden = true;
     App.message($("erreur"), "erreur", "");
-    messageFichier("succes", `Étude « ${fichier.name} » ouverte : ${o.probleme.maillons.length} maillon(s). Cliquez sur Calculer.`);
+    messageFichier("succes", `Étude « ${fichier.name} » ouverte : ${o.probleme.maillons.length} maillon(s)${o.probleme.pieces ? ", avec ses pièces" : ""}. Cliquez sur Calculer.`);
     apercu();
   }
 
@@ -1042,16 +1355,26 @@
         const m = JSON.parse(await pont.mecaExporter(JSON.stringify({ nom: "Étude à deux cotes condition", chaines })));
         if (m.erreur) return messageFichier("erreur", "Enregistrement impossible : " + m.erreur);
         App.telecharger(nom + "_2_CF.json", m.contenu);
-        messageFichier("succes", `Étude à deux cotes condition enregistrée au format Mécanisme : ${nom}_2_CF.json. Les révisions du dossier ne sont gardées qu'avec une seule cote condition.`);
+        const perdues = piecesEcartees();
+        messageFichier(perdues ? "avertissement" : "succes", `Étude à deux cotes condition enregistrée au format Mécanisme : ${nom}_2_CF.json. Les révisions du dossier ne sont gardées qu'avec une seule cote condition.${perdues ? " " + perdues : ""}`);
         return;
       }
-      const r = JSON.parse(await pont.sauver(JSON.stringify(chaineCF(c, cfActive())), JSON.stringify(revisions)));
+      const probleme = chaineCF(c, cfActive());
+      let pieces = vue.pourFichier(), refus = "";
+      const ecrire = async () => JSON.parse(await pont.sauver(JSON.stringify(pieces ? { ...probleme, pieces } : probleme), JSON.stringify(revisions))); // bloc facultatif : sans pièces saisies, le fichier est celui d'avant
+      let r = await ecrire();
+      if (r.erreur && pieces) { // pièces refusées (nom trop long, trop de cotes…) : l'étude part seule, sans tout perdre
+        refus = String(r.erreur).replace(/\.\s*$/, "");
+        pieces = null;
+        r = await ecrire();
+      }
       if (r.erreur) {
         messageFichier("erreur", "Enregistrement impossible : " + r.erreur);
         return;
       }
       App.telecharger(nom + ".json", r.contenu);
-      messageFichier("succes", `Étude enregistrée : ${nom}.json (dossier des téléchargements).`);
+      const perdues = refus ? "" : pieces ? "" : piecesEcartees();
+      messageFichier(refus || perdues ? "avertissement" : "succes", `Étude enregistrée : ${nom}.json (dossier des téléchargements)${pieces ? ", pièces comprises" : ""}${refus ? `, pièces non enregistrées : ${refus}` : ""}.${perdues ? " " + perdues : ""}`);
     } catch (e) {
       messageFichier("erreur", "Enregistrement impossible : " + e);
     }
@@ -1061,7 +1384,7 @@
     pont = p;
     vue = App.vuePieces(p, {
       lire: lireMaillons, afficher: afficherMaillons, memoriser, apercu, disposer: colonnesThermiques, vide: MAILLON_VIDE,
-      deux: () => $("deux-cf").checked,
+      deux: () => $("deux-cf").checked, objet: () => etude,
       condition: () => { // [nom, jmin, jmax] pour le pont ; un côté sans limite vaut ± 10¹⁸
         const limite = (id, vide) => { const v = nombre($(id).value); return Number.isFinite(v) ? v : vide; };
         return [$("c-nom").value, limite("c-jmin", -1e18), limite("c-jmax", 1e18)];
@@ -1326,6 +1649,8 @@
       r.addEventListener("change", () => { $("resultats").hidden = true; App.majBlocs(); });
     }
     $("opt-aller").addEventListener("click", () => App.afficherPage("repartir"));
+    $("recentrage-appliquer").addEventListener("click", appliquerRecentrage);
+    $("recentrage-maillon").addEventListener("change", () => { if (recentrage) $("recentrage-texte").textContent = recentrage.liste[Number($("recentrage-maillon").value) || 0].texte; });
     for (const b of document.querySelectorAll("#page-analyser .js-precedent")) b.addEventListener("click", () => allerEtape(guide.etape - 1));
     for (const b of document.querySelectorAll("#page-analyser .js-suivant")) b.addEventListener("click", () => allerEtape(guide.etape + 1));
     $("guide-vers-dossier").addEventListener("click", () => App.afficherPage("dossier"));
@@ -1336,24 +1661,48 @@
     for (const id of ["resultats", "resultat-ancien", "dos-resultat", "dos-ancien"]) suivi.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
     // la barre du parcours, fixée en bas de la fenêtre : sa hauteur est réservée sous la page (0 quand elle est cachée)
     new ResizeObserver(() => document.documentElement.style.setProperty("--bas-guide", $("guide-bas").offsetHeight + "px")).observe($("guide-bas"));
-    $("thermique").addEventListener("change", () => { colonnesThermiques(); apercuDiffere(); });
+    $("thermique").addEventListener("change", () => { colonnesThermiques(); gardeColonnes(); apercuDiffere(); });
     $("r-mode").addEventListener("change", colonnesThermiques);
-    $("representation").addEventListener("change", colonnesThermiques); // l'aperçu suit (écouteur « change » de la page)
+    $("representation").addEventListener("change", () => { colonnesThermiques(); gardeColonnes(); }); // l'aperçu suit (écouteur « change » de la page)
+    // boutons « Colonnes en plus » : les deux premiers ne règlent que l'affichage ; les trois autres basculent la case qui existe déjà
+    const basculer = (id) => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event("change", { bubbles: true })); };
+    $("col-ecarts").addEventListener("click", () => { colonnes.ecarts = !colonnes.ecarts; colonnesThermiques(); gardeColonnes(); });
+    $("col-loi").addEventListener("click", () => { colonnes.loi = !colonnes.loi; colonnesThermiques(); gardeColonnes(); });
+    $("col-therm").addEventListener("click", () => basculer("thermique"));
+    $("col-image").addEventListener("click", () => basculer("representation"));
+    $("col-cf2").addEventListener("click", () => basculer("deux-cf"));
     $("page-analyser").addEventListener("input", apercuDiffere);
     $("page-analyser").addEventListener("change", apercuDiffere);
     // collage de cellules d'un tableur dans le tableau des maillons
-    $("maillons").addEventListener("paste", (e) => {
+    $("maillons").addEventListener("paste", async (e) => {
       const texte = e.clipboardData.getData("text");
       if (!/[\t\n]/.test(texte.trim())) return; // une seule cellule : collage normal
-      const nouvelles = collage(texte);
+      // une colonne collée dans « Tolérance » : une tolérance par ligne, à partir de cette ligne
+      const colonneTol = e.target.classList.contains("m-tol");
+      const nouvelles = colonneTol ? texte.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => ({ tol: l.split("\t")[0].trim() })) : collage(texte);
       if (!nouvelles.length) return;
       e.preventDefault();
       const tr = e.target.closest("tr"), debut = tr ? [...tr.parentNode.children].indexOf(tr) : 0;
-      const lignes = lireMaillons();
-      nouvelles.forEach((l, i) => { lignes[debut + i] = { ...(lignes[debut + i] || MAILLON_VIDE), iso: "", ...l }; });
-      afficherMaillons(lignes);
+      const lignes = lireMaillons(), refus = [];
+      const attente = Promise.all(nouvelles.map(async (l, i) => { // les tolérances collées sont analysées par le calcul
+        if (l.tol === undefined) return;
+        const base = lignes[debut + i], cote = nombre(l.cote ?? base?.cote ?? "");
+        const r = await lireToleranceTexte(l.tol, cote);
+        if (r.erreur) refus.push(`ligne ${debut + i + 1}, « ${l.tol} » : ${r.erreur}`);
+        else if (l.es === undefined) Object.assign(l, ecartsEcrits(r));
+        delete l.tol;
+      }));
+      ecartsAttendus.add(attente);
+      await attente.finally(() => ecartsAttendus.delete(attente));
+      const courantes = lireMaillons();
+      nouvelles.forEach((l, i) => { courantes[debut + i] = { ...(courantes[debut + i] || MAILLON_VIDE), ...(colonneTol ? {} : { iso: "" }), ...l }; });
+      afficherMaillons(courantes, true);
       apercuDiffere();
-      App.message($("coller-message"), "succes", `${nouvelles.length} ligne(s) collée(s) depuis le tableur (à partir de la ligne ${debut + 1}). Ctrl+Z pour annuler.`);
+      const bilan = `${nouvelles.length} ligne(s) collée(s) depuis le tableur (à partir de la ligne ${debut + 1}). Ctrl+Z pour annuler.`;
+      App.message($("coller-message"), refus.length ? "erreur" : "succes", refus.length ? `${bilan} Tolérance refusée, valeurs gardées : ${refus.join(" ; ")}` : bilan);
+    });
+    $("maillons").addEventListener("change", (e) => { // ES ou EI changés à la main : le champ Tolérance suit
+      if (e.target.matches(".m-es, .m-ei")) afficherTolerance(e.target.closest("tr"));
     });
     $("copier-lien").addEventListener("click", copierLien);
     window.addEventListener("hashchange", ouvrirLien); // lien collé dans la barre d'adresse de la page déjà ouverte
@@ -1438,13 +1787,19 @@
       if (gardee) {
         let revisions = [];
         try { revisions = JSON.parse(localStorage.getItem(CLE_REVISIONS) || "[]"); } catch (e2) { /* illisibles : sans elles */ }
-        etude = { cartouche: gardee.cartouche || null, revisions: Array.isArray(revisions) ? revisions : [] };
+        etude = { cartouche: gardee.cartouche || null, revisions: Array.isArray(revisions) ? revisions : [], pieces: null };
         poserProbleme(gardee);
+        etude.pieces = vue.reprise(); // les pièces saisies pour cette étude, gardées avec elle dans ce navigateur
         messageFichier("info", "Dernière étude reprise (gardée dans ce navigateur). Pour repartir du cas de base : choisissez « Cas de base » dans la liste, puis « Charger cet exemple ».");
         reprise = true;
       }
     } catch (e) { reprise = false; } // étude gardée illisible : on repart du cas de base
     if (!reprise) poserProbleme(CAS_DE_BASE);
+    const gardees = colonnesGardees(); // colonnes choisies lors d'une visite précédente (en plus de celles que l'étude demande)
+    colonnes.ecarts ||= gardees.ecarts === true;
+    colonnes.loi ||= gardees.loi === true;
+    if (gardees.thermique === true) $("thermique").checked = true;
+    if (gardees.image === true) $("representation").checked = true;
     colonnesThermiques();
     premier = Promise.all([listes, apercu()]);
     premier.catch(() => {}); // attendue par le démarrage, qui affiche l'erreur
@@ -1476,7 +1831,7 @@
     },
     // Ajoute des maillons (dicts du pont) à la suite de ceux de la chaîne.
     ajouterMaillons(liste) {
-      afficherMaillons([...lireMaillons(), ...liste.map(versLigne)]);
+      afficherMaillons([...lireMaillons(), ...liste.map(versLigne)], true);
       $("resultats").hidden = true;
       apercu();
     },
@@ -1516,6 +1871,7 @@
         // valeurs exactes, sans arrondi : un jeu qui tombe pile sur une limite deviendrait « non conforme » d'un millionième
         tr.querySelector(".m-es").value = String(ecarts[i].es);
         tr.querySelector(".m-ei").value = String(ecarts[i].ei);
+        afficherTolerance(tr);
       });
       $("resultats").hidden = true;
       apercu();

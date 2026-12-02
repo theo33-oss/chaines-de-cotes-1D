@@ -30,6 +30,7 @@
       materiaux: "Matériaux et dilatation", sources: "Sources et bibliographie" };
     $("ac-outils").replaceChildren(...Object.entries(titres).map(([id, texte]) => {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire", textContent: texte });
+      b.dataset.page = id; // clé de la phrase d'infobulle (App : AIDES_NAVIGATION)
       b.addEventListener("click", () => App.afficherPage(id));
       return b;
     }));

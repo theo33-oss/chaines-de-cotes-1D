@@ -13,6 +13,28 @@
   const valeur = (nom) => document.querySelector(`input[name="${nom}"]:checked`).value;
   const dire = (id, niveau, texte) => App.message($(id), niveau, texte);
 
+  // Au survol d'une valeur (colonnes « mini » et « maxi ») : son équivalent en minutes d'angle. textes : une liste
+  // [mini, maxi] pour toutes les lignes, ou une liste par ligne.
+  function survoler(bloc, textes) {
+    [...bloc.querySelectorAll("tbody tr")].forEach((tr, i) => {
+      const ligne = Array.isArray(textes[0]) ? textes[i] : textes;
+      ligne?.forEach((texte, j) => { if (tr.cells[j + 1]) tr.cells[j + 1].title = texte; });
+    });
+  }
+
+  // Ligne d'écarts sous un bloc (« ES +0,025 / EI 0 mm · à Ø 50 mm ») : chaque écart se copie au clic (data-copie).
+  function ecarts(id, e) {
+    const el = $(id);
+    el.hidden = !e;
+    if (!e) { el.replaceChildren(); return; }
+    const valeurDe = (x) => {
+      const v = Object.assign(document.createElement("span"), { className: "ecart", textContent: `${x.nom} ${x.texte}` });
+      v.dataset.copie = x.copie;
+      return v;
+    };
+    el.replaceChildren(valeurDe(e.es), " / ", valeurDe(e.ei), Object.assign(document.createElement("span"), { className: "ecart-unite", textContent: ` mm · ${e.diametre}` }));
+  }
+
   let jeton = 0; // seule la réponse de la dernière saisie s'affiche
   async function calculer() {
     const mien = ++jeton;
@@ -26,7 +48,11 @@
     let r;
     try { r = JSON.parse(await pont.rotulageLiaison(JSON.stringify(saisie))); } catch (e) { r = { erreur: "Erreur inattendue : " + e }; }
     if (mien !== jeton) return;
-    dire("ro-erreur", "erreur", r.erreur || "");
+    // ajustement inexistant : le message reste en rouge, les listes montrent la valeur corrigée par le Python
+    dire("ro-erreur", "erreur", r.erreur || r.correction || "");
+    if (!r.erreur && r.correction && r.choix) App.ajustementISO.listes("ro", donnees, r.choix[0], r.choix[1]);
+    ecarts("ro-al-ecarts", r.erreur ? null : r.ecarts?.[0]);
+    ecarts("ro-ar-ecarts", r.erreur ? null : r.ecarts?.[1]);
     $("ro-resultat").hidden = !!r.erreur;
     if (r.erreur) return;
     dire("ro-message", "info", r.message);
@@ -35,6 +61,8 @@
     $("ro-angles").replaceChildren(App.tableau(r.angles));
     $("ro-debattement").replaceChildren(App.tableau(r.debattement));
     $("ro-exacts").replaceChildren(App.tableau(r.exacts));
+    $("ro-message").title = r.survol.message;
+    for (const cle of ["angles", "debattement", "exacts"]) survoler($("ro-" + cle), r.survol[cle]);
     $("ro-critere").replaceChildren(App.metriques(r.critere.valeurs));
     dire("ro-explication", r.critere.tranche ? "info" : "avertissement", r.critere.explication);
     $("ro-source").textContent = r.critere.source;

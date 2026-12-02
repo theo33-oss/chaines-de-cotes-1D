@@ -35,7 +35,7 @@
         if (cle === "loi") {
           champ = App.remplir(document.createElement("select"), LOIS.map((l) => [l, l]), c.loi || "normale");
         } else {
-          champ = Object.assign(document.createElement("input"), { type: "text", value: c[cle] ?? "" });
+          champ = Object.assign(document.createElement("input"), { type: "text", value: c[cle] ?? "", maxLength: 200 });
           if (["cote", "es", "ei"].includes(cle)) champ.inputMode = "decimal";
         }
         champ.dataset.cle = cle;

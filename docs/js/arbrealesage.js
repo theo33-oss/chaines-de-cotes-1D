@@ -7,6 +7,13 @@
   let pont = null;
   let courant = null; // ajustement affiché : { designation, cote, alesage: [lettre, qualité], arbre: [lettre, qualité] }
 
+  App.accesSections($("page-arbrealesage"), $("page-arbrealesage").querySelector("h2"), [
+    { id: "aa-b-courants", libelle: "Courants", aide: "Les ajustements courants : un clic remplit l'alésage et l'arbre." },
+    { id: "aa-b-jeux", libelle: "Jeux", aide: "Les jeux mini, maxi et moyen de l'ajustement ; le serrage est signalé." },
+    { id: "aa-b-ecarts", libelle: "Écarts", aide: "Les écarts, les diamètres limites et l'IT de l'alésage et de l'arbre." },
+    { id: "aa-b-schema", libelle: "Schéma", aide: "Les zones de tolérance de l'alésage et de l'arbre, dessinées." },
+  ], "Aller à une section de la page Arbre / alésage");
+
   // Listes « position » et « qualité » de l'alésage puis de l'arbre (identifiants prefixe-al-lettre, prefixe-ar-qualite…),
   // remplies d'après les tables (pont.iso286Donnees) ; la page « Rotulage » s'en sert aussi.
   function listes(prefixe, d, alesage = ["H", 7], arbre = ["g", 6]) {

@@ -9,6 +9,12 @@
   let borneMax = 3150;
   let courant = null; // dernier résultat du pont (pour « Utiliser dans la chaîne »)
 
+  App.accesSections($("page-ajustement"), $("page-ajustement").querySelector("h2"), [
+    { id: "aj-b-candidats", libelle: "Candidats", aide: "Les ajustements classés du plus au moins adapté, avec leurs jeux." },
+    { id: "aj-b-detail", libelle: "Détail", aide: "La nature, l'usage et les jeux de l'ajustement choisi." },
+    { id: "aj-b-schema", libelle: "Schéma", aide: "Les zones de tolérance de l'ajustement détaillé, dessinées." },
+  ], "Aller à une section de la page Choisir selon la fonction");
+
   function cote() {
     return $("aj-cote").value === AUTRE ? nombre($("aj-autre").value) : Number($("aj-cote").value);
   }
