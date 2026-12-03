@@ -498,6 +498,7 @@ const App = (() => {
     const montrer = (el, enchainee) => {
       if (!el.isConnected || !el.getClientRects().length) return; // disparu pendant l'attente
       b.textContent = el.dataset.aide;
+      delete b.dataset.touche;
       b.classList.toggle("lignes", el.dataset.aide.includes("\n")); // bulle à plusieurs paragraphes (définition + exemple)
       b.classList.toggle("enchainee", enchainee);
       b.hidden = false;
@@ -531,9 +532,11 @@ const App = (() => {
     }, true);
     document.addEventListener("click", (e) => {
       if (!touchee || touchee !== aidee(e)) return congedier(); // un clic l'efface
+      if (!b.hidden && cible === touchee && b.dataset.touche === "1") return congedier(); // nouvel appui sur le même repère : la bulle se ferme
       clearTimeout(attente);
       cible = touchee;
       montrer(touchee, false);
+      b.dataset.touche = "1";
     }, true);
     for (const el of document.querySelectorAll("th")) if (!el.dataset.aide) aide(el);
     aidesNavigation();
@@ -799,7 +802,9 @@ const App = (() => {
     }
     const [donnees, miseEnPage] = figureALaTaille(f.data, div.clientWidth > 0 && div.clientWidth < 480 ? couperEtroit(layout, div.clientWidth) : layout);
     // responsive: false : la largeur et la hauteur sont suivies par js/poignees.js
-    Plotly.react(div, donnees, Poignees.preparerFigure(div, miseEnPage), { responsive: false, displaylogo: false, displayModeBar: matchMedia("(pointer: coarse)").matches ? false : "hover" }); // barre d'outils au survol ; au doigt : aucune
+    // au doigt : aucune barre d'outils, glisser = déplacer la vue (et non tracer un cadre de zoom) ; le défilement vertical de la page reste libre (style.css, « Portable, tactile »)
+    const doigt = matchMedia("(pointer: coarse)").matches;
+    Plotly.react(div, donnees, Poignees.preparerFigure(div, doigt && miseEnPage.dragmode === undefined ? { ...miseEnPage, dragmode: "pan" } : miseEnPage), { responsive: false, displaylogo: false, displayModeBar: doigt ? false : "hover", scrollZoom: false }); // souris : barre d'outils au survol, molette réservée au défilement de la page
     if (!div.getAttribute("role")) { // figure = image pour un lecteur d'écran, avec son titre comme nom
       div.setAttribute("role", "img");
       const titre = (f.layout && f.layout.title && (f.layout.title.text || f.layout.title)) || "";
@@ -818,7 +823,60 @@ const App = (() => {
       div._barre.prepend(svg);
       div.before(div._barre);
     }
+    zoomDeuxDoigts(div);
     Poignees.suivreFigure(div);
+  }
+
+  // Zoom des figures Plotly cartésiennes : pincement à deux doigts (écran tactile) et pincement du pavé tactile (molette + Ctrl).
+  // La molette seule reste réservée au défilement de la page ; un doigt déplace la vue (dragmode « pan » au tactile).
+  function zoomDeuxDoigts(div) {
+    if (div._zoomDoigts) return;
+    div._zoomDoigts = true;
+    const axesXY = () => {
+      const fl = div._fullLayout;
+      if (!fl || !fl.xaxis || !fl.xaxis.range || !fl.yaxis || !fl.yaxis.range) return null; // pas une figure cartésienne
+      return fl;
+    };
+    // facteur k > 1 : on zoome (étendue divisée par k), autour du point (cx, cy) en pixels de la page
+    const zoomer = (k, cx, cy) => {
+      const fl = axesXY();
+      if (!fl || !(k > 0) || !isFinite(k)) return;
+      const rect = div.getBoundingClientRect();
+      const maj = {};
+      for (const [nom, vertical] of [["xaxis", false], ["yaxis", true]]) {
+        const a = fl[nom];
+        const [r0, r1] = a.range.map(Number);
+        const longueur = a._length || 1, decalage = a._offset || 0;
+        const pos = vertical ? (cy - rect.top - decalage) : (cx - rect.left - decalage);
+        let f = vertical ? 1 - pos / longueur : pos / longueur;
+        f = Math.min(1, Math.max(0, f));
+        const c = r0 + f * (r1 - r0);
+        maj[nom + ".range"] = [c - (c - r0) / k, c + (r1 - c) / k];
+        maj[nom + ".autorange"] = false;
+      }
+      Plotly.relayout(div, maj);
+    };
+    div.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey || !axesXY()) return; // pincement du pavé tactile : Ctrl + molette
+      e.preventDefault();
+      zoomer(Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+    }, { passive: false });
+    const doigts = new Map();
+    let dist0 = 0;
+    const mesure = () => { const [a, b] = [...doigts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+    div.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch") return;
+      doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (doigts.size === 2) dist0 = mesure().d;
+    }, true);
+    div.addEventListener("pointermove", (e) => {
+      if (!doigts.has(e.pointerId)) return;
+      doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (doigts.size !== 2 || !axesXY() || !(dist0 > 10)) return;
+      const m = mesure();
+      if (m.d > 10) { zoomer(m.d / dist0, m.x, m.y); dist0 = m.d; }
+    }, true);
+    for (const t of ["pointerup", "pointercancel", "pointerleave"]) div.addEventListener(t, (e) => { doigts.delete(e.pointerId); dist0 = doigts.size === 2 ? mesure().d : 0; }, true);
   }
 
   // Téléphone tourné pendant l'utilisation : les figures reprennent la mise en page de la nouvelle orientation.
@@ -1161,18 +1219,20 @@ const App = (() => {
       const calculer = bouton("Calculer", () => exposition.analyser.calculer(), false); // toujours sous la main, où que l'on soit dans la page
       calculer.classList.add("primaire", "calculer-barre");
       calculer.title = "Calcule l'étude (Ctrl+Entrée)";
-      // interrupteur « Guidé / Expert », à côté de « Calculer » (visible aussi sur téléphone)
-      const guidee = $("page-analyser").classList.contains("guidee");
+      // interrupteur « Guidé / Libre / Expert », à côté de « Calculer » (visible aussi sur téléphone)
+      const pageEtude = $("page-analyser");
+      const modeActuel = pageEtude.classList.contains("guidee") ? "guide" : pageEtude.classList.contains("libre") ? "libre" : "expert";
       const modes = Object.assign(document.createElement("div"), { className: "modes" });
       modes.setAttribute("role", "group");
       modes.setAttribute("aria-label", "Mode d'affichage de l'étude");
-      modes.append(...[["guide", "Guidé", "Une étape à la fois, avec des explications."], ["expert", "Expert", "Toute l'étude sur une seule page."]].map(([mode, titre, bulle]) => {
-        const b = Object.assign(document.createElement("button"), { type: "button", textContent: titre, title: bulle, disabled: !actif });
+      modes.append(...[["guide", "Guidé", "Une étape à la fois, avec des explications."], ["libre", "Libre", "Les maillons se dessinent à la souris sur un plan, à côté du tableau."], ["expert", "Expert", "Toute l'étude sur une seule page."]].map(([mode, titre, bulle]) => {
+        const libreIndispo = mode === "libre" && !(exposition.analyser && exposition.analyser.libreDispo && exposition.analyser.libreDispo()); // script absent ou deux cotes condition
+        const b = Object.assign(document.createElement("button"), { type: "button", textContent: titre, title: bulle, disabled: !actif || libreIndispo });
         b.dataset.mode = mode;
-        b.setAttribute("aria-pressed", String((mode === "guide") === guidee));
+        b.setAttribute("aria-pressed", String(mode === modeActuel));
         b.addEventListener("click", () => {
           if (courante !== "analyser") afficherPage("analyser"); // depuis Optimiser, Comparer ou Dossier
-          exposition.analyser.basculerMode(mode === "guide");
+          exposition.analyser.basculerMode(mode);
         });
         return b;
       }));

@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#2C2348" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="fb38cf9c">
-<meta name="zip" content="8c8ce737">
-<meta name="pont" content="dd92b93d">
+<meta name="build" content="f0fdafd3">
+<meta name="zip" content="a0a5a3ea">
+<meta name="pont" content="a7499531">
 <meta name="moteur" content="3a280341">
 <meta name="plotly" content="paquets/plotly-6.9.0-4970b096.zip">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=f1fbdbac">
+<link rel="stylesheet" href="style.css?v=f300f81c">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -118,6 +118,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     </details>
 
     <div id="zone-maillons">
+    <section id="libre-zone" class="libre-zone" aria-label="Dessin libre des maillons" hidden></section>
     <details class="bandeau" id="b-maillons" open data-etape="3"><summary><h2 data-aide="Une ligne par cote. « + » agrandit le jeu, « − » le réduit." id="t-maillons">3. Maillons</h2><span class="resume" id="resume-maillons"></span></summary>
       <div class="ligne vue-choix">
         <div class="segments" role="group" aria-label="Façon de saisir les maillons">
@@ -171,7 +172,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       </div>
       <div class="ligne boutons">
         <button data-aide="Ajoute une ligne. Des cellules Excel se collent aussi dans le tableau." id="ajouter" type="button" class="secondaire vue-tableau">Ajouter un maillon</button>
-        <button data-aide="Parallélisme, perpendicularité ou battement : un maillon de cote nulle (± t/2), avec l'effet de levier 2·d/L." id="ajouter-geo" type="button" class="secondaire vue-tableau" aria-controls="defaut-geo">Ajouter un défaut géométrique</button>
+        <button data-aide="Forme, orientation, position ou battement : une ligne de cote nulle, ± t/2 (IT = t), placée sous la pièce. IT de la pièce + t au pire des cas." id="ajouter-geo" type="button" class="secondaire vue-tableau" aria-controls="defaut-geo">Ajouter un défaut géométrique</button>
         <button data-aide="Lit un fichier CSV (une ligne par maillon), l'affiche en aperçu, puis l'ajoute à la chaîne." id="importer-csv" type="button" class="secondaire vue-tableau" aria-controls="import-csv">Importer un CSV</button>
         <button id="annuler" type="button" class="secondaire" disabled title="Ctrl+Z">↶ Annuler</button>
         <button id="retablir" type="button" class="secondaire" disabled title="Ctrl+Y">↷ Rétablir</button>
@@ -181,10 +182,10 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <div class="vue-tableau">
       <label data-aide="Dessine une silhouette de pièce (arbre, roulement, carter…) sur chaque flèche du schéma." class="case"><input id="representation" type="checkbox"> Représentation : afficher une image de pièce sur chaque flèche</label>
       <div id="perso-zone" class="ligne boutons" hidden>
-        <button id="perso-ajouter" type="button" class="secondaire">Ajouter mes images</button>
-        <button id="perso-effacer" type="button" class="secondaire">Effacer mes images</button>
-        <input id="perso-fichier" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
-        <span class="legende">Vos images restent sur ce PC : ni envoyées sur Internet, ni enregistrées dans l'étude.</span>
+        <button id="perso-ajouter" type="button" class="secondaire" aria-label="Ajouter mes images (PNG, JPEG ou SVG, 200 Ko au plus)" title="PNG, JPEG ou SVG, 200 Ko au plus, 10 images au plus">Ajouter mes images</button>
+        <button id="perso-effacer" type="button" class="secondaire" aria-label="Retirer mes images de ce navigateur" title="Supprime toutes vos images de ce navigateur">Retirer mes images</button>
+        <input id="perso-fichier" type="file" accept="image/png,image/jpeg,image/svg+xml" multiple hidden>
+        <span class="legende">Vos images restent sur ce PC : ni envoyées sur Internet, ni enregistrées dans l'étude. Sur un autre ordinateur, le maillon garde son nom d'image mais l'affiche sans image.</span>
       </div>
       <p id="perso-message" class="message" role="status" hidden></p>
       </div>
@@ -196,7 +197,8 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       <p id="apercu-verdict" class="message" role="status" hidden></p>
       <p id="apercu-stat" class="message" role="status" hidden></p>
       <div id="apercu-dessin">
-      <div id="apercu-fig" class="figure" data-sans-image data-cle="schema"></div>
+      <div class="ligne boutons"><button id="echelle" type="button" class="secondaire petit" aria-pressed="false" data-aide="Échelle respectée : les flèches ont des longueurs proportionnelles aux cotes. Schéma lisible : longueurs compressées (racine carrée), pour lire une chaîne aux cotes très différentes ; seuls les nombres écrits font foi.">Schéma lisible</button></div>
+      <div id="apercu-fig"class="figure" data-sans-image data-cle="schema"></div>
       <p id="apercu-legende" class="legende"></p>
       </div>
       <div id="ep-plan" hidden>
@@ -294,7 +296,8 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <label data-aide="Les IT sont choisis pour que la fabrication coûte le moins cher, d'après le procédé de chaque maillon." class="case"><input type="radio" name="rp-methode" value="cout_minimal"> Coût minimal (procédés de l'atelier)</label>
       </div></fieldset>
       <fieldset class="familles"><legend>Maillons figés (écarts gardés)</legend><div id="rp-figes"></div></fieldset>
-      <label data-aide="Le maillon dont on décale la cote moyenne pour centrer le jeu entre Jmin et Jmax." class="large">Maillon de réglage<select id="rp-reglage"></select></label>
+      <fieldset class="familles" data-aide="Pour centrer le jeu entre Jmin et Jmax, le décalage est partagé à parts égales entre les maillons cochés ici et ceux de la case suivante. Ici, la cote nominale reste : seuls les écarts ES et EI sont décalés. Sans aucune case cochée, le premier maillon non figé sert de réglage."><legend>Maillons de réglage (décalent leur cote moyenne, écarts modifiés)</legend><div id="rp-reglages"></div></fieldset>
+      <fieldset class="familles" data-aide="Pour ces pièces, le décalage change la cote nominale (la valeur du plan) et les écarts restent centrés. Un maillon coché ici et dans les maillons de réglage est traité comme pièce modifiable. Un maillon figé ne peut être coché dans aucun des deux groupes."><legend>Pièces dont la cote nominale peut changer</legend><div id="rp-modifiables"></div></fieldset>
       <div id="rp-cout" hidden>
         <label data-aide="Remplace chaque IT calculé par une qualité ISO, lisible sur un plan." class="case"><input id="rp-arrondi" type="checkbox"> Arrondir chaque IT à une qualité ISO 286</label>
         <h3>Procédé de chaque maillon</h3>
@@ -1079,17 +1082,20 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 </footer>
 
 <script src="js/poignees.js?v=6ff12415"></script>
-<script src="app.js?v=c8ff6c78"></script>
+<script src="app.js?v=e8796008"></script>
 <script src="js/copie.js?v=737f9e9a"></script>
 <script src="js/jauge.js?v=c069328a"></script>
 <script src="js/accueil.js?v=e16b3800"></script>
 <script src="js/saisiepieces.js?v=729ba873"></script>
 <script src="js/piecesetude.js?v=f6baf207"></script>
-<script src="js/defautgeo.js?v=8c0ca0e8"></script>
+<script src="js/defautgeo.js?v=2a0a9514"></script>
 <script src="js/importmaillons.js?v=cffb4b35"></script>
 <script src="js/projection.js?v=96093d3c"></script>
-<script src="js/chaine.js?v=2131676d"></script>
-<script src="js/repartir.js?v=6e457ab7"></script>
+<script src="js/librecalc.js?v=4327545c"></script>
+<script src="js/libremodeles.js?v=713ea59e"></script>
+<script src="js/libre.js?v=a239ef85"></script>
+<script src="js/chaine.js?v=0afc1102"></script>
+<script src="js/repartir.js?v=afce22b3"></script>
 <script src="js/comparer.js?v=9723aee3"></script>
 <script src="js/mecanisme.js?v=387a1edc"></script>
 <script src="js/dossier.js?v=ac2a99c6"></script>
@@ -1101,14 +1107,14 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/rotulage.js?v=492695b8"></script>
 <script src="js/schemas2768.js?v=55ea2a0a"></script>
 <script src="js/generales.js?v=81c5088c"></script>
-<script src="js/dessinsgeo.js?v=de2122f9"></script>
+<script src="js/dessinsgeo.js?v=e6ed828e"></script>
 <script src="js/geometriques.js?v=3f217771"></script>
 <script src="js/filetage.js?v=292e04ee"></script>
 <script src="js/rugosite.js?v=49a042c7"></script>
 <script src="js/sources.js?v=d237a8d3"></script>
 <script src="js/validation.js?v=ef45f1af"></script>
 <script src="js/materiaux.js?v=fe3e8335"></script>
-<script src="js/etudes.js?v=71a1b5d3"></script>
+<script src="js/etudes.js?v=4766ecb2"></script>
 <script src="js/comparatif.js?v=9605500d"></script>
 <script src="js/recherche.js?v=8cd13af6"></script>
 <script>App.demarrer();</script>

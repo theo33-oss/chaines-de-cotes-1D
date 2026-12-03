@@ -11,6 +11,8 @@
   let noms = []; // noms des maillons de la page Étude
   let signatureNoms = "";
   let figes = new Set();
+  let reglagesSet = new Set(); // maillons de réglage : leurs écarts sont décalés
+  let modifiablesSet = new Set(); // pièces dont la cote nominale peut changer
   let procedesMaillons = [];
   let atelier = {}; // valeurs d'atelier qui diffèrent des valeurs indicatives : {procédé: {c, n, itmin, itmax}}
   let dernier = null; // dernier résultat : { ecarts, apres, signature }
@@ -80,13 +82,15 @@
     if (signature !== signatureNoms) { // la liste ou l'ordre a changé : jamais le mauvais maillon
       signatureNoms = signature;
       figes = new Set();
+      reglagesSet = new Set(noms.length ? [0] : []); // par défaut : le premier maillon (libre) sert de réglage
+      modifiablesSet = new Set();
       procedesMaillons = noms.map(() => base[0].id);
     }
     $("rp-figes").replaceChildren(...noms.map((n, i) => {
       const l = document.createElement("label");
       l.className = "case";
       const c = Object.assign(document.createElement("input"), { type: "checkbox", checked: figes.has(i) });
-      c.addEventListener("change", () => { c.checked ? figes.add(i) : figes.delete(i); reglage(); });
+      c.addEventListener("change", () => { c.checked ? figes.add(i) : figes.delete(i); reglage(); procedesChoix(); });
       l.append(c, document.createTextNode(" " + n));
       return l;
     }));
@@ -94,10 +98,21 @@
     procedesChoix();
   }
 
+  // Cases « réglage » et « modifiable » : un maillon figé n'est coché dans aucun des deux groupes (case grisée).
   function reglage() {
-    const libres = noms.map((n, i) => [i, n]).filter(([i]) => !figes.has(i));
-    const ancien = $("rp-reglage").value;
-    App.remplir($("rp-reglage"), libres.map(([i, n]) => [i, n]), libres.some(([i]) => String(i) === ancien) ? ancien : libres[0]?.[0]);
+    for (const i of figes) { reglagesSet.delete(i); modifiablesSet.delete(i); }
+    const libres = noms.map((n, i) => i).filter((i) => !figes.has(i));
+    if (libres.length && !libres.some((i) => reglagesSet.has(i) || modifiablesSet.has(i))) reglagesSet.add(libres[0]);
+    const groupe = (id, ensemble) => $(id).replaceChildren(...noms.map((n, i) => {
+      const l = document.createElement("label");
+      l.className = "case";
+      const c = Object.assign(document.createElement("input"), { type: "checkbox", checked: ensemble.has(i), disabled: figes.has(i) });
+      c.addEventListener("change", () => { c.checked ? ensemble.add(i) : ensemble.delete(i); });
+      l.append(c, document.createTextNode(" " + n));
+      return l;
+    }));
+    groupe("rp-reglages", reglagesSet);
+    groupe("rp-modifiables", modifiablesSet);
   }
 
   function procedesChoix() {
@@ -167,7 +182,8 @@
       try {
         const r = JSON.parse(await pont.repartir(
           JSON.stringify(probleme), choix("rp-methode"), choix("rp-critere"), JSON.stringify([...figes]),
-          Number($("rp-reglage").value || 0), JSON.stringify(procedesMaillons), JSON.stringify(atelier), $("rp-arrondi").checked));
+          JSON.stringify([...reglagesSet].sort((a, b) => a - b)), JSON.stringify(procedesMaillons), JSON.stringify(atelier), $("rp-arrondi").checked,
+          JSON.stringify([...modifiablesSet].sort((a, b) => a - b))));
         if (mien !== jeton) return;
         if (r.erreur) {
           $("rp-resultat").hidden = true;
@@ -190,10 +206,14 @@
 
   function appliquer() {
     if (!dernier) return;
+    const avant = App.analyser.probleme().maillons;
     App.analyser.appliquerEcarts(dernier.ecarts);
+    const apres = App.analyser.probleme().maillons;
+    const cotes = noms.map((n, i) => [n, avant[i]?.cote, apres[i]?.cote]).filter(([, a, b]) => a !== undefined && String(a) !== String(b));
     dernier.signature = JSON.stringify(App.analyser.probleme());
     $("rp-appliquer").disabled = false;
-    App.message($("rp-appliquee"), "succes", "Tolérances appliquées à l'étude : la page Étude utilise maintenant ces écarts (la désignation ISO est vidée).");
+    App.message($("rp-appliquee"), "succes", "Tolérances appliquées à l'étude : la page Étude utilise maintenant ces écarts (la désignation ISO est vidée)."
+      + (cotes.length ? " Cote nominale modifiée : " + cotes.map(([n, a, b]) => `« ${n} » ${String(a).replace(".", ",")} → ${String(b).replace(".", ",")} mm`).join(" ; ") + "." : ""));
   }
 
   async function apres(p) {

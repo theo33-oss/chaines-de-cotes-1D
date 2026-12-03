@@ -195,11 +195,12 @@ class _ProblemeRefuse(dict):
         raise self._erreur
 
 
-def _nettoyer(p: dict, garderCartouche: bool = False, controler: bool = True, garderPieces: bool = False) -> dict:
+def _nettoyer(p: dict, garderCartouche: bool = False, controler: bool = True, garderPieces: bool = False,
+               garderPlan: bool = False) -> dict:
     """Cases vides de la page (texte vide) → None pour la condition et les réglages, champ absent pour un maillon.
 
     Refuse (ErreurChaine) un nombre dont la valeur absolue dépasse PLAFOND, sauf si controler est faux. Les clés inconnues
-    sont retirées ; le cartouche et les pièces (saisie par pièces, fichier d'étude seulement) ne sont gardés que sur demande.
+    sont retirées ; le cartouche et les pièces et le plan (fichier d'étude seulement) ne sont gardés que sur demande.
     """
     sortie = {
         "condition": {k: (None if _vide(v) else v) for k, v in p.get("condition", {}).items()},
@@ -210,6 +211,8 @@ def _nettoyer(p: dict, garderCartouche: bool = False, controler: bool = True, ga
         sortie["cartouche"] = p["cartouche"]
     if garderPieces and p.get("pieces"):
         sortie["pieces"] = p["pieces"]
+    if garderPlan and p.get("plan"):
+        sortie["plan"] = p["plan"]
     if controler:
         _controlerPlafond(sortie)
     return sortie
@@ -268,8 +271,10 @@ def _table(entetes: list[str], lignes: list[list], classes: list[str] | None = N
     return {"entetes": entetes, "lignes": [[str(c) for c in ligne] for ligne in lignes], "classes": classes}
 
 
-def apercu(texte: str) -> str:
+def apercu(texte: str, echelle: bool = True) -> str:
     """Aperçu pendant la saisie : schéma de la chaîne, pire des cas et contrôles de cohérence (sans Monte-Carlo).
+
+    echelle : True, flèches du schéma proportionnelles aux cotes ; False, « schéma lisible » (longueurs compressées).
 
     Sortie JSON : fig, legende (schéma), erreur (texte ou null), pireCas et statistique (niveau, texte, ou null),
     partsVariance (% de la variance du jeu par maillon, dans l'ordre des maillons, ou null) et controles
@@ -281,7 +286,7 @@ def apercu(texte: str) -> str:
     except ErreurChaine as e:
         return _apercuRefuse(e.message)
     try:
-        return _apercu(probleme)
+        return _apercu(probleme, bool(echelle))
     except (ArithmeticError, ValueError) as e:
         phrase = _phraseArithmetique(e)
         if phrase is None:
@@ -295,9 +300,9 @@ def _apercuRefuse(message: str) -> str:
     return json.dumps({"fig": json.loads(fig.to_json()), "legende": legende, "erreur": message, "pireCas": None, "statistique": None, "partsVariance": None, "controles": []})
 
 
-def _apercu(probleme: dict) -> str:
+def _apercu(probleme: dict, echelle: bool = True) -> str:
     ap = apercuChaine(probleme)
-    fig, legende = figureSchema(probleme, ap)
+    fig, legende = figureSchema(probleme, ap, echelle)
     pire = stat = parts = None
     if "erreur" not in ap:
         res, v = ap["res"], ap["verdicts"]
@@ -801,11 +806,49 @@ def maillonsAjustement(designation: str, cote: float, nomsPris: str = "[]", tref
 
 
 # types proposés par « Ajouter un défaut géométrique » : (identifiant de core/geometrie, avec effet de levier ?, libellé)
+# Le formulaire ne demande plus L ni d : chaque défaut est une ligne ± t/2 (IT = t), facteur 1, loi uniforme. L et d restent
+# acceptés ici (anciens appels, tests) pour les types « avec levier ».
 _DEFAUTS_GEO = {
+    "rectitude": ("rectitude", False, "Rectitude"),
+    "planeite": ("planeite", False, "Planéité"),
+    "circularite": ("circularite", False, "Circularité"),
+    "cylindricite": ("cylindricite", False, "Cylindricité"),
+    "profil_ligne": ("profil_ligne", False, "Profil d'une ligne"),
+    "profil_surface": ("profil_surface", False, "Profil d'une surface"),
     "parallelisme": ("parallelisme", True, "Parallélisme"),
     "perpendicularite": ("perpendicularite", True, "Perpendicularité"),
+    "inclinaison": ("inclinaison", True, "Inclinaison"),
+    "localisation": ("localisation", False, "Localisation"),
+    "coaxialite": ("coaxialite", False, "Coaxialité"),
+    "symetrie": ("symetrie", False, "Symétrie"),
     "battement_axial": ("battement", True, "Battement axial"),
     "battement_radial": ("battement", False, "Battement radial"),
+}  # fmt: skip
+
+# phrase d'aide par type, avec « quand ne pas l'ajouter » (même texte que js/defautgeo.js)
+_AIDE_FORME = (
+    "La surface réelle tient entre deux plans écartés de t. Le point de contact peut bouger de ± t/2 : on ajoute t à l'IT de "
+    "la pièce au pire des cas. À ne pas ajouter si la cote porte Ⓔ."
+)
+_AIDE_RAYON = (
+    "t est un écart de rayons. La surface bouge de ± t/2 sur le rayon. Chaîne écrite en diamètres : mettez facteur 2. "
+    "À ne pas ajouter si le diamètre porte Ⓔ."
+)
+_AIDE_GEO = {
+    "rectitude": _AIDE_FORME,
+    "planeite": _AIDE_FORME,
+    "circularite": _AIDE_RAYON,
+    "cylindricite": _AIDE_RAYON,
+    "profil_ligne": "Sans référence : forme, ± t/2. Avec référence : la cote est encadrée (sans ±), et cette ligne remplace son IT.",
+    "profil_surface": "Sans référence : forme, ± t/2. Avec référence : la cote est encadrée (sans ±), et cette ligne remplace son IT.",
+    "parallelisme": "Surface inclinée au plus de t sur la longueur de la face ; si le contact est hors de la face (bras, collerette), mettez 2d/L dans la colonne Facteur. À ne pas ajouter si la cote porte Ⓔ.",
+    "perpendicularite": "Surface inclinée au plus de t sur la longueur de la face ; si le contact est hors de la face (bras, collerette), mettez 2d/L dans la colonne Facteur. À ne pas ajouter si la cote porte Ⓔ.",
+    "inclinaison": "Surface inclinée au plus de t sur la longueur de la face ; si le contact est hors de la face (bras, collerette), mettez 2d/L dans la colonne Facteur. À ne pas ajouter si la cote porte Ⓔ.",
+    "localisation": "Cote encadrée : pas d'IT, la zone la remplace (ne pas additionner).",
+    "coaxialite": "Cote encadrée : pas d'IT, la zone la remplace. t est un écart de rayons : chaîne écrite en diamètres, mettez facteur 2.",
+    "symetrie": "Cote encadrée : pas d'IT, la zone la remplace (ne pas additionner).",
+    "battement_axial": "Contrôlé à chaque rayon de la face : ± t/2 sans levier.",
+    "battement_radial": "t est un écart de rayons (excentration ± t/2). Chaîne écrite en diamètres : mettez facteur 2.",
 }  # fmt: skip
 
 
@@ -816,14 +859,28 @@ def _nombreGeo(v, nom: str) -> float | None:
     return _nombreSaisi(v, nom)
 
 
-@_traduireArithmetique
-def maillonGeometriqueTexte(type: str, tolerance, longueurRef="", levier="", sens: str = "+", loi: str = "uniforme", nomsPris: str = "[]") -> str:
-    """Maillon d'un défaut géométrique (zone de largeur t, effet de levier 2·d/L) prêt à ajouter à la chaîne (JSON).
+def _itPieceGeo(v) -> float | None:
+    """IT de la pièce (mm) pour la phrase : nombre ou texte « 0,1 » ; vide, illisible ou négatif : None (la somme est omise)."""
+    try:
+        x = float(str(v).strip().replace(",", ".")) if v is not None and str(v).strip() else None
+    except ValueError:
+        return None
+    return x if x is not None and math.isfinite(x) and x > 0 else None
 
-    type : parallelisme, perpendicularite, battement_axial ou battement_radial (± t/2 d'excentration, sans levier).
-    longueurRef (L) et levier (d, mesuré depuis le MILIEU de la surface) : à donner ensemble, ou à laisser vides tous
-    les deux (le maillon reste alors ± t/2, facteur 1). Sortie : {"maillon", "facteur", "phrase", "note"} ou
+
+@_traduireArithmetique
+def maillonGeometriqueTexte(type: str, tolerance, longueurRef="", levier="", sens: str = "+", loi: str = "uniforme", nomsPris: str = "[]", piece: str = "", itPiece: str = "") -> str:
+    """Maillon d'un défaut géométrique (zone de largeur t : ± t/2, IT = t, facteur 1) prêt à ajouter à la chaîne (JSON).
+
+    type : l'une des clés de _DEFAUTS_GEO (forme, orientation, position, battement). Le formulaire n'envoie plus L ni d et
+    la loi reste « uniforme ». longueurRef (L) et levier (d, depuis le MILIEU de la surface), si donnés ensemble, ajoutent
+    l'effet de levier 2·d/L pour parallélisme, perpendicularité, inclinaison et battement axial ; le cœur les refuse pour les
+    autres types (sauf battement radial, qui les ignore). Sortie : {"maillon", "facteur", "phrase", "note", "aide"} ou
     {"erreur"}. Le maillon vient de core/geometrie.maillonGeometrique ; levier et longueurRef sont gardés avec lui.
+    piece : nom de la pièce que le défaut accompagne ; le maillon se nomme alors « <pièce> : <défaut en minuscules> »
+    (« Pièce A : parallélisme », rendu unique comme les autres noms), au lieu de « Parallélisme ∥ 0,05 ».
+    itPiece : IT de la pièce en mm (texte ou nombre, facultatif) ; la phrase donne alors l'IT effectif = IT + t au pire des cas
+    (sauf pour une position, dont la zone remplace l'IT de la cote encadrée).
     """
     try:
         if type not in _DEFAUTS_GEO:
@@ -837,9 +894,10 @@ def maillonGeometriqueTexte(type: str, tolerance, longueurRef="", levier="", sen
         if t is None:
             raise ErreurChaine(_SAISIE, "Tolérance t (mm) : saisir un nombre.")
         L, d = _nombreGeo(longueurRef, "Longueur de référence L (mm)"), _nombreGeo(levier, "Levier d (mm)")
-        if not avecLevier:
+        if type == "battement_radial":
             L = d = None  # battement radial : excentration ± t/2, pas de bascule
-        nom = f"{libelle} {geo.TYPES[identifiant][1]} {fr(t, '.4g')}"
+        piece = str(piece or "").strip()
+        nom = f"{piece} : {libelle.lower()}" if piece else f"{libelle} {geo.TYPES[identifiant][1]} {fr(t, '.4g')}"
         nom = ajust._nomLibre(nom, set(json.loads(nomsPris)))
         m = geo.maillonGeometrique(identifiant, t, sens, nom=nom, loi=loi, levier=d, longueurRef=L)
     except ErreurChaine as e:
@@ -848,11 +906,7 @@ def maillonGeometriqueTexte(type: str, tolerance, longueurRef="", levier="", sen
     mm = lambda v: fr(v, ".4g") + " mm"  # noqa: E731
     note = ""
     if facteur is None:
-        phrase = (
-            f"{libelle} de {mm(t)} : le point bouge de ± {mm(t / 2)} (excentration, ou zone de largeur t), facteur 1."
-            if not avecLevier
-            else f"{libelle} de {mm(t)} sans levier : le maillon vaut ± {mm(t / 2)}, facteur 1. Donnez L et d pour compter la bascule."
-        )
+        phrase = f"{libelle} de {mm(t)} : le maillon vaut ± {mm(t / 2)} (IT = t), facteur 1, loi uniforme."
     else:  # le facteur est celui de core/geometrie (jamais sous 1) : rien n'est recalculé ici
         brut = 2 * d / L
         phrase = (
@@ -861,7 +915,15 @@ def maillonGeometriqueTexte(type: str, tolerance, longueurRef="", levier="", sen
         )
         if brut < 1:
             note = "Point sur la surface (d < L/2) : le facteur reste 1, car la zone ± t/2 couvre déjà la bascule et la forme."
-    return json.dumps({"maillon": m, "facteur": facteur if facteur is not None else 1.0, "phrase": phrase, "note": note}, allow_nan=False)
+    it = _itPieceGeo(itPiece)
+    if geo.TYPES[identifiant][2] == "position":  # zone placée : elle remplace l'IT de la cote encadrée
+        phrase += " La cote est encadrée : cette ligne remplace son IT, ne l'ajoutez pas."
+    elif it is not None:
+        deux = lambda v: fr(v, ".2f") if abs(v * 100 - round(v * 100)) < 1e-9 else fr(v, ".4g")  # noqa: E731
+        phrase += f" IT de la pièce {deux(it)} + t {deux(t)} = IT effectif {deux(it + t)} mm au pire des cas ; en statistique √(σ² + t²/12)."
+    else:
+        phrase += " L'IT effectif est l'IT de la pièce + t au pire des cas ; en statistique √(σ² + t²/12)."
+    return json.dumps({"maillon": m, "facteur": facteur if facteur is not None else 1.0, "phrase": phrase, "note": note, "aide": _AIDE_GEO[type]}, allow_nan=False)
 
 
 # ---------- import de maillons (CSV) ----------
@@ -1839,20 +1901,30 @@ def procedes() -> str:
     return json.dumps({"procedes": cout_mod.listeProcedes(), "fiabilite": cout_mod.fiabiliteProcedes()})
 
 
+def _listeIndices(valeur) -> list[int]:
+    """Indices de maillons reçus en JSON (« [0, 2] »), ou d'un seul entier (ancien appel avec un maillon de réglage)."""
+    if isinstance(valeur, str):
+        valeur = json.loads(valeur)
+    if valeur is None:
+        return []
+    return [int(valeur)] if isinstance(valeur, (int, float)) else [int(i) for i in valeur]
+
+
 @_traduireArithmetique
-def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglage: int = 0, procedesMaillons: str = "[]",
-             atelier: str = "{}", arrondi: bool = False) -> str:
+def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglages: str = "[0]", procedesMaillons: str = "[]",
+             atelier: str = "{}", arrondi: bool = False, modifiables: str = "[]") -> str:
     """Répartit les tolérances de la chaîne pour tenir [Jmin ; Jmax] (JSON, voir services/repartition.py).
 
-    Entrées : texte (problème), methode, critere, figes (indices des maillons gardés), reglage (indice du maillon de
-    réglage), procedesMaillons (procédé de chaque maillon, « cout_minimal »), atelier (valeurs de l'atelier), arrondi.
+    Entrées : texte (problème), methode, critere, figes (indices des maillons gardés), reglages (indices des maillons de
+    réglage, JSON ; un entier est toléré), procedesMaillons (procédé de chaque maillon, « cout_minimal »), atelier (valeurs
+    de l'atelier), arrondi, modifiables (indices des maillons dont la cote nominale peut changer, JSON).
     Sortie JSON : {"erreur"} ou message, tenue, schéma après répartition, valeurs clés, tableau, figures, explication,
-    procédés utilisés, et ecarts (ES / EI à écrire dans l'étude pour « Appliquer »).
+    procédés utilisés, et ecarts (ES, EI et cote nominale de chaque maillon, à écrire dans l'étude pour « Appliquer »).
     """
     try:
         probleme = _nettoyer(json.loads(texte))
-        garde = rep.repartir(probleme, methode, critere, json.loads(figes), int(reglage), json.loads(procedesMaillons),
-                             json.loads(atelier), bool(arrondi))
+        garde = rep.repartir(probleme, methode, critere, json.loads(figes), _listeIndices(reglages),
+                             json.loads(procedesMaillons), json.loads(atelier), bool(arrondi), _listeIndices(modifiables))
         sortie, itAvant = garde["sortie"], garde["itAvant"]
         apres = rep.problemeRepartition(garde)
         schema, legendeSchema = figureSchema(apres, apercuChaine(apres))
@@ -1861,16 +1933,22 @@ def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglage:
     except (ValueError, TypeError, KeyError, IndexError) as e:
         return json.dumps({"erreur": _messageSaisie(e)})
     lignes, info = sortie["maillons"], sortie.get("cout")
-    nomReglage = lignes[sortie["reglage"]]["nom"]
     valeurs = [["Budget Jmax − Jmin", f"{fr(sortie['budget'])} mm"]]
     if sortie["qualite"] is not None:
         valeurs.append(["Qualité ISO retenue", f"IT{sortie['qualite']}"])
     valeurs.append(["Jeu nominal (avant réglage)",f"{fr(sortie['jeuNominal'], '.3f')} mm"])
-    valeurs.append([f"Décalage de « {nomReglage} »", f"{fr(sortie['decalage'] * 1000, '+.1f')} µm"])
+    for i in sortie["absorbeurs"]:  # une ligne par maillon qui absorbe le décalage du jeu
+        ligne = lignes[i]
+        if i in sortie["modifiables"]:
+            avant, apresCote = rep.coteLisible(ligne["coteAvant"]), rep.coteLisible(ligne["cote"])
+            valeurs.append([f"Cote de « {ligne['nom']} »",
+                            f"{avant} mm (inchangée)" if avant == apresCote else f"{avant} → {apresCote} mm"])
+        else:
+            valeurs.append([f"Décalage de « {ligne['nom']} »", f"{fr(ligne['decalage'] * 1000, '+.1f')} µm"])
     verdict = rep.verdictRepartition(sortie)
     colonnes = rep.colonnesRepartition(garde)
     formats = {"Cote (mm)": ".3f", "IT avant (mm)": ".4f", "IT après (mm)": ".4f", "ES (mm)": "+.4f", "EI (mm)": "+.4f",
-               "Coût avant": ".3f", "Coût après": ".3f"}
+               "Cote après (mm)": ".4f", "Décalage (mm)": "+.4f", "Coût avant": ".3f", "Coût après": ".3f"}
 
     def texte_case(titre, v):
         if v is None:
@@ -1902,7 +1980,7 @@ def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglage:
                 "legende": pr["legende"], "avertissement": pr["avertissement"],
                 "tableau": _table(list(pr["lignes"][0]), [[fr(v, "g") if isinstance(v, float) else v for v in x.values()] for x in pr["lignes"]]),
             },
-            "ecarts": [{"es": m["es"], "ei": m["ei"]} for m in lignes],
+            "ecarts": [{"es": m["es"], "ei": m["ei"], "cote": m["cote"]} for m in lignes],
             "apres": apres,
         },
         allow_nan=False,
@@ -2384,9 +2462,10 @@ def sauver(texteProbleme: str, texteRevisions: str = "[]") -> str:
     """Texte du fichier d'étude (même format que le bureau) ; JSON {"contenu"} ou {"erreur"} si la saisie est invalide.
 
     Le bloc facultatif « pieces » (saisie par pièces) est écrit s'il est fourni ; sans lui, le fichier est celui d'avant.
+    Le bloc facultatif « plan » (dessin libre : points, flèches, échelle ; jamais l'image) suit la même règle.
     """
     try:
-        probleme = _nettoyer(json.loads(texteProbleme), garderCartouche=True, garderPieces=True)
+        probleme = _nettoyer(json.loads(texteProbleme), garderCartouche=True, garderPieces=True, garderPlan=True)
         contenu = projet_io.exporterProjet(probleme, json.loads(texteRevisions))
         projet_io.importerProjet(contenu)  # le fichier doit se rouvrir : mêmes contrôles qu'à l'ouverture
         return json.dumps({"contenu": contenu})

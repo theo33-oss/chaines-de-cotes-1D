@@ -1,0 +1,284 @@
+"use strict";
+// Mode « Libre » : logique pure (sans page) du dessin de maillons à la souris sur un plan.
+// Points en PIXELS DE L'IMAGE, y vers le bas. En mm, y est retourné vers le haut : v = ((x2-x1)·s, -(y2-y1)·s).
+// Se teste sous Node (module.exports) et s'utilise dans le navigateur (App.libreCalc).
+
+(() => {
+  const RAD = Math.PI / 180;
+  const ECHELLE_MIN_PX = 10; // distance minimale entre les deux points d'étalonnage
+  const arrondi1 = (x) => Math.round(x * 10) / 10;
+  const propre = (x) => (Math.abs(x) < 1e-9 ? 0 : x); // évite -0 et les poussières de calcul
+  const fini = (x) => typeof x === "number" && Number.isFinite(x);
+  const point = (p) => Array.isArray(p) && p.length >= 2 && fini(p[0]) && fini(p[1]);
+
+  // ---------- échelle et axe ----------
+
+  // Échelle en mm par pixel d'après deux points du plan et la longueur réelle qui les sépare.
+  function etalonner(p1, p2, mm) {
+    if (!point(p1) || !point(p2)) throw new Error("Étalonnage impossible : points invalides.");
+    if (!fini(mm) || mm <= 0) throw new Error("Étalonnage impossible : la longueur réelle doit être un nombre positif (mm).");
+    const d = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    if (d < ECHELLE_MIN_PX) throw new Error("Étalonnage impossible : les deux points sont trop proches (moins de 10 px).");
+    return mm / d;
+  }
+
+  // Sens de la chaîne (vecteur unitaire, y vers le haut) : « h » (1,0), « v » (0,1) ; inversé si le jeu pointe à contre-sens.
+  function orienterAxe(axe, p1Jeu, p2Jeu, s) {
+    const u = axe === "v" ? [0, 1] : [1, 0];
+    if (!point(p1Jeu) || !point(p2Jeu)) return u;
+    const k = fini(s) && s > 0 ? s : 1;
+    const vx = (p2Jeu[0] - p1Jeu[0]) * k, vy = -(p2Jeu[1] - p1Jeu[1]) * k;
+    return vx * u[0] + vy * u[1] < 0 ? [propre(-u[0]), propre(-u[1])] : u;
+  }
+
+  // ---------- flèche → maillon ----------
+
+  // Arrondi d'une cote en mm au pas donné (0,1 par défaut ; 0,5 ; 1). Pas absent, nul ou négatif : aucun arrondi (poussières de calcul retirées).
+  function arrondirCote(x, pas) {
+    if (!fini(x)) return x;
+    if (pas === undefined) pas = 0.1;
+    if (!fini(pas) || pas <= 0) return propre(Math.round(x * 1e6) / 1e6);
+    return propre(Math.round(Math.round(x / pas) * pas * 1e6) / 1e6);
+  }
+
+  // Un maillon d'après sa flèche (p1 → p2 en pixels), l'échelle s (mm/px, ou null) et le sens u de l'axe.
+  // Convention : δ = atan2(v×u, v·u), v×u = vx·uy − vy·ux. Sens « + » si la projection sur l'axe est positive.
+  // options : { arrondi } pas d'arrondi de la cote en mm (0,1 par défaut ; null : aucun) ;
+  //           { parallele } vrai : la cote est la PROJECTION de la flèche sur l'axe et l'angle vaut 0 (cotes parallèles à l'axe).
+  function maillonDeFleche(p1, p2, s, u, options) {
+    const o = options || {};
+    const pas = o.arrondi === undefined ? 0.1 : o.arrondi;
+    const k = fini(s) && s > 0 ? s : 1;
+    const sansEchelle = !(fini(s) && s > 0);
+    const axe = Array.isArray(u) && fini(u[0]) && fini(u[1]) ? u : [1, 0];
+    const vx = (p2[0] - p1[0]) * k, vy = -(p2[1] - p1[1]) * k;
+    const longueur = Math.hypot(vx, vy);
+    const base = { longueurMm: sansEchelle ? null : longueur, cote: sansEchelle ? null : arrondirCote(longueur, pas) };
+    if (longueur === 0) return { ...base, sens: "+", angle: 0, compte: false, avertissement: "ne compte pas : flèche de longueur nulle" };
+
+    let delta = Math.atan2(vx * axe[1] - vy * axe[0], vx * axe[0] + vy * axe[1]) / RAD;
+    const projection = longueur * Math.cos(delta * RAD);
+    const sens = projection > 0 ? "+" : "-";
+    if (Math.abs(delta) > 90) delta -= 180 * Math.sign(delta); // angle ramené dans [−90 ; 90]
+    let angle = arrondi1(delta);
+    if (Math.abs(angle) < 0.5) angle = 0;
+    angle = propre(angle);
+
+    // Perpendiculaire (90° pile, ou arrondi à 90,0) : la flèche ne compte pas et devient une « liaison » ;
+    // l'angle renvoyé est alors 0, jamais ±90 (la saisie de la page refuse tout angle hors ]−90 ; 90[).
+    if (Math.abs(angle) >= 89.5) return { ...base, sens, angle: 0, compte: false, avertissement: "ne compte pas : perpendiculaire à l'axe (liaison)" };
+    const avertissement = Math.abs(angle) >= 80 ? "presque perpendiculaire : peu d'influence" : "";
+    if (o.parallele) { // cote parallèle à l'axe : la projection devient la cote, aucun angle n'est écrit
+      const proj = Math.abs(projection);
+      return { ...base, longueurMm: sansEchelle ? null : proj, cote: sansEchelle ? null : arrondirCote(proj, pas), sens, angle: 0, angleDessin: angle, compte: true, avertissement };
+    }
+    return { ...base, sens, angle, compte: true, avertissement };
+  }
+
+  // Même calcul, avec une cote parallèle à l'axe (projection de la flèche) et un angle nul.
+  const maillonDeFlecheParallele = (p1, p2, s, u, options) => maillonDeFleche(p1, p2, s, u, { ...(options || {}), parallele: true });
+
+  // Sens à écrire dans le tableau : le signe de la projection de la flèche, inversé si la boucle la parcourt à l'envers
+  // (resultatBoucle : résultat de boucle() ; indice : rang de la flèche dans la liste donnée à boucle()).
+  function sensEffectif(sens, indice, resultatBoucle) {
+    const plus = sens !== "-";
+    const envers = !!(resultatBoucle && Array.isArray(resultatBoucle.alEnvers) && resultatBoucle.alEnvers.includes(indice));
+    return plus !== envers ? "+" : "-";
+  }
+
+  // ---------- cote pilotante (édition d'une cote sur le plan) ----------
+
+  // Nouveau point d'arrivée (pixels image) pour que la flèche depart → arrivee mesure valeurMm (mm), dans la même direction.
+  // parallele : la cote est la projection sur l'axe u ; elle devient valeurMm (signe conservé) et la composante perpendiculaire reste la même.
+  // Sinon : la longueur devient valeurMm. null : échelle absente, valeur ≤ 0 ou non finie, points invalides.
+  function pointPourCote(depart, arrivee, s, u, valeurMm, parallele) {
+    if (!point(depart) || !point(arrivee)) return null;
+    if (!(fini(s) && s > 0)) return null;
+    if (!fini(valeurMm) || valeurMm <= 0) return null;
+    const axe = Array.isArray(u) && fini(u[0]) && fini(u[1]) ? u : [1, 0];
+    const vx = (arrivee[0] - depart[0]) * s, vy = -(arrivee[1] - depart[1]) * s;
+    let nx, ny;
+    if (parallele) {
+      const proj = vx * axe[0] + vy * axe[1];
+      const signe = proj < 0 ? -1 : 1;
+      nx = vx - proj * axe[0] + signe * valeurMm * axe[0];
+      ny = vy - proj * axe[1] + signe * valeurMm * axe[1];
+    } else {
+      const longueur = Math.hypot(vx, vy);
+      const d = longueur > 0 ? [vx / longueur, vy / longueur] : axe;
+      nx = d[0] * valeurMm; ny = d[1] * valeurMm;
+    }
+    return [propre(depart[0] + nx / s), propre(depart[1] - ny / s)];
+  }
+
+  // Dessin d'une cote de dessin technique pour la flèche p1 → p2 (pixels image, y vers le bas) : ligne de cote décalée de `decalage`
+  // (du côté « haut » de l'écran ; à gauche pour une flèche verticale), traits de rappel de p1 et p2 (à `ecart` du point, jusqu'à
+  // `depassement` au-delà de la ligne de cote) et, si options.boite = [largeur, hauteur], centre de la zone de valeur posée au-dessus de la ligne.
+  // options : { ecart, depassement, boite, espace }. null si les points sont confondus ou invalides.
+  function geometrieCote(p1, p2, decalage, options) {
+    if (!point(p1) || !point(p2)) return null;
+    const o = options || {};
+    const dx = p2[0] - p1[0], dy = p2[1] - p1[1], longueur = Math.hypot(dx, dy);
+    if (longueur < 1e-9) return null;
+    const ux = dx / longueur, uy = dy / longueur;
+    let nx = -uy, ny = ux; // normale ; orientée vers le haut de l'écran (à gauche si la flèche est verticale)
+    if (ny > 1e-9 || (Math.abs(ny) <= 1e-9 && nx > 0)) { nx = -nx; ny = -ny; }
+    nx = propre(nx); ny = propre(ny);
+    const d = fini(decalage) ? decalage : 0, sg = d < 0 ? -1 : 1;
+    const ecart = fini(o.ecart) ? o.ecart : 0, depassement = fini(o.depassement) ? o.depassement : 0;
+    const au = (p, t) => [p[0] + nx * t, p[1] + ny * t];
+    const a = au(p1, d), b = au(p2, d), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const rappel = (p) => { const de = au(p, sg * ecart), vers = au(p, d + sg * depassement); return [de[0], de[1], vers[0], vers[1]]; };
+    let texte = null;
+    if (Array.isArray(o.boite) && fini(o.boite[0]) && fini(o.boite[1])) {
+      const espace = fini(o.espace) ? o.espace : 2;
+      const decal = Math.abs(nx) * o.boite[0] / 2 + Math.abs(ny) * o.boite[1] / 2 + espace;
+      texte = [m[0] + nx * decal, m[1] + ny * decal];
+    }
+    return { longueur, u: [ux, uy], n: [nx, ny], ligne: [a[0], a[1], b[0], b[1]], rappels: [rappel(p1), rappel(p2)], milieu: m, texte };
+  }
+
+  // ---------- aimantation ----------
+
+  // Position du curseur après aimantation. Seuils en pixels ÉCRAN (divisés par le zoom pour passer en pixels image).
+  function aimanter(curseur, depart, points, options) {
+    const o = options || {};
+    const cx = curseur[0], cy = curseur[1];
+    if (o.desactive) return { x: cx, y: cy, cible: null };
+    const zoom = fini(o.zoom) && o.zoom > 0 ? o.zoom : 1;
+    const sPoint = (fini(o.seuilPoint) ? o.seuilPoint : 10) / zoom;
+    const sAlign = (fini(o.seuilAlignement) ? o.seuilAlignement : 6) / zoom;
+    const sAngle = fini(o.seuilAngle) ? o.seuilAngle : 5;
+    const liste = Array.isArray(points) ? points.filter((p) => p && fini(p.x) && fini(p.y)) : [];
+
+    // 1) point existant
+    let meilleur = null, dMin = Infinity;
+    for (const p of liste) {
+      const d = Math.hypot(p.x - cx, p.y - cy);
+      if (d <= sPoint && d < dMin) { dMin = d; meilleur = p; }
+    }
+    if (meilleur) return { x: meilleur.x, y: meilleur.y, cible: { type: "point", id: meilleur.id } };
+
+    // 2) alignement horizontal ou vertical avec un point existant
+    let align = null;
+    dMin = Infinity;
+    for (const p of liste) {
+      const dx = Math.abs(p.x - cx), dy = Math.abs(p.y - cy);
+      if (dx <= sAlign && dx < dMin) { dMin = dx; align = { x: p.x, y: cy, cible: { type: "alignement", axe: "x", id: p.id } }; }
+      if (dy <= sAlign && dy < dMin) { dMin = dy; align = { x: cx, y: p.y, cible: { type: "alignement", axe: "y", id: p.id } }; }
+    }
+    if (align) return align;
+
+    // 3) angle par rapport au point de départ (longueur conservée) ; angle mesuré y vers le haut, de 0 à 360
+    if (Array.isArray(depart) && point(depart)) {
+      const dx = cx - depart[0], dy = -(cy - depart[1]);
+      const longueur = Math.hypot(dx, dy);
+      if (longueur > 0) {
+        const brut = ((Math.atan2(dy, dx) / RAD) % 360 + 360) % 360;
+        const droit = Math.round(brut / 90) * 90;
+        let angle = null;
+        if (Math.abs(brut - droit) <= sAngle) angle = droit;
+        else if (o.pas15) angle = Math.round(brut / 15) * 15;
+        if (angle !== null) {
+          angle = ((angle % 360) + 360) % 360;
+          return {
+            x: depart[0] + propre(longueur * Math.cos(angle * RAD)),
+            y: depart[1] - propre(longueur * Math.sin(angle * RAD)),
+            cible: { type: "angle", angle },
+          };
+        }
+      }
+    }
+    return { x: cx, y: cy, cible: null };
+  }
+
+  // ---------- boucle de cotes ----------
+
+  // Les flèches (de → vers, ids de points) forment-elles un chemin du début du jeu à sa fin ?
+  // Chemin le plus court trouvé en largeur sur le graphe non orienté. Si la boucle est ouverte, « ouvertAu » est le point
+  // atteignable le plus éloigné du début du jeu (là où la chaîne s'arrête), et le chemin sert jusqu'à ce point.
+  function boucle(points, fleches, jeu) {
+    const liste = Array.isArray(fleches) ? fleches : [];
+    const tous = (arr) => arr.map((_, i) => i);
+    if (!jeu || jeu.de === undefined || jeu.de === null) return { ferme: false, ouvertAu: null, horsBoucle: tous(liste), alEnvers: [] };
+
+    const adjacence = new Map(); // id → [{ voisin, i }]
+    const ajouter = (a, b, i) => { if (!adjacence.has(a)) adjacence.set(a, []); adjacence.get(a).push({ voisin: b, i }); };
+    liste.forEach((f, i) => {
+      if (!f || f.de === f.vers) return;
+      ajouter(f.de, f.vers, i);
+      ajouter(f.vers, f.de, i);
+    });
+
+    // largeur d'abord depuis jeu.de
+    const parent = new Map([[jeu.de, null]]); // id → { de, i } (point précédent et flèche empruntée)
+    const distance = new Map([[jeu.de, 0]]);
+    const file = [jeu.de];
+    for (let t = 0; t < file.length; t++) {
+      const a = file[t];
+      for (const { voisin, i } of adjacence.get(a) || []) {
+        if (distance.has(voisin)) continue;
+        distance.set(voisin, distance.get(a) + 1);
+        parent.set(voisin, { de: a, i });
+        file.push(voisin);
+      }
+    }
+
+    const ferme = jeu.vers !== jeu.de && distance.has(jeu.vers);
+    let bout = jeu.de;
+    if (ferme) bout = jeu.vers;
+    else {
+      const pos = new Map((Array.isArray(points) ? points : []).filter((p) => p && fini(p.x) && fini(p.y)).map((p) => [p.id, p]));
+      const cible = pos.get(jeu.vers);
+      const proche = (id) => { const p = pos.get(id); return cible && p ? Math.hypot(p.x - cible.x, p.y - cible.y) : 0; };
+      let dMax = -1;
+      for (const [id, d] of distance) {
+        if (d > dMax || (d === dMax && proche(id) < proche(bout))) { dMax = d; bout = id; }
+      }
+    }
+
+    const surChemin = new Set(), alEnvers = [];
+    for (let id = bout; parent.get(id); id = parent.get(id).de) {
+      const { de: avant, i } = parent.get(id);
+      surChemin.add(i);
+      const f = liste[i]; // parcours avant → id : à l'envers si la flèche part de id et arrive à avant
+      if (f.de === id && f.vers === avant) alEnvers.push(i);
+    }
+    alEnvers.sort((a, b) => a - b);
+    const horsBoucle = tous(liste).filter((i) => !surChemin.has(i));
+    return { ferme, ouvertAu: ferme ? null : bout, horsBoucle, alEnvers };
+  }
+
+  // ---------- images gardées dans le navigateur ----------
+
+  // Clés des images à supprimer : on garde les `maxi` plus récentes (date décroissante ; sans date = la plus ancienne) et les `protegees`.
+  function clesAPurger(entrees, protegees, maxi) {
+    const liste = (Array.isArray(entrees) ? entrees : []).filter((e) => e && e.cle !== undefined && e.cle !== null);
+    const gardees = new Set((Array.isArray(protegees) ? protegees : []).filter((c) => c !== undefined && c !== null));
+    const recentes = liste.map((e, i) => ({ cle: e.cle, date: fini(e.date) ? e.date : 0, i })).sort((a, b) => b.date - a.date || a.i - b.i);
+    for (const e of recentes.slice(0, Math.max(0, maxi))) gardees.add(e.cle);
+    return recentes.filter((e) => !gardees.has(e.cle)).map((e) => e.cle);
+  }
+
+  // ---------- noms et identifiants ----------
+
+  // « A » … « Z », « AA », « AB »… : premier nom non utilisé.
+  function nomSuivant(points) {
+    const pris = new Set((Array.isArray(points) ? points : []).map((p) => p && p.nom));
+    for (let n = 0; ; n++) {
+      let nom = "", k = n;
+      do { nom = String.fromCharCode(65 + (k % 26)) + nom; k = Math.floor(k / 26) - 1; } while (k >= 0);
+      if (!pris.has(nom)) return nom;
+    }
+  }
+
+  // « P1 », « P2 »… : premier identifiant libre.
+  function idSuivant(points) {
+    const pris = new Set((Array.isArray(points) ? points : []).map((p) => p && p.id));
+    for (let n = 1; ; n++) if (!pris.has("P" + n)) return "P" + n;
+  }
+
+  const api = { etalonner, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
+  if (typeof App !== "undefined") App.libreCalc = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})();

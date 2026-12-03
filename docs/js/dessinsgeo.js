@@ -426,34 +426,97 @@
     return { hauteur: d.hauteur, nom: d.nom, contenu: d.dessin(t, refs).join("") + legende(d.hauteur - 12) };
   };
 
-  // Dessin du levier d'un défaut d'orientation : la surface (longueur L) s'incline au plus dans la zone de largeur t, autour de
-  // son milieu ; le point lu, à la distance d du milieu, bouge de ± t·d/L. Proportions du dessin : d/L est lu (entre 0,1 et 1,2),
-  // la zone et l'inclinaison sont exagérées. Sans valeurs lisibles, un exemple (d = 1,2 L). Même repère que les autres dessins.
-  App.dessinLevier = ({ t = "t", L = "L", d = "d", rapport = null } = {}) => {
-    const r = Number.isFinite(rapport) && rapport > 0 ? Math.min(1.2, Math.max(0.1, rapport)) : 1.2;
-    const xm = 160, y0 = 112, demi = 70, h = 14, pente = h / demi;
-    const xP = xm + 140 * r, yP = y0 - pente * (xP - xm);
-    const yL = y0 + 78, yD = y0 - 58, enDehors = r > 0.5, droite = xP > 250;
-    return {
-      hauteur: 250,
-      nom: "surface de longueur L inclinée au maximum dans la zone de largeur t, et point lu à la distance d du milieu de la surface",
-      contenu: [
-        bande([40, y0], [345, y0], h),
-        ligne("nominal", 40, y0, 345, y0),
-        forme("piece", trace([[xm - demi, y0 + h], [xm + demi, y0 - h], [xm + demi, y0 + 62], [xm - demi, y0 + 62]]) + "Z"),
-        forme("reel", trace([[xm - demi, y0 + h], [xm + demi, y0 - h]])),
-        enDehors ? ligne("fin", xm + demi, y0 - h, xP, yP) : "",
-        ovale("pointe", xm, y0, 3.2), texte(xm, y0 + 36, "milieu", "", "middle"),
-        ligne("fin", xm - demi, y0 + h, xm - demi, yL + 6), ligne("fin", xm + demi, y0 - h, xm + demi, yL + 6),
-        cote(xm - demi, yL, xm + demi, yL), texte(xm, yL + 16, "L = " + L, "valeur"),
-        ligne("fin", xm, y0 - 6, xm, yD - 6), ligne("fin", xP, yP - 6, xP, yD - 6),
-        cote(xm, yD, xP, yD), texte((xm + xP) / 2, yD - 7, "d = " + d, "valeur"),
-        ovale("pointe", xP, yP, 3.2),
-        ligne("fin", xP, y0, xP, yP), pointe(xP, yP, -Math.PI / 2), pointe(xP, y0, Math.PI / 2),
-        texte(droite ? xP - 6 : xP + 6, y0 + 26, "± t·d/L", "valeur", droite ? "end" : "start"), // sous la zone : loin de la droite prolongée
-        largeur([52, y0 - h], [52, y0 + h]), texte(60, y0 - h - 10, "zone t = " + t, "valeur", "start"),
-      ].join("") + legende(238),
-    };
+  // ---------- schémas de « Ajouter un défaut géométrique » : un par FAMILLE (forme, orientation, position, battement) ----------
+  // Chacun montre le lien avec la cote 1D : une zone de largeur t fait varier la cote de ± t/2. Repère de 360 sur 220.
+
+  // Pièce rectangle de x 60 à 300 ; sa face du haut suit « haut » (points) ; fond à y = 170.
+  const piece1D = (haut) => forme("piece", trace([...haut, [300, 170], [60, 170]]) + "Z") + forme("contour", trace(haut)) + forme("contour", "M60 170H300");
+
+  // Cote de la pièce à x = 30, de y = 170 (fond) à y = 90 (face), avec son étiquette tournée.
+  const coteDePiece = (etiquette) => ligne("fin", 60, 170, 26, 170) + ligne("fin", 60, 90, 26, 90) + cote(30, 170, 30, 90)
+    + texte(18, 130, etiquette, "", "middle", -90);
+
+  // Largeur t de la zone, à droite de la pièce : traits de rappel, flèches et valeur.
+  const largeurT = (y1, y2) => ligne("fin", 300, y1, 330, y1) + ligne("fin", 300, y2, 330, y2)
+    + largeur([322, y1], [322, y2], 14) + texte(332, (y1 + y2) / 2 + 5, "t", "valeur", "start");
+
+  const FAMILLES = {
+    forme: {
+      nom: "défaut de forme : la face réelle ondule dans une zone de largeur t, ce qui fait varier la cote de la pièce de plus ou moins t/2",
+      dessin: () => {
+        const face = onde([60, 90], [300, 90], 6.5, 0.9);
+        return [
+          piece1D(face),
+          forme("zone", "M52 80H308V100H52Z"), ligne("limite", 52, 80, 308, 80), ligne("limite", 52, 100, 308, 100),
+          ligne("nominal", 52, 90, 308, 90),
+          forme("reel", trace(face)),
+          texte(180, 142, "pièce"),
+          coteDePiece("cote de la pièce"),
+          largeurT(80, 100),
+          texte(180, 30, "cette zone de largeur t fait varier"), texte(180, 48, "la cote de ± t/2", "valeur"),
+          texte(180, 192, "IT effectif = IT de la pièce + t", "valeur"),
+        ];
+      },
+    },
+    orientation: {
+      nom: "défaut d'orientation : la face réelle, droite mais inclinée, reste dans une zone de largeur t parallèle à la référence A, ce qui fait varier la cote depuis A de plus ou moins t/2",
+      dessin: () => {
+        const haut = [[60, 96], [300, 84]];
+        return [
+          piece1D(haut),
+          bande([52, 90], [308, 90], 10), ligne("nominal", 52, 90, 308, 90),
+          forme("reel", trace(haut)),
+          texte(180, 142, "pièce"),
+          datum(110, 170, 90, "A", 0),
+          coteDePiece("cote depuis A"),
+          largeurT(80, 100),
+          texte(180, 30, "inclinée au plus de t sur la longueur de la face"), texte(180, 48, "la cote bouge de ± t/2", "valeur"),
+        ];
+      },
+    },
+    position: {
+      nom: "défaut de position : l'axe réel reste dans une zone ronde de diamètre t centrée sur la cote encadrée, ce qui fait varier la cote de plus ou moins t/2 sur l'axe de la chaîne",
+      dessin: (tl) => [
+        forme("piece contour", "M50 66H290V150H50Z"),
+        datum(50, 108, 180, "A"),
+        ligne("fin", 50, 66, 50, 42), ligne("fin", 200, 66, 200, 42), cote(50, 50, 200, 50), exacte(125, 50, "50"),
+        ligne("nominal", 150, 108, 250, 108), ligne("nominal", 200, 74, 200, 154),
+        forme("reel", dOvale(207, 113, 26, 26)),
+        ovale("zone", 200, 108, 12), ovale("limite", 200, 108, 12),
+        ligne("reel", 202, 109, 212, 117), ligne("reel", 212, 109, 202, 117),
+        ligne("fin", 212, 104, 244, 96), texte(246, 100, "zone Ø " + tl, "valeur", "start"),
+        ligne("fin", 188, 120, 188, 172), ligne("fin", 212, 120, 212, 172), largeur([188, 164], [212, 164], 12),
+        texte(180, 22, "cote encadrée : pas d'IT, la zone la remplace"),
+        texte(200, 190, "± t/2 sur l'axe de la chaîne", "valeur"),
+      ],
+    },
+    battement: {
+      nom: "battement : un comparateur lit une variation de t pendant la rotation, soit plus ou moins t/2 sur le rayon pour le battement radial, et plus ou moins t/2 sur toute la face pour le battement axial",
+      dessin: () => {
+        const haut = onde([80, 80], [280, 80], 4.5, 0.7), face = onde([280, 80], [280, 160], 4.5, 1.9, 24);
+        const bas = [[80, 160], [280, 160]];
+        return [
+          forme("piece", trace([...haut, ...[...face].slice(1), ...bas.reverse()]) + "Z"), forme("contour", "M80 80V160H280"),
+          bande([80, 80], [280, 80], 9), bande([280, 80], [280, 160], 9),
+          forme("reel", trace(haut)), forme("reel", trace(face)),
+          ligne("nominal", 36, 120, 300, 120), texte(38, 114, "axe A", "", "start"),
+          comparateur(haut[17][0], haut[17][1], haut[17][0], 36, 20),
+          texte(180, 34, "radial, aiguille : t", "", "start"), texte(180, 52, "rayon ± t/2", "valeur", "start"),
+          comparateur(face[5][0], face[5][1], 322, face[5][1], 20),
+          texte(180, 178, "axial : sur toute la face, ± t/2", "valeur"),
+          texte(180, 195, "la zone de largeur t fait varier la cote de ± t/2"),
+        ];
+      },
+    },
+  };
+
+  // Schéma d'une famille de défaut (« forme », « orientation », « position » ou « battement ») :
+  // { hauteur, nom, contenu }, ou null si la famille est inconnue. t : valeur écrite pour la largeur de zone (« t » par défaut).
+  App.dessinDefaut = (famille, { t = "t" } = {}) => {
+    const f = FAMILLES[famille];
+    if (!f) return null;
+    const tl = t === "t" ? "t" : "t = " + t;
+    return { hauteur: 220, nom: f.nom, contenu: f.dessin(tl).join("") + legende(210) };
   };
 
   // ---------- export : SVG autonome (couleurs écrites, fond blanc, traits sombres) et image ----------

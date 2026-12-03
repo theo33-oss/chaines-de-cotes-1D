@@ -8,7 +8,7 @@
   const FORMAT = "chaines-de-cotes-etudes";
   const VERSION = 1; // version du fichier ; schema_version suit le même numéro (absent = 1)
   const MAX_ETUDES = 30, MAX_CARACTERES = 100000, MAX_FICHIER = 3e6, MAX_MAILLONS = 200, MAX_NOM = 60;
-  const CLES_PROBLEME = ["condition", "reglages", "maillons", "condition2", "cartouche"];
+  const CLES_PROBLEME = ["condition", "reglages", "maillons", "condition2", "cartouche", "plan"]; // « plan » : dessin de la vue Libre (facultatif)
 
   // ---------- contrôle des données (aussi pour un fichier importé) ----------
 
@@ -21,14 +21,16 @@
     return Object.keys(x).some((k) => k === "__proto__" || aProto(x[k], profondeur + 1));
   }
 
-  // Problème d'étude (condition, reglages, maillons, condition2, cartouche) copié sans rien d'autre ; null s'il est inutilisable.
+  // Problème d'étude (condition, reglages, maillons, condition2, cartouche, plan) copié sans rien d'autre ; null s'il est inutilisable.
   function nettoyerProbleme(p) {
     if (!objet(p) || !objet(p.condition) || !Array.isArray(p.maillons)) return null;
     if (p.maillons.length < 1 || p.maillons.length > MAX_MAILLONS || !p.maillons.every(objet)) return null;
     if (aProto(p)) return null;
     const copie = {};
     for (const k of CLES_PROBLEME) if (p[k] !== undefined) copie[k] = p[k];
-    const texte = JSON.stringify(copie);
+    if (copie.plan !== undefined && (!objet(copie.plan) || !Array.isArray(copie.plan.points) || !Array.isArray(copie.plan.fleches))) delete copie.plan; // plan illisible : l'étude reste utilisable
+    let texte = JSON.stringify(copie);
+    if (texte.length > MAX_CARACTERES && copie.plan !== undefined) { delete copie.plan; texte = JSON.stringify(copie); } // trop gros avec son plan : sans lui
     return texte.length > MAX_CARACTERES ? null : JSON.parse(texte);
   }
 

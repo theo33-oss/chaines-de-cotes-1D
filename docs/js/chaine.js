@@ -6,9 +6,11 @@
   const { $, nombre, icone } = App;
   let pont = null;
   let vue = null; // vue « Pièces » des maillons (js/piecesetude.js)
+  let libre = null; // vue « Libre » : dessin des maillons à la souris (js/libre.js) ; null si le script manque
   // cartouche et révisions sont reportés tels quels dans le fichier enregistré ; pieces : bloc de la vue « Pièces » (js/piecesetude.js),
-  // hors de la saisie, de l'historique et des révisions. Une étude ouverte remplace tout l'objet.
-  let etude = { cartouche: null, revisions: [], pieces: null };
+  // hors de la saisie, de l'historique et des révisions. plan : bloc de la vue « Libre » (js/libre.js), repris à chaque étude ouverte,
+  // mais son historique à lui (pilePlans) suit celui de l'étude. Une étude ouverte remplace tout l'objet.
+  let etude = { cartouche: null, revisions: [], pieces: null, plan: null };
   let materiaux = [];
   let materiauxCharges = false; // la liste vient du calcul : avant son arrivée, le matériau saisi est gardé tel quel
   let ongletActif = "resultats";
@@ -33,9 +35,31 @@
   // Un maillon y fait référence par « perso:<nom> ». Réduites à 256 px à l'ajout.
   const CLE_IMAGES = "chainecotes.images";
   const PERSO = "perso:";
-  const MAX_IMAGES = 30;
-  const IMAGE_VALIDE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
+  const MAX_IMAGES = 10;
+  const TAILLE_MAX = 200000; // octets, par fichier choisi
+  const AJOUT_IMAGE = "__perso__"; // valeur de l'option « Mon image… » de la liste (jamais enregistrée : la liste revient à l'image d'avant)
+  const IMAGE_VALIDE = /^data:image\/(png|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
   let perso = {};
+  let cibleImage = null; // liste « Image » du maillon qui a demandé « Mon image… » : elle prend l'image choisie
+  // Type réel du fichier d'après ses premiers octets (PNG, JPEG) ou son texte (SVG), jamais d'après son extension ; null si autre chose.
+  async function typeReel(f) {
+    const o = new Uint8Array(await f.slice(0, 8).arrayBuffer());
+    if (o.length >= 4 && o[0] === 0x89 && o[1] === 0x50 && o[2] === 0x4E && o[3] === 0x47) return "image/png";
+    if (o.length >= 3 && o[0] === 0xFF && o[1] === 0xD8 && o[2] === 0xFF) return "image/jpeg";
+    const t = (await f.text()).replace(/^﻿/, "").trimStart();
+    return /^(<svg[\s>]|<\?xml)/i.test(t) && /<svg[\s>]/i.test(t) ? "image/svg+xml" : null;
+  }
+  // Un SVG n'est jamais mis dans la page comme du HTML : seulement en image « data: » (<img>, <image>), où ses scripts ne tournent pas.
+  const lireUrl = (f, type) => new Promise((ok, ko) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => ko(r.error);
+    r.readAsDataURL(new Blob([f], { type }));
+  });
+  function demanderImage(choix) {
+    cibleImage = choix;
+    $("perso-fichier").click();
+  }
   function lirePerso() {
     try {
       const brut = JSON.parse(localStorage.getItem(CLE_IMAGES) || "{}");
@@ -119,6 +143,7 @@
   function optionsImages(courante) {
     const options = [["", "(aucune)"], ...Object.entries(IMAGES), ...Object.keys(perso).map((n) => [PERSO + n, "Mes images : " + n])];
     if (courante && !imageConnue(courante)) options.push([courante, `${estPerso(courante) ? courante.slice(PERSO.length) : courante} (absente de ce navigateur)`]);
+    options.push([AJOUT_IMAGE, "Mon image…"]);
     return options;
   }
 
@@ -144,6 +169,7 @@
     const deux = $("deux-cf").checked;
     const tr = document.createElement("tr");
     tr._extra = m.extra || {}; // champs que la page ne saisit pas (facteur, angle, mesures de l'atelier…) : gardés intacts
+    if (m.idPlan) tr._idPlan = m.idPlan; // repère de la ligne dans le dessin de la vue « Libre » : jamais dans le fichier ni dans le calcul
     const cellules = [
       ["Nom", champ(m.nom, "m-nom")],
       ["Sens (CF1)", liste("m-sens", optionsSens(deux), valeurSens(m.sens, deux))],
@@ -250,6 +276,13 @@
       });
       return b;
     };
+    let precedent = choix.value; // « Mon image… » ouvre le choix du fichier ; la liste garde l'image d'avant tant que rien n'est chargé
+    choix.addEventListener("change", (e) => {
+      if (choix.value !== AJOUT_IMAGE) { precedent = choix.value; return; }
+      e.stopImmediatePropagation();
+      choix.value = precedent;
+      demanderImage(choix);
+    });
     choix.addEventListener("change", montrer);
     angle.addEventListener("input", montrer);
     montrer();
@@ -276,7 +309,7 @@
       return b;
     };
     td.append(
-      agir("Dupliquer", icone("dupliquer"), (l) => l.splice(numero, 0, { ...l[numero - 1], nom: l[numero - 1].nom + " (copie)", extra: { ...l[numero - 1].extra } })),
+      agir("Dupliquer", icone("dupliquer"), (l) => l.splice(numero, 0, { ...l[numero - 1], nom: l[numero - 1].nom + " (copie)", extra: { ...l[numero - 1].extra }, idPlan: undefined })), // la copie n'est pas liée au dessin
       agir("Monter", icone("monter"), (l) => { if (numero > 1) l.splice(numero - 2, 0, ...l.splice(numero - 1, 1)); }),
       agir("Descendre", icone("descendre"), (l) => { if (numero < l.length) l.splice(numero, 0, ...l.splice(numero - 1, 1)); }),
       agir("Supprimer", "✕"),
@@ -285,10 +318,23 @@
     return tr;
   }
 
+  // Une ligne dont le nom commence par « <nom de la ligne précédente non liée> : » est un défaut rattaché à cette pièce
+  // (classe m-lie : léger retrait et trait à gauche). Détection faite à l'affichage : rien n'est gardé dans le fichier d'étude.
+  function marquerLiees() {
+    let piece = "";
+    for (const tr of document.querySelectorAll("#maillons tbody tr")) {
+      const nom = tr.querySelector(".m-nom").value;
+      const liee = piece.trim() !== "" && nom.startsWith(piece + " : ");
+      tr.classList.toggle("m-lie", liee);
+      if (!liee) piece = nom;
+    }
+  }
+
   // deplier : les maillons viennent d'ailleurs (exemple, fichier, collage, « Annuler ») : une colonne masquée qui a une valeur à voir s'ouvre
   function afficherMaillons(maillons, deplier = false) {
     const lignes = maillons.map((m, i) => ligneMaillon(m, i + 1));
     document.querySelector("#maillons tbody").replaceChildren(...lignes);
+    marquerLiees();
     if (pont) for (const tr of lignes) if (tr.querySelector(".m-iso").value.trim()) appliquerIso(tr); // les écarts suivent la désignation
     if (deplier) deplierColonnes(maillons);
   }
@@ -373,6 +419,7 @@
       image: tr.querySelector(".m-image").value,
       imageAngle: tr.querySelector(".m-angle").value,
       extra: extraLigne(tr),
+      idPlan: tr._idPlan, // suit la ligne d'un affichage à l'autre (supprimer, monter, coller…) ; lireCommun ne le reprend pas
     }));
   }
 
@@ -674,15 +721,17 @@
 
   async function copierLien() {
     try {
-      const base = lireCommun(), pieces = vue.pourFichier();
-      let lien = await lienDe(pieces ? { ...base, pieces } : base), sansPieces = false;
-      if (pieces && lien.length > LIEN_MAX) { lien = await lienDe(base); sansPieces = true; } // lien trop long avec les pièces : l'étude seule
+      const base = lireCommun(), pieces = vue.pourFichier(), plan = libre ? libre.pourFichier() : null;
+      const blocs = { ...(pieces ? { pieces } : {}), ...(plan ? { plan } : {}) };
+      let lien = await lienDe({ ...base, ...blocs }), sansPieces = false, sansPlan = false;
+      if (plan && lien.length > LIEN_MAX) { delete blocs.plan; sansPlan = true; lien = await lienDe({ ...base, ...blocs }); } // lien trop long avec le plan : sans lui d'abord
+      if (pieces && lien.length > LIEN_MAX) { lien = await lienDe(base); sansPieces = true; } // encore trop long avec les pièces : l'étude seule
       if (lien.length > LIEN_MAX) return messageFichier("avertissement", "Étude trop grande pour un lien : utilisez « Enregistrer l'étude » et envoyez le fichier.");
       const ecartees = pieces ? "" : piecesEcartees();
       const copie = await App.copier(lien);
       App.confirmer($("copier-lien"), copie, "Lien copié", "Copie impossible", copie ? "Lien copié : collez-le dans un message." : "Copie refusée par le navigateur.");
-      messageFichier(copie ? (sansPieces || ecartees ? "avertissement" : "succes") : "erreur", copie
-        ? "Lien copié : collez-le dans un message. Il contient l'étude, rien n'est envoyé sur Internet." + (sansPieces ? " Les pièces en sont omises (lien trop long) : elles partent avec « Enregistrer l'étude »." : "") + (ecartees ? " " + ecartees : "")
+      messageFichier(copie ? (sansPieces || sansPlan || ecartees ? "avertissement" : "succes") : "erreur", copie
+        ? "Lien copié : collez-le dans un message. Il contient l'étude, rien n'est envoyé sur Internet." + (sansPieces ? " Les pièces en sont omises (lien trop long) : elles partent avec « Enregistrer l'étude »." : "") + (sansPlan ? " Le dessin libre en est omis (lien trop long) : il part avec « Enregistrer l'étude »." : "") + (ecartees ? " " + ecartees : "")
         : "Copie impossible : le navigateur l'a refusée.");
     } catch (e) { messageFichier("erreur", "Lien impossible : " + e.message); }
   }
@@ -695,8 +744,9 @@
       const octets = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
       const p = JSON.parse(await lireLimite(new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw"))));
       if (!p || !Array.isArray(p.maillons) || p.maillons.length > 200) throw new Error("contenu inattendu");
-      etude = { cartouche: p.cartouche || null, revisions: [], pieces: p.pieces || null };
+      etude = { cartouche: p.cartouche || null, revisions: [], pieces: p.pieces || null, plan: null };
       poserProbleme(p);
+      poserPlan(p.plan);
       $("resultats").hidden = true;
       apercu();
       messageFichier("succes", "Étude ouverte depuis un lien. Cliquez sur Calculer.");
@@ -805,6 +855,9 @@
       $(id).setAttribute("aria-pressed", String(actif));
     }
     vue.permettre(deux);
+    if (libre) libre.permettre(deux);
+    if (deux && libreActif) { libreActif = false; majGuide(); } // « Libre » ne gère qu'une cote condition : retour à l'affichage Expert
+    else majBoutonLibre();
     t.classList.toggle("cf2", deux);
     $("cf2-champs").hidden = !deux;
     $("cf-choix").hidden = !deux;
@@ -820,11 +873,146 @@
     minuterie = setTimeout(apercu, 350);
   }
 
+  // ---------- vue « Libre » : repères des lignes du tableau et plan (js/libre.js) ----------
+
+  const lignesTableau = () => [...document.querySelectorAll("#maillons tbody tr")];
+  const ligneDePlan = (id) => lignesTableau().find((tr) => tr._idPlan === id) || null;
+  let compteurPlan = 0;
+  // Repère de la ligne dans le dessin (« L1 », « L2 »…) : donné au premier besoin, jamais réutilisé dans cette page.
+  function reperer(tr) {
+    if (!tr._idPlan) {
+      let id;
+      do id = "L" + ++compteurPlan; while (ligneDePlan(id));
+      tr._idPlan = id;
+    }
+    return tr._idPlan;
+  }
+  // État du dessin pour l'historique : le plan lu par la vue, et le repère de chaque ligne du tableau.
+  const etatPlan = () => ({ plan: libre ? JSON.stringify(libre.lire() ?? null) : "", ids: lignesTableau().map((tr) => tr._idPlan || "") });
+  // Étude remplacée : son plan (ou aucun) est confié à la vue, une fois les lignes affichées.
+  function poserPlan(plan) {
+    etude.plan = plan || null;
+    if (!libre) return;
+    libre.reprise(etude.plan);
+    if (etude.plan && libreDispo()) basculerMode("libre"); // une étude qui a un plan s'ouvre dans la vue Libre (reprise ne l'active pas)
+  }
+
+  // Accès de la vue « Libre » à l'étude : les lignes de la chaîne active (repère `id` : propriété tr._idPlan, qui reste sur la ligne
+  // quand le tableau est réaffiché), la cote condition, l'historique et les messages. Les champs des lignes sont du texte, tel que saisi
+  // (« 12,5 », vide possible) ; seule la cote condition donne des nombres (null : limite absente ou illisible).
+  function etudeLibre() {
+    const num = (v) => { const n = nombre(v); return typeof n === "number" ? n : null; };
+    const poser = (tr, classe, valeur) => { // écrit dans le vrai champ, comme une saisie (« input » puis « change ») ; faux : rien n'a changé
+      const el = tr.querySelector("." + classe), texte = valeur === null || valeur === undefined ? "" : String(valeur);
+      if (el.value === texte) return false;
+      el.value = texte;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    };
+    // Le dessin lit le tableau tout de suite après chaque écriture : « etudechange » part sans attendre. L'aperçu (calcul, historique)
+    // suit la pause de saisie habituelle (350 ms), ce qui regroupe les écritures d'un glissement ; la vue enregistre l'étape avec memoriser().
+    const signaler = () => document.dispatchEvent(new Event("etudechange"));
+    return {
+      lignes() {
+        const k = cfActive(), tous = lignesTableau(), lues = lireMaillons();
+        return indicesCF(k).map((rang) => {
+          const m = lues[rang], tr = tous[rang];
+          return {
+            id: reperer(tr), rang, nom: m.nom, sens: valeurSens(k === 2 ? m.sens2 : m.sens, false), cote: m.cote,
+            angle: tr.querySelector(".m-incl").value, es: m.es, ei: m.ei, iso: m.iso.trim(), loi: m.loi,
+          };
+        });
+      },
+      creerLigne({ nom = "", sens = "+", cote = "", angle = 0 } = {}) {
+        const a = num(angle) ?? 0, plus = sens === "-" ? "-" : "+";
+        const ligne = { ...MAILLON_VIDE, nom, sens: plus, sens2: plus, cote: cote === null ? "" : String(cote), extra: a !== 0 ? { angle: a } : {} };
+        afficherMaillons([...lireMaillons(), ligne]);
+        const nouvelle = lignesTableau().at(-1);
+        const id = reperer(nouvelle);
+        if (a !== 0) deplierColonnes([ligne]); // la colonne « Angle et levier » s'ouvre si un angle est posé
+        apercuDiffere();
+        signaler();
+        return id;
+      },
+      ecrireLigne(id, partiels = {}) {
+        const tr = ligneDePlan(id);
+        if (!tr) return false;
+        let change = false;
+        for (const [cle, classe] of [["nom", "m-nom"], ["sens", "m-sens"], ["cote", "m-cote"], ["loi", "m-loi"], ["angle", "m-incl"], ["es", "m-es"], ["ei", "m-ei"]]) {
+          if (partiels[cle] !== undefined && poser(tr, classe, partiels[cle])) change = true;
+        }
+        if (partiels.iso !== undefined && poser(tr, "m-iso", partiels.iso)) change = true; // en dernier : la désignation recalcule ES et EI
+        if (partiels.angle !== undefined && num(partiels.angle)) deplierColonnes([{ es: "", ei: "", extra: { angle: partiels.angle } }]);
+        if (change) signaler();
+        return change;
+      },
+      supprimerLigne(id) {
+        const tr = ligneDePlan(id);
+        if (!tr) return;
+        supprimerMaillon(lignesTableau().indexOf(tr) + 1);
+        signaler();
+      },
+      // Plusieurs lignes d'un coup (suppression d'un point et de ses flèches) : ni étape d'historique ni message « Annuler » par ligne ;
+      // la vue enregistre une seule étape ensuite, avec memoriser(). Renvoie le nombre de lignes retirées.
+      supprimerLignes(ids) {
+        const tous = lignesTableau();
+        const rangs = new Set((Array.isArray(ids) ? ids : []).map((id) => tous.indexOf(ligneDePlan(id))).filter((i) => i >= 0));
+        if (!rangs.size) return 0;
+        afficherMaillons(lireMaillons().filter((_, i) => !rangs.has(i)));
+        apercuDiffere();
+        signaler();
+        return rangs.size;
+      },
+      montrerLigne(id) {
+        const tr = ligneDePlan(id);
+        if (!tr) return;
+        const bandeau = tr.closest("details");
+        if (bandeau) bandeau.open = true;
+        tr.scrollIntoView({ behavior: "smooth", block: "center" });
+        tr.style.outline = "2px solid var(--accent)"; // surlignage temporaire de la ligne
+        tr.style.outlineOffset = "-2px";
+        setTimeout(() => { tr.style.outline = ""; tr.style.outlineOffset = ""; }, 1600);
+      },
+      lierLigne(rang) {
+        const tr = lignesTableau()[rang];
+        return tr ? reperer(tr) : null;
+      },
+      condition: () => ({ nom: $("c-nom").value, jmin: num($("c-jmin").value), jmax: num($("c-jmax").value), jminTexte: $("c-jmin").value, jmaxTexte: $("c-jmax").value }),
+      // Écrit nom, Jmin et/ou Jmax (ceux qui sont donnés) dans les vrais champs de la cote condition, comme une saisie ; faux : rien n'a changé.
+      poserCondition({ nom, jmin, jmax } = {}) {
+        let change = false;
+        for (const [valeur, id] of [[nom, "c-nom"], [jmin, "c-jmin"], [jmax, "c-jmax"]]) {
+          if (valeur === undefined) continue;
+          const el = $(id), t = valeur === null ? "" : String(valeur);
+          if (el.value === t) continue;
+          el.value = t;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          change = true;
+        }
+        if (change) signaler();
+        return change;
+      },
+      montrerCondition() {
+        const champ = $("c-nom"), bandeau = champ.closest("details");
+        if (bandeau) bandeau.open = true;
+        champ.scrollIntoView({ behavior: "smooth", block: "center" });
+        champ.focus({ preventScroll: true });
+      },
+      memoriser: () => memoriser(),
+      message: (texte, niveau = "succes") => messageFichier(niveau === "info" ? "succes" : niveau, texte),
+      apercu: () => apercu(),
+    };
+  }
+
   // ---------- historique : Ctrl+Z / Ctrl+Y sur toute l'étude (ajout, suppression, exemple chargé, saisie) ----------
 
   const pile = []; // instantanés de l'étude (texte JSON) ; position = instantané affiché
   const pileRevisions = []; // révisions de l'étude de chaque instantané (elles ne sont pas dans la saisie)
+  const pilePlans = []; // dessin de la vue « Libre » (et repères des lignes) de chaque instantané : un seul Ctrl+Z annule dessin et ligne ensemble
   const CLE_REVISIONS = "chainecotes.revisions"; // révisions de la dernière étude, reprises avec elle
+  const CLE_PLAN = "chainecotes.plan"; // plan de la vue « Libre » de la dernière étude, repris avec elle
   const memesRevisions = (a, b) => a === b || (a?.length === 0 && b?.length === 0);
   let position = -1;
   let restauration = false;
@@ -838,8 +1026,15 @@
       localStorage.removeItem(CLE_REVISIONS); // d'abord : jamais les révisions d'une autre étude
       if (etude.revisions.length) localStorage.setItem(CLE_REVISIONS, JSON.stringify(etude.revisions));
     } catch (e) { garde = false; }
+    try { // plan de la vue « Libre » : d'abord retiré, jamais celui d'une autre étude ; un refus du navigateur ne change pas la mention
+      localStorage.removeItem(CLE_PLAN);
+      const plan = libre && libre.pourFichier();
+      if (plan) localStorage.setItem(CLE_PLAN, JSON.stringify(plan));
+    } catch (e) { /* sans mémoire ou plan trop gros : il part avec le fichier */ }
     $("etude-gardee").hidden = !garde;
   }
+
+  const planGarde = () => { try { return JSON.parse(localStorage.getItem(CLE_PLAN) || "null"); } catch (e) { return null; } };
 
   // Suppression d'un maillon : un message propose « Annuler » (l'annulation de l'historique) tant que l'étude n'a pas changé.
   let suppression = null; // { etat : étude juste après la suppression, fermer : referme le message }
@@ -877,12 +1072,18 @@
     if (restauration) return;
     const instantane = JSON.stringify(lireCommun());
     marquerAncien(instantane);
-    if (instantane === pile[position] && memesRevisions(etude.revisions, pileRevisions[position])) return;
+    const dessin = etatPlan();
+    if (instantane === pile[position] && memesRevisions(etude.revisions, pileRevisions[position]) && dessin.plan === pilePlans[position]?.plan) {
+      pilePlans[position] = dessin; // même état : seuls les repères de lignes ont pu s'ajouter, ils sont gardés sans nouvelle entrée
+      return;
+    }
     pile.splice(position + 1);
     pileRevisions.splice(position + 1);
+    pilePlans.splice(position + 1);
     pile.push(instantane);
     pileRevisions.push(etude.revisions);
-    if (pile.length > MAX_HISTORIQUE) { pile.shift(); pileRevisions.shift(); }
+    pilePlans.push(dessin);
+    if (pile.length > MAX_HISTORIQUE) { pile.shift(); pileRevisions.shift(); pilePlans.shift(); }
     garderEtude(instantane);
     position = pile.length - 1;
     majHistorique();
@@ -898,8 +1099,13 @@
     restauration = true;
     try {
       const retrouve = JSON.parse(pile[position]);
-      etude = { cartouche: retrouve.cartouche || null, revisions: pileRevisions[position], pieces: etude.pieces }; // sans le cartouche, « Annuler » resterait bloqué ; les pièces ne sont pas dans l'historique
+      etude = { cartouche: retrouve.cartouche || null, revisions: pileRevisions[position], pieces: etude.pieces, plan: etude.plan }; // sans le cartouche, « Annuler » resterait bloqué ; les pièces ne sont pas dans l'historique
       poserProbleme(retrouve);
+      if (libre && pilePlans[position]) { // le dessin et les repères de ses lignes reviennent avec le tableau
+        const { plan, ids } = pilePlans[position];
+        lignesTableau().forEach((tr, i) => { tr._idPlan = ids[i] || undefined; });
+        libre.poser(JSON.parse(plan));
+      }
       $("representation").checked = garder;
       colonnesThermiques();
       $("resultats").hidden = true; // les résultats affichés ne sont plus ceux de l'étude
@@ -922,7 +1128,11 @@
   }
 
   // Demande d'aperçu d'une chaîne au calcul : sa réponse, ou { exception } si l'appel a échoué.
-  const demandeApercu = (probleme) => pont.apercu(JSON.stringify(probleme)).then((t) => JSON.parse(t)).catch((e) => ({ exception: e }));
+  // echelle : flèches du schéma proportionnelles aux cotes (vrai) ou « schéma lisible » (faux), choix gardé dans ce navigateur
+  const CLE_ECHELLE = "chainecotes.echelle";
+  let echelle = true;
+  try { echelle = localStorage.getItem(CLE_ECHELLE) !== "0"; } catch (e) { /* sans mémoire */ }
+  const demandeApercu = (probleme) => pont.apercu(JSON.stringify(probleme), echelle).then((t) => JSON.parse(t)).catch((e) => ({ exception: e }));
 
   // Aperçu d'une chaîne : verdict du pire des cas, schéma (avec silhouettes si demandé). Renvoie la réponse du pont, ou null.
   function apercuUne(r, lignes, ids) {
@@ -949,8 +1159,12 @@
   function apercu() {
     memoriser();
     vue.suivre(); // la vue « Pièces » se raccorde à l'étude (exemple, fichier, « Annuler »)
+    if (libre) libre.suivre(); // la vue « Libre » aussi : lignes ajoutées, retirées ou changées dans le tableau
     document.dispatchEvent(new Event("etudechange")); // le dossier de validation déjà généré se signale comme ancien
     majResumes();
+    return lancerApercu();
+  }
+  function lancerApercu() { // l'étude n'a pas changé (bouton « Schéma lisible ») : seul le dessin est redemandé
     if (apercuEnCours) {
       apercuARefaire = true;
       return apercuEnCours;
@@ -1264,6 +1478,12 @@
     ["Dossier", "Complétez le cartouche, puis enregistrez le dossier et l'étude."],
   ];
   const guide = { actif: false, etape: 0 };
+  // Mode « Libre » : la disposition Expert, avec le dessin des maillons (zone #libre-zone) ; jamais en même temps que le parcours guidé.
+  // Comme le mode guidé, il n'est gardé qu'en mémoire (l'adresse de la page est celle du mode Expert).
+  let libreActif = false;
+  const libreDispo = () => Boolean(libre) && !$("deux-cf").checked;
+  const majBoutonLibre = () => { for (const b of document.querySelectorAll('#menu .modes button[data-mode="libre"]')) b.disabled = !libreDispo(); };
+  const modeCourant = () => (guide.actif ? "guide" : libreActif ? "libre" : "expert");
   const visitees = new Set(); // étapes déjà ouvertes dans cette étude
   let maillonsValides = false; // d'après les contrôles du dernier aperçu
 
@@ -1326,8 +1546,13 @@
     suivant.disabled = guide.etape === ETAPES.length - 1;
     // au clavier, au bout du parcours : le focus passe à l'autre bouton au lieu de se perdre
     if ((focus === precedent || focus === suivant) && focus.disabled) (focus === precedent ? suivant : precedent).focus({ preventScroll: true });
-    // l'interrupteur « Guidé / Expert » de la barre collante suit le mode
-    for (const b of document.querySelectorAll("#menu .modes button")) b.setAttribute("aria-pressed", String((b.dataset.mode === "guide") === guide.actif));
+    // la zone du dessin n'est montrée qu'en mode Libre (« Pièces » et « Libre » ne se partagent pas la zone des maillons)
+    if (libreActif && vue.active()) vue.basculer(false);
+    page.classList.toggle("libre", libreActif);
+    if (libre) { if (libreActif) libre.activer(); else libre.desactiver(); } // la vue montre ou cache elle-même sa zone
+    // l'interrupteur « Guidé / Libre / Expert » de la barre collante suit le mode
+    for (const b of document.querySelectorAll("#menu .modes button")) b.setAttribute("aria-pressed", String(b.dataset.mode === modeCourant()));
+    majBoutonLibre();
     majEtapes();
   }
 
@@ -1343,25 +1568,35 @@
     App.noterAdresse();
     if (actif && etape === 0) visitees.clear(); // nouveau parcours
     guide.actif = actif;
+    if (actif) libreActif = false; // « Expert » (actif faux) laisse le mode Libre comme il est
     guide.etape = etape;
     majGuide();
   }
 
   // Interrupteur de la barre collante : change de mode sans revenir à la première étape.
-  function basculerMode(actif) {
-    if (guide.actif === actif) return;
+  // mode : "guide", "expert" ou "libre" ; l'ancien appel avec un booléen reste admis (vrai : guidé, faux : expert).
+  function basculerMode(mode) {
+    const cible = mode === true ? "guide" : mode === false ? "expert" : mode;
+    if (!["guide", "expert", "libre"].includes(cible) || cible === modeCourant()) return;
+    if (cible === "libre" && !libreDispo()) {
+      messageFichier("avertissement", libre ? "Le mode Libre ne gère qu'une cote condition : décochez « Deux cotes condition » (étape 2) pour l'utiliser." : "Le mode Libre n'est pas disponible : le script du dessin n'est pas chargé.");
+      return;
+    }
     App.noterAdresse();
-    guide.actif = actif;
-    if (actif) allerEtape(guide.etape);
+    guide.actif = cible === "guide";
+    libreActif = cible === "libre";
+    if (guide.actif) allerEtape(guide.etape);
     else { majGuide(); window.scrollTo(0, 0); }
   }
 
   // Adresse « #/etude » (i = null) ou « #/etude/etape-n » (ouverture, « Précédent », « Suivant ») : remet le mode et l'étape.
   // Le calcul de l'étape 4 n'est refait que si le résultat manque ou date, après le premier aperçu.
+  // « #/etude » désigne les modes Expert et Libre (même disposition) : le mode Libre en cours est gardé.
   function ouvrirEtape(i) {
-    if (i === null) return basculerMode(false);
+    if (i === null) return libreActif ? undefined : basculerMode("expert");
     if (guide.actif && guide.etape === i) return;
     guide.actif = true;
+    libreActif = false;
     guide.etape = i;
     majGuide();
     window.scrollTo(0, 0);
@@ -1380,8 +1615,9 @@
         else if (!m.erreur && m.chaines && m.chaines.length === 2) {
           const f = JSON.parse(await pont.cfFusionner(JSON.stringify({ chaines: m.chaines })));
           if (f.erreur) return messageFichier("erreur", f.erreur);
-          etude = { cartouche: f.commun.cartouche || null, revisions: [] };
+          etude = { cartouche: f.commun.cartouche || null, revisions: [], plan: null };
           poserProbleme(f.commun);
+          poserPlan(null);
           $("resultats").hidden = true;
           App.message($("erreur"), "erreur", "");
           messageFichier(f.avertissement ? "avertissement" : "succes", `Mécanisme « ${fichier.name} » ouvert comme étude à deux cotes condition. ${f.avertissement}`.trim());
@@ -1397,11 +1633,12 @@
       messageFichier("erreur", o.erreur);
       return;
     }
-    etude = { cartouche: o.probleme.cartouche || null, revisions: o.revisions || [], pieces: o.probleme.pieces || null };
+    etude = { cartouche: o.probleme.cartouche || null, revisions: o.revisions || [], pieces: o.probleme.pieces || null, plan: null };
     poserProbleme(o.probleme);
+    poserPlan(o.probleme.plan);
     $("resultats").hidden = true;
     App.message($("erreur"), "erreur", "");
-    messageFichier("succes", `Étude « ${fichier.name} » ouverte : ${o.probleme.maillons.length} maillon(s)${o.probleme.pieces ? ", avec ses pièces" : ""}. Cliquez sur Calculer.`);
+    messageFichier("succes", `Étude « ${fichier.name} » ouverte : ${o.probleme.maillons.length} maillon(s)${o.probleme.pieces ? ", avec ses pièces" : ""}${o.probleme.plan ? ", avec son dessin libre" : ""}. Cliquez sur Calculer.`);
     apercu();
   }
 
@@ -1424,21 +1661,29 @@
         return;
       }
       const probleme = chaineCF(c, cfActive());
-      let pieces = vue.pourFichier(), refus = "";
-      const ecrire = async () => JSON.parse(await pont.sauver(JSON.stringify(pieces ? { ...probleme, pieces } : probleme), JSON.stringify(revisions))); // bloc facultatif : sans pièces saisies, le fichier est celui d'avant
-      let r = await ecrire();
-      if (r.erreur && pieces) { // pièces refusées (nom trop long, trop de cotes…) : l'étude part seule, sans tout perdre
-        refus = String(r.erreur).replace(/\.\s*$/, "");
-        pieces = null;
-        r = await ecrire();
+      const pieces = vue.pourFichier(), plan = libre ? libre.pourFichier() : null;
+      // blocs facultatifs : sans pièces ni plan saisis, le fichier est celui d'avant
+      const ecrire = async (p, pl) => JSON.parse(await pont.sauver(JSON.stringify({ ...probleme, ...(p ? { pieces: p } : {}), ...(pl ? { plan: pl } : {}) }), JSON.stringify(revisions)));
+      // blocs refusés (nom trop long, trop de cotes…) : l'étude part avec ce qui passe, sans tout perdre
+      const essais = [[pieces, plan]];
+      if (plan) essais.push([pieces, null]);
+      if (pieces) essais.push([null, plan]);
+      if (pieces && plan) essais.push([null, null]);
+      let r, premiereErreur = "", gardePieces = pieces, gardePlan = plan;
+      for (const [p, pl] of essais) {
+        r = await ecrire(p, pl);
+        if (!r.erreur) { gardePieces = p; gardePlan = pl; break; }
+        premiereErreur ||= r.erreur;
       }
+      const refus = !r.erreur && (gardePieces !== pieces || gardePlan !== plan) ? String(premiereErreur).replace(/\.\s*$/, "") : "";
+      const refuses = pieces && !gardePieces ? (plan && !gardePlan ? "pièces et dessin libre non enregistrés" : "pièces non enregistrées") : "dessin libre non enregistré";
       if (r.erreur) {
         messageFichier("erreur", "Enregistrement impossible : " + r.erreur);
         return;
       }
       App.telecharger(nom + ".json", r.contenu);
       const perdues = refus ? "" : pieces ? "" : piecesEcartees();
-      messageFichier(refus || perdues ? "avertissement" : "succes", `Étude enregistrée : ${nom}.json (dossier des téléchargements)${pieces ? ", pièces comprises" : ""}${refus ? `, pièces non enregistrées : ${refus}` : ""}.${perdues ? " " + perdues : ""}`);
+      messageFichier(refus || perdues ? "avertissement" : "succes", `Étude enregistrée : ${nom}.json (dossier des téléchargements)${gardePieces ? ", pièces comprises" : ""}${gardePlan ? ", dessin libre compris" : ""}${refus ? `, ${refuses} : ${refus}` : ""}.${perdues ? " " + perdues : ""}`);
     } catch (e) {
       messageFichier("erreur", "Enregistrement impossible : " + e);
     }
@@ -1454,6 +1699,9 @@
         return [$("c-nom").value, limite("c-jmin", -1e18), limite("c-jmax", 1e18)];
       },
     });
+    // « Libre » ne partage pas la zone des maillons avec « Pièces » : ouvrir les pièces rend la main au mode Expert
+    $("voir-pieces").addEventListener("click", () => { if (libreActif && vue.active()) { libreActif = false; majGuide(); } });
+    if (App.vueLibre) libre = App.vueLibre(etudeLibre());
     let exemples = [];
     const choix = $("exemple");
     const casDeBase = () => Object.assign(document.createElement("option"), { value: "", textContent: "Cas de base : 6 cotes (modifiable)" });
@@ -1482,14 +1730,15 @@
     $("charger").addEventListener("click", async () => {
       const mien = ++jetonExemple;
       if (!choix.value) { // retour au cas de base, sans le cartouche ni les révisions de l'étude quittée
-        etude = { cartouche: null, revisions: [] };
-        return poserProbleme(CAS_DE_BASE), $("resultats").hidden = true, apercu();
+        etude = { cartouche: null, revisions: [], plan: null };
+        return poserProbleme(CAS_DE_BASE), poserPlan(null), $("resultats").hidden = true, apercu();
       }
       let probleme;
       try { probleme = JSON.parse(await pont.charger(choix.value)); } catch (e) { return messageFichier("erreur", "Exemple illisible : " + e); }
       if (mien !== jetonExemple) return; // un autre chargement a été demandé entre-temps
-      etude = { cartouche: null, revisions: [] };
+      etude = { cartouche: null, revisions: [], plan: null };
       poserProbleme(probleme);
+      poserPlan(null);
       $("resultats").hidden = true;
       App.message($("erreur"), "erreur", "");
       messageFichier("info", "");
@@ -1648,27 +1897,33 @@
     // images personnelles (restent dans ce navigateur)
     lirePerso();
     const direImage = (niveau, texte) => App.message($("perso-message"), niveau, texte);
-    const reduire = async (fichier) => {
+    const reduire = async (fichier, type) => {
       const bmp = await createImageBitmap(fichier);
       const k = Math.min(1, 256 / Math.max(bmp.width, bmp.height));
       const c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(bmp.width * k));
       c.height = Math.max(1, Math.round(bmp.height * k));
       c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-      return c.toDataURL(fichier.type === "image/jpeg" ? "image/jpeg" : "image/png", 0.85);
+      return c.toDataURL(type, 0.85);
     };
-    $("perso-ajouter").addEventListener("click", () => $("perso-fichier").click());
+    $("perso-ajouter").addEventListener("click", () => { cibleImage = null; $("perso-fichier").click(); });
     $("perso-fichier").addEventListener("change", async (e) => {
       const avant = { ...perso };
-      let ajoutees = 0;
+      const cible = cibleImage, ligne = cible?.closest("tr");
+      const rang = ligne ? [...document.querySelectorAll("#maillons tbody tr")].indexOf(ligne) : -1;
+      cibleImage = null;
+      let ajoutees = 0, derniere = null;
       for (const f of e.target.files) {
-        if (!["image/png", "image/jpeg", "image/webp"].includes(f.type)) { direImage("avertissement", `« ${f.name} » n'est pas une image PNG, JPG ou WebP : ignorée.`); continue; }
-        if (Object.keys(perso).length >= MAX_IMAGES) { direImage("avertissement", `Limite de ${MAX_IMAGES} images atteinte.`); break; }
+        if (f.size > TAILLE_MAX) { direImage("avertissement", `« ${f.name} » pèse plus de ${TAILLE_MAX / 1000} Ko : image refusée. Réduisez-la ou exportez-la en plus petit.`); continue; }
+        const type = f.size ? await typeReel(f) : null;
+        if (!type) { direImage("avertissement", `« ${f.name} » n'est pas une image PNG, JPEG ou SVG valable : refusée.`); continue; }
+        if (Object.keys(perso).length >= MAX_IMAGES) { direImage("avertissement", `Limite de ${MAX_IMAGES} images atteinte : retirez-en avant d'en ajouter.`); break; }
         try {
           let nom = f.name.replace(/\.[^.]+$/, "").trim().slice(0, 40) || "image", i = 2;
           const base = nom;
           while (Object.hasOwn(perso, nom)) nom = `${base} (${i++})`;
-          perso[nom] = await reduire(f);
+          perso[nom] = type === "image/svg+xml" ? await lireUrl(f, type) : await reduire(f, type);
+          derniere = nom;
           ajoutees++;
         } catch (err) { direImage("erreur", `Lecture impossible de « ${f.name} ».`); }
       }
@@ -1676,17 +1931,24 @@
       if (!ajoutees) return;
       if (!garderPerso()) {
         perso = avant;
-        direImage("erreur", "Le navigateur n'a pas de place pour garder ces images : effacez-en d'abord.");
+        direImage("erreur", "Le navigateur n'a pas de place pour garder ces images : retirez-en d'abord.");
         return;
       }
       direImage("succes", `${ajoutees} image(s) ajoutée(s) : choisissez-les dans la liste « Image » de chaque maillon.`);
       afficherMaillons(lireMaillons());
+      const choisie = rang >= 0 ? document.querySelectorAll("#maillons tbody tr")[rang]?.querySelector(".m-image") : null;
+      if (choisie && derniere) { // « Mon image… » : la liste du maillon prend l'image chargée
+        choisie.value = PERSO + derniere;
+        choisie.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       apercu();
     });
     $("perso-effacer").addEventListener("click", () => {
+      if (!Object.keys(perso).length) { direImage("info", "Aucune image personnelle à retirer."); return; }
+      if (!confirm("Retirer toutes vos images de ce navigateur ? Les maillons qui les utilisent perdront leur image.")) return;
       perso = {};
       try { localStorage.removeItem(CLE_IMAGES); } catch (err) { /* rien à effacer */ }
-      direImage("info", "Mes images effacées de ce navigateur.");
+      direImage("info", "Mes images retirées de ce navigateur.");
       afficherMaillons(lireMaillons());
       apercu();
     });
@@ -1732,7 +1994,19 @@
     const basculer = (id) => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event("change", { bubbles: true })); };
     $("col-ecarts").addEventListener("click", () => { colonnes.ecarts = !colonnes.ecarts; colonnesThermiques(); gardeColonnes(); });
     $("col-loi").addEventListener("click", () => { colonnes.loi = !colonnes.loi; colonnesThermiques(); gardeColonnes(); });
-    $("col-levier").addEventListener("click", () => { colonnes.levier = !colonnes.levier; colonnesThermiques(); gardeColonnes(); });
+    $("col-levier").addEventListener("click", () => {
+      colonnes.levier = !colonnes.levier;
+      if (!colonnes.levier) { // colonne retirée : les angles sont remis à zéro (le facteur est gardé : un défaut géométrique en dépend)
+        for (const a of document.querySelectorAll("#maillons .m-incl")) {
+          if (a.value === "") continue;
+          a.value = "";
+          a.dispatchEvent(new Event("input", { bubbles: true }));
+          a.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      colonnesThermiques();
+      gardeColonnes();
+    });
     App.projection.monter($("levier-aide")); // schéma et explication de la projection (js/projection.js)
     App.defautGeo.monter($("defaut-geo"), pont, $("ajouter-geo")); // formulaire « défaut géométrique » (js/defautgeo.js)
     App.importMaillons.monter($("import-csv"), pont, $("importer-csv")); // « Importer un CSV » (js/importmaillons.js)
@@ -1740,6 +2014,15 @@
     $("col-image").addEventListener("click", () => basculer("representation"));
     $("col-cf2").addEventListener("click", () => basculer("deux-cf"));
     $("page-analyser").addEventListener("input", apercuDiffere);
+    $("maillons").addEventListener("input", (e) => { if (e.target.classList.contains("m-nom")) marquerLiees(); }); // le lien d'un défaut suit son nom
+    const boutonEchelle = $("echelle");
+    boutonEchelle.setAttribute("aria-pressed", String(!echelle));
+    boutonEchelle.addEventListener("click", () => {
+      echelle = !echelle;
+      boutonEchelle.setAttribute("aria-pressed", String(!echelle));
+      try { localStorage.setItem(CLE_ECHELLE, echelle ? "1" : "0"); } catch (e) { /* sans mémoire */ }
+      lancerApercu();
+    });
     $("page-analyser").addEventListener("change", apercuDiffere);
     // collage de cellules d'un tableur dans le tableau des maillons
     $("maillons").addEventListener("paste", async (e) => {
@@ -1855,9 +2138,10 @@
       if (gardee) {
         let revisions = [];
         try { revisions = JSON.parse(localStorage.getItem(CLE_REVISIONS) || "[]"); } catch (e2) { /* illisibles : sans elles */ }
-        etude = { cartouche: gardee.cartouche || null, revisions: Array.isArray(revisions) ? revisions : [], pieces: null };
+        etude = { cartouche: gardee.cartouche || null, revisions: Array.isArray(revisions) ? revisions : [], pieces: null, plan: null };
         poserProbleme(gardee);
         etude.pieces = vue.reprise(); // les pièces saisies pour cette étude, gardées avec elle dans ce navigateur
+        poserPlan(planGarde()); // de même pour le plan de la vue « Libre »
         messageFichier("info", "Dernière étude reprise (gardée dans ce navigateur). Pour repartir du cas de base : choisissez « Cas de base » dans la liste, puis « Charger cet exemple ».");
         reprise = true;
       }
@@ -1879,7 +2163,8 @@
     calculer, // le bouton « Calculer » de la barre collante
     majBoutonsCalcul, // ce bouton est refait avec la barre : il reprend l'état du calcul en cours
     guide: modeGuide, // modeGuide(true, 0) : parcours guidé à l'étape 1 ; modeGuide(false) : mode expert
-    basculerMode,
+    basculerMode, // basculerMode("guide" | "expert" | "libre") ; un booléen est admis (vrai : guidé, faux : expert)
+    libreDispo, // le mode Libre peut être choisi : script chargé et une seule cote condition
     etape: () => (guide.actif ? guide.etape : null), // pour l'adresse de la page
     ouvrirEtape,
     // saut vers un bloc : en mode guidé, l'étape qui le contient s'ouvre
@@ -1890,8 +2175,9 @@
     ouvrirFichier: () => $("fichier").click(),
     // Remplace l'étude par un problème (dict du pont) et lance le calcul.
     charger(probleme) {
-      etude = { cartouche: null, revisions: [] };
+      etude = { cartouche: null, revisions: [], plan: null };
       poserProbleme(probleme);
+      poserPlan(null);
       $("resultats").hidden = true;
       App.message($("erreur"), "erreur", "");
       messageFichier("info", "");
@@ -1904,11 +2190,38 @@
       $("resultats").hidden = true;
       apercu();
     },
+    // Pièces de la chaîne active : { rang (ligne du tableau, à partir de 0), nom, sens ("+" ou "-"), es, ei (écarts saisis, texte) }, pour
+    // « Ajouter un défaut géométrique » (es − ei = IT de la pièce, pour la phrase « IT effectif »).
+    pieces() {
+      const lignes = lireMaillons(), k = cfActive();
+      return indicesCF(k).map((rang) => ({ rang, nom: lignes[rang].nom, sens: valeurSens(k === 2 ? lignes[rang].sens2 : lignes[rang].sens, false), es: lignes[rang].es, ei: lignes[rang].ei }));
+    },
+    // Insère un maillon (dict du pont) juste sous la pièce de nom `nomPiece` (la ligne `rang`, ou, si elle a bougé, la première de ce nom
+    // dans la chaîne active). Il prend dans l'autre chaîne le sens de la pièce, et recopie son facteur et son angle (même |a| que la pièce) sauf
+    // si le maillon porte déjà son facteur (ancien fichier, avec levier). Rend le numéro de la ligne insérée (à partir de 1), ou 0 si la pièce n'existe plus.
+    insererSous(rang, nomPiece, m) {
+      const lignes = lireMaillons(), k = cfActive(), dans = indicesCF(k);
+      const place = dans.includes(rang) && lignes[rang].nom === nomPiece ? rang : dans.find((i) => lignes[i].nom === nomPiece);
+      if (place === undefined) return 0;
+      const autre = k === 2 ? "sens" : "sens2";
+      const { facteur, angle } = lignes[place].extra || {};
+      const heritage = { ...(facteur !== undefined && facteur !== "" ? { facteur } : {}), ...(angle !== undefined && angle !== "" ? { angle } : {}) };
+      lignes.splice(place + 1, 0, versLigne({ ...heritage, ...m, [k === 2 ? "sens2" : "sens"]: m.sens, [autre]: lignes[place][autre] }));
+      afficherMaillons(lignes, true);
+      $("resultats").hidden = true;
+      apercu();
+      return place + 2;
+    },
     // Étude complète (avec sa deuxième cote condition éventuelle) pour « Mes études » ; ouvrirEtude la remplace, sans la recalculer.
-    etudeComplete: lireCommun,
+    // Avec le plan de la vue « Libre » s'il y en a un (clé « plan », comme dans le fichier d'étude).
+    etudeComplete() {
+      const commun = lireCommun(), plan = libre ? libre.pourFichier() : null;
+      return plan ? { ...commun, plan } : commun;
+    },
     ouvrirEtude(probleme) {
-      etude = { cartouche: probleme.cartouche || null, revisions: [] };
+      etude = { cartouche: probleme.cartouche || null, revisions: [], plan: null };
       poserProbleme(probleme);
+      poserPlan(probleme.plan);
       $("resultats").hidden = true;
       App.message($("erreur"), "erreur", "");
       messageFichier("info", "");
@@ -1940,6 +2253,9 @@
         // valeurs exactes, sans arrondi : un jeu qui tombe pile sur une limite deviendrait « non conforme » d'un millionième
         tr.querySelector(".m-es").value = String(ecarts[i].es);
         tr.querySelector(".m-ei").value = String(ecarts[i].ei);
+        // cote nominale : écrite seulement si elle change (maillon « modifiable »), valeur exacte
+        const cote = ecarts[i].cote, champ = tr.querySelector(".m-cote");
+        if (typeof cote === "number" && champ && nombre(champ.value) !== cote) champ.value = String(cote);
         afficherTolerance(tr);
       });
       $("resultats").hidden = true;

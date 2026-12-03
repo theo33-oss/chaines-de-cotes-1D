@@ -1114,6 +1114,9 @@ fieldset.familles #dos-logo { width: auto; max-width: 100%; }
 .levier-note.levier-refus { color: var(--err-texte); font-weight: 600; }
 .levier-aide { margin: .75rem 0 1rem; padding: .5rem 1rem 1rem; border: 1px solid var(--bord); border-radius: 10px; background: var(--carte); box-shadow: var(--ombre); }
 .levier-aide h3 { margin-top: .25rem; }
+/* mode Libre (js/libre.js) : par défaut le plan prend toute la largeur de la zone des maillons, au-dessus du tableau ; sur écran large le tableau
+   passe à côté (voir « Mode Libre : tableau à côté du plan » plus bas) ; ses règles propres suivent, en .libre-… */
+#libre-zone { grid-column: 1 / -1; order: -3; min-width: 0; }
 .proj-entete { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .proj-entete h3 { margin-bottom: .25rem; }
 .proj-schema { max-width: 24rem; }
@@ -1131,3 +1134,166 @@ fieldset.familles #dos-logo { width: auto; max-width: 100%; }
 .proj-etiquette-proj { fill: var(--ok-texte); font-weight: 700; }
 .proj-valeurs { font-weight: 600; margin: .5rem 0; }
 .proj-texte-html p { margin: .375rem 0; }
+
+/* Défaut géométrique rattaché à sa pièce (nom « <pièce> : <défaut> ») : léger retrait et trait à gauche */
+#maillons tr.m-lie td:first-child { padding-left: 1.25rem; box-shadow: inset .25rem 0 0 var(--accent); }
+#echelle[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 600; }
+
+/* Mode « Libre » de la page Étude (js/libre.js) : dessin des maillons à la souris sur un plan. Couleurs du thème (clair et sombre) ;
+   le dessin pose lui-même les épaisseurs et les tailles de texte (en unités du plan, pour qu'elles ne changent pas avec le zoom). */
+#libre-zone { position: relative; margin-top: .75rem; }
+#libre-zone[hidden] { display: none; }
+.libre-barre { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; margin-bottom: .5rem; }
+.libre-groupe { display: flex; flex-wrap: wrap; gap: .25rem; }
+.libre-barre button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 600; }
+.libre-champ { flex-direction: column; font-size: .875rem; }
+.libre-champ select { width: auto; min-height: 0; padding: .125rem .5rem; }
+.libre-case { flex-direction: row; align-items: center; gap: .375rem; font-size: .95rem; }
+.libre-case input { width: auto; min-height: 0; }
+.libre-etalonnage { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin-bottom: .5rem; padding: .5rem .75rem; border: 1px solid var(--contour); border-radius: 6px; background: var(--carte); }
+.libre-etalonnage[hidden], .libre-absent[hidden], .libre-orphelins[hidden], .libre-fiche[hidden] { display: none; }
+.libre-etalonnage input { width: 9rem; }
+.libre-scene { position: relative; border: 1px solid var(--contour); border-radius: 4px; background: var(--figure-fond); overflow: hidden; }
+.libre-svg { display: block; width: 100%; height: 60vh; min-height: 360px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.libre-svg.libre-outil-deplacer { cursor: grab; }
+.libre-svg:focus { outline: none; }
+.libre-svg :focus-visible { outline: none; }
+.libre-svg .libre-point:focus-visible .libre-rond, .libre-svg .libre-fleche:focus-visible .libre-trait { stroke: var(--bord-fort); filter: drop-shadow(0 0 3px var(--accent)); }
+.libre-papier { fill: var(--figure-fond); }
+.libre-trait-grille { fill: none; stroke: var(--bord); stroke-width: 1; opacity: .6; vector-effect: non-scaling-stroke; }
+.libre-cadre { stroke: var(--contour); }
+.libre-image { pointer-events: none; }
+.libre-prise { fill: transparent; stroke: transparent; pointer-events: stroke; cursor: pointer; }
+circle.libre-prise { pointer-events: all; }
+.libre-fleche .libre-trait { stroke: var(--accent); stroke-linecap: round; }
+.libre-fleche .libre-pointe { fill: var(--accent); }
+.libre-fleche.libre-hors .libre-trait { stroke: #D9730D; }
+.libre-fleche.libre-hors .libre-pointe { fill: #D9730D; }
+.libre-fleche.libre-liaison .libre-trait { stroke: var(--discret); }
+.libre-fleche.libre-liaison .libre-pointe { fill: var(--discret); }
+.libre-fleche.libre-liaison .libre-etiquette { fill: var(--discret); font-style: italic; }
+.libre-fleche.libre-select .libre-trait { stroke: var(--bord-fort); }
+.libre-fleche.libre-select .libre-pointe { fill: var(--bord-fort); }
+.libre-jeu .libre-trait { stroke: var(--ok-texte); }
+.libre-jeu .libre-pointe { fill: var(--ok-texte); }
+.libre-jeu.libre-select .libre-trait { stroke: var(--ok-texte); }
+.libre-jeu.libre-select .libre-pointe { fill: var(--ok-texte); }
+.libre-etiquette { fill: var(--encre); stroke: var(--figure-fond); stroke-linejoin: round; paint-order: stroke; font-family: inherit; pointer-events: all; cursor: pointer; }
+.libre-etiquette-jeu { fill: var(--ok-texte); font-weight: 600; }
+.libre-etiquette-etalon, .libre-etiquette-apercu { pointer-events: none; fill: var(--discret); }
+.libre-nom-point { font-weight: 600; pointer-events: none; }
+.libre-theorique rect { fill: var(--figure-fond); stroke: var(--encre); }
+.libre-theorique text { fill: var(--encre); font-family: inherit; }
+.libre-deux { display: flex; gap: .5rem; }
+.libre-deux label { flex: 1 1 0; min-width: 0; }
+.libre-fiche input[aria-invalid="true"] { border-color: var(--err-texte); }
+.libre-rond { fill: var(--carte); stroke: var(--encre); }
+.libre-point.libre-select .libre-rond { fill: var(--accent); stroke: var(--bord-fort); }
+.libre-etalon line, .libre-etalon circle { stroke: var(--discret); fill: var(--discret); }
+.libre-elastique .libre-trait { stroke: var(--accent); opacity: .75; }
+.libre-elastique .libre-pointe { fill: var(--accent); opacity: .75; }
+.libre-guide { stroke: var(--discret); fill: none; }
+.libre-cible { stroke: var(--accent); }
+.libre-bout { fill: var(--accent); }
+.libre-fiche { position: absolute; z-index: 5; width: min(19rem, calc(100% - 8px)); padding: .5rem .75rem .75rem; border: 1px solid var(--bord-fort); border-radius: 8px; background: var(--carte); color: var(--encre); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); display: flex; flex-direction: column; gap: .5rem; }
+.libre-fiche:focus { outline: none; }
+.libre-fiche-tete { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.libre-fermer { min-width: 2rem; line-height: 1; }
+.libre-actions { display: flex; flex-wrap: wrap; gap: .375rem; }
+.libre-liens { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; font-size: .875rem; }
+.libre-info, .libre-avert, .libre-echelle, .libre-statut, .libre-aide { margin: .25rem 0; font-size: .875rem; }
+.libre-fiche p { margin: 0; }
+.libre-info, .libre-aide, .libre-echelle { color: var(--discret); }
+.libre-avert { padding: .375rem .5rem; border-radius: 4px; background: var(--warn-fond); color: var(--warn-texte); }
+button.libre-danger { border-color: var(--err-texte); color: var(--err-texte); }
+.libre-etat { margin: .5rem 0 .25rem; }
+.libre-absent { margin: 0 0 .5rem; }
+/* « À dessiner : » ligne compacte sous la barre d'outils, une pastille par ligne du tableau sans flèche */
+.libre-orphelins { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; margin: 0 0 .5rem; }
+.libre-orphelins > .libre-info { margin: 0; }
+.libre-orphelins button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 600; }
+.libre-liste { display: flex; flex-wrap: wrap; gap: .25rem; }
+.libre-liste button { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.libre-reste[hidden] { display: none; }
+.libre-reste[open] { flex: 1 1 100%; }
+.libre-reste summary { display: inline-block; cursor: pointer; padding: .125rem .5rem; border: 1px solid var(--bord); border-radius: 6px; font-size: .875rem; }
+.libre-reste .libre-liste { margin-top: .25rem; }
+.libre-aide-details { margin: .25rem 0; font-size: .875rem; }
+.libre-aide-details summary { cursor: pointer; color: var(--discret); }
+.libre-aide-details .libre-aide { margin: .25rem 0 0; }
+#zone-maillons:not(.lateral) .libre-bascule-disposition { display: none; } /* écran étroit : toujours empilé, la bascule ne sert à rien */
+@media (max-width: 700px) { .libre-svg { height: 55vh; } }
+
+/* Mode Libre : tableau des maillons à côté du plan (page en mode Libre, zone assez large = classe .lateral posée par chaine.js, et bascule « Tableau à côté »
+   non coupée : pas .libre-dessous). Plan à gauche (3/5), tableau à droite (2/5) avec son défilement ; le schéma passe sous les deux, sur toute la largeur. */
+@media screen {
+  #page-analyser.libre #zone-maillons.lateral:not(.libre-dessous) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 1rem; }
+  #page-analyser.libre #zone-maillons.lateral:not(.libre-dessous) #libre-zone { grid-column: 1; grid-row: 1; order: 0; margin-top: .875rem; }
+  #page-analyser.libre #zone-maillons.lateral:not(.libre-dessous) #b-maillons { grid-column: 2; grid-row: 1; order: 0; min-width: 0; position: sticky; top: calc(var(--haut-barre) + .5rem); max-height: calc(100vh - var(--haut-barre) - 1rem); overflow: auto; }
+  #page-analyser.libre #zone-maillons.lateral:not(.libre-dessous) #separateur { display: none; }
+  #page-analyser.libre #zone-maillons.lateral:not(.libre-dessous) #apercu-section { grid-column: 1 / -1; grid-row: 2; order: 0; position: static; max-height: none; overflow: visible; }
+  #page-analyser.libre #zone-maillons.lateral:not(.libre-dessous) .libre-svg { height: 70vh; min-height: 360px; max-height: calc(100vh - 160px); }
+}
+
+/* ===== Portable, tactile =====
+   Écran de portable (1366×768, 1280×720, 1024×768, 800×600, zoom 125 % ou 150 %), souris, pavé tactile et doigt.
+   Pas de refonte : quelques garde-fous à la suite des règles existantes. */
+/* tableau des maillons : sur écran étroit il défile de côté (.defile), la colonne « Nom » reste visible */
+#maillons th:first-child, #maillons td:first-child { position: sticky; left: 0; box-shadow: 1px 0 0 var(--trait); }
+#maillons td:first-child { background: var(--carte); }
+#maillons tbody tr:nth-child(even) td:first-child { background: var(--alt); }
+#maillons th:first-child { z-index: 3; }
+@media (max-width: 1100px) {
+  body > header, #menu .principal, #menu .sous { flex-wrap: wrap; } /* en-tête et barres : à la ligne, jamais de défilement de côté */
+  #menu .modes { max-width: 100%; }
+  #zone-maillons #maillons { min-width: 36rem; }
+}
+@media (max-height: 800px) {
+  .libre-svg { height: 56vh; min-height: 320px; } /* le plan tient dans l'écran, barre collante comprise */
+}
+@media (max-height: 800px) and (pointer: fine) {
+  #menu button { min-height: 2.125rem; padding-top: .125rem; padding-bottom: .125rem; } /* barre collante moins haute */
+  #menu .sous button { min-height: 1.875rem; }
+}
+@media (max-height: 640px) { .libre-svg { min-height: 260px; } }
+/* graphiques Plotly : au doigt, le défilement vertical de la page et le pincement du navigateur restent possibles */
+@media (any-pointer: coarse) {
+  .js-plotly-plot, .js-plotly-plot .plotly .nsewdrag, .js-plotly-plot .plotly .draglayer * { touch-action: pan-y !important; /* le pincement est géré par zoomDeuxDoigts (app.js) */ }
+}
+/* doigt : cibles d'au moins 44 px, pas de délai de double appui */
+@media (pointer: coarse) {
+  html { -webkit-tap-highlight-color: rgba(122, 104, 192, .18); }
+  button, summary, select, label, input[type="checkbox"], input[type="radio"], .lien-bouton, a, [role="button"], [role="tab"] { touch-action: manipulation; }
+  button, .lien-bouton, button.petit, button.secondaire { min-height: 2.75rem; }
+  button.secondaire, button.petit { min-width: 2.75rem; }
+  summary, label.case, .libre-case, .lien-bouton, footer a { min-height: 2.75rem; }
+  input[type="checkbox"], input[type="radio"], label.case input { width: 1.5rem; height: 1.5rem; }
+  td input:not([type="checkbox"], [type="radio"]), td select, .libre-champ select { min-height: 2.75rem; }
+  td { padding: .375rem; }
+  .libre-barre, .libre-groupe { gap: .5rem; }
+  /* poignées des panneaux (séparateur ⋮ et barre sous les figures) plus larges et plus hautes */
+  :root { --poignee: 2.75rem; }
+  .poignee-hauteur, button.poignee { min-height: 2.75rem; height: 2.75rem; }
+  #separateur span, #etude-sep span, .zone-sep span { font-size: 1.6rem; }
+}
+@media (pointer: coarse) and (min-height: 501px) { /* pas sur un téléphone à l'horizontale : la barre collante y prendrait trop de place */
+  #menu button, #menu .sous button, body > header .theme, .taille button, body > header .taille button { min-height: 2.75rem; }
+}
+
+/* Mode Libre : cotes de dessin technique sur le plan (js/libre.js) : traits de rappel, ligne de cote à pointes, valeur cliquable, saisie en place. */
+.libre-cote-trait { stroke: var(--accent); fill: none; pointer-events: none; }
+.libre-cote-pointe { fill: var(--accent); pointer-events: none; }
+.libre-cote.libre-hors .libre-cote-trait { stroke: #D9730D; }
+.libre-cote.libre-hors .libre-cote-pointe { fill: #D9730D; }
+.libre-cote-fond { fill: var(--figure-fond); fill-opacity: .85; stroke: var(--bord); cursor: pointer; }
+.libre-cote-valeur { fill: var(--encre); font-family: inherit; font-variant-numeric: tabular-nums; pointer-events: none; }
+.libre-cote-calculee .libre-cote-valeur { fill: var(--discret); font-style: italic; }
+.libre-cote-prise { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; }
+.libre-cote.libre-select .libre-cote-trait { stroke: var(--bord-fort); }
+.libre-cote.libre-select .libre-cote-pointe { fill: var(--bord-fort); }
+.libre-cote.libre-select .libre-cote-fond { stroke: var(--bord-fort); }
+.libre-svg .libre-cote:focus-visible .libre-cote-fond { stroke: var(--bord-fort); stroke-width: 2.5px; filter: drop-shadow(0 0 3px var(--accent)); }
+.libre-etiquette-nom { font-weight: 500; }
+.libre-cote-saisie { position: absolute; z-index: 6; transform: translate(-50%, -50%); width: 6.5rem; min-height: 0; padding: .1875rem .375rem; border: 2px solid var(--accent); border-radius: 4px; background: var(--carte); color: var(--encre); font: inherit; font-size: .9375rem; text-align: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+.libre-cote-saisie[aria-invalid="true"] { border-color: var(--err-texte); }
+@media (any-pointer: coarse) { .libre-cote-saisie { min-height: 2.75rem; width: 7.5rem; font-size: 1.125rem; } }
