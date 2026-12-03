@@ -78,6 +78,8 @@
       valeurs: Object.assign(document.createElement("p"), { className: "proj-valeurs" }),
     };
     const titre = Object.assign(document.createElement("h3"), { textContent: "Angle et levier d'une cote" });
+    // Bouton pour cacher le schéma et l'explication (choix gardé dans ce navigateur)
+    const bouton = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit proj-bascule" });
     const explication = Object.assign(document.createElement("div"), { className: "proj-texte-html" });
     explication.innerHTML = [ // texte écrit ici
       "<p>Une cote mesurée selon une direction <strong>inclinée de θ</strong> par rapport à l'axe de la chaîne ne compte dans le jeu que par sa <strong>projection</strong> sur cet axe : cote × cos θ.</p>",
@@ -85,7 +87,25 @@
       "<p>Le <strong>facteur</strong> est un effet de levier : il multiplie l'effet de la cote sur le jeu (par exemple 2·d/L pour un défaut d'orientation, voir la page Géométriques). Il vaut 1 par défaut et doit rester strictement positif.</p>",
       "<p>L'angle reste <strong>strictement entre −90° et +90°</strong> : au-delà, cos θ change de signe et le sens de la cote s'inverse. Pour inverser une cote, changez son sens (+ ou −), pas son angle.</p>",
     ].join("");
-    conteneur.replaceChildren(titre, zone.schema, zone.valeurs, explication);
+    const corps = Object.assign(document.createElement("div"), { className: "proj-corps" });
+    corps.append(zone.schema, zone.valeurs, explication);
+    const clef = "chainecotes.projection.masquee";
+    const regler = (masque) => {
+      corps.hidden = masque;
+      bouton.textContent = masque ? "Afficher l'explication" : "Masquer l'explication";
+      bouton.setAttribute("aria-expanded", String(!masque));
+    };
+    let masque = false;
+    try { masque = localStorage.getItem(clef) === "1"; } catch (_) { /* stockage indisponible : affiché */ }
+    regler(masque);
+    bouton.addEventListener("click", () => {
+      masque = !masque;
+      regler(masque);
+      try { localStorage.setItem(clef, masque ? "1" : "0"); } catch (_) { /* tant pis */ }
+    });
+    const entete = Object.assign(document.createElement("div"), { className: "proj-entete" });
+    entete.append(titre, bouton);
+    conteneur.replaceChildren(entete, corps);
     afficher({});
   }
 

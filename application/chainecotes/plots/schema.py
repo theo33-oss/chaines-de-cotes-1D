@@ -48,6 +48,7 @@ def _maillonsCalcules(res: dict) -> list[dict]:
                 "cote": m["cote"],
                 "es": m["es"],
                 "ei": m["ei"],
+                "angle": float(m.get("angle") or 0.0),
                 "libelle": f"{m['nom']} {valeur}",
             }
         )
@@ -74,6 +75,7 @@ def _maillonsBruts(probleme: dict) -> list[dict]:
                 "cote": cote,
                 "es": 0.0,
                 "ei": 0.0,
+                "angle": 0.0,
                 "libelle": f"{nom} {fr(cote, 'g')}",
             }
         )
@@ -81,7 +83,15 @@ def _maillonsBruts(probleme: dict) -> list[dict]:
 
 
 def _fleche(
-    fig: go.Figure, notes: list, x0: float, x1: float, y: float, couleur: str, nom: str, largeur: float = 2.5
+    fig: go.Figure,
+    notes: list,
+    x0: float,
+    x1: float,
+    y: float,
+    couleur: str,
+    nom: str,
+    largeur: float = 2.5,
+    yFin: float | None = None,
 ) -> None:
     """Flèche horizontale de x0 vers x1 à l'ordonnée y (point si longueur nulle) ; nom repère la flèche.
 
@@ -92,7 +102,7 @@ def _fleche(
         {
             "name": nom,
             "x": x1,
-            "y": y,
+            "y": y if yFin is None else yFin,
             "ax": x0,
             "ay": y,
             "xref": "x",
@@ -107,7 +117,7 @@ def _fleche(
             "arrowcolor": couleur,
         }
     )
-    if x1 == x0:
+    if x1 == x0 and yFin is None:
         fig.add_trace(go.Scatter(x=[x0], y=[y], mode="markers", marker={"color": couleur, "size": 8}, showlegend=False))
 
 
@@ -126,23 +136,30 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
     maillons = _maillonsBruts(probleme) if erreur else _maillonsCalcules(apercu["res"])
     n = len(maillons)
 
-    # Positions : maillon i sur la ligne y = −i, de x0 à x0 + signe·cote
+    # Positions : maillon i sur la ligne y = −i·pas, de x0 à x0 + signe·cote·cos θ (projection sur l'axe de la chaîne).
+    # Si une cote est inclinée, les lignes sont plus espacées pour y dessiner la cote inclinée au-dessus de sa projection.
+    incline = any(abs(m["angle"]) > 1e-9 for m in maillons)
+    pas = 1.8 if incline else 1.0
     xs, debut = [0.0], 0.0
     for m in maillons:
-        m["x0"], m["x1"] = debut, debut + m["signe"] * m["cote"]
-        bornes = (m["x0"] + m["signe"] * (m["cote"] + m["ei"]), m["x0"] + m["signe"] * (m["cote"] + m["es"]))
+        cosinus = math.cos(math.radians(m["angle"]))
+        m["x0"], m["x1"] = debut, debut + m["signe"] * m["cote"] * cosinus
+        bornes = (
+            m["x0"] + m["signe"] * (m["cote"] + m["ei"]) * cosinus,
+            m["x0"] + m["signe"] * (m["cote"] + m["es"]) * cosinus,
+        )
         m["zone"] = (min(bornes), max(bornes))
         xs += [m["x1"], *m["zone"]]
         debut = m["x1"]
     etendue = (max(xs) - min(xs)) or 1.0
     largeurMin = _FRACTION_MIN * etendue
-    yCond = -n - 0.4
+    yCond = -n * pas - 0.4
 
     fig = go.Figure()
     formes, notes = [], []  # affectées en bloc à la fin
     nElargies = 0
     for i, m in enumerate(maillons):
-        y = -float(i)
+        y = -float(i) * pas
         couleur = BLEU if m["signe"] > 0 else VERMILLON
         it = m["zone"][1] - m["zone"][0]
         if it > 0:
@@ -162,7 +179,28 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
                     "fillcolor": teinte(couleur, 0.3),
                 }
             )
-        _fleche(fig, notes, m["x0"], m["x1"], y, couleur, f"maillon:{i}")
+        montee = 0.0
+        if abs(m["angle"]) > 1e-9:
+            # cote inclinée collée à sa projection (même origine) ; la hauteur est symbolique, l'angle est écrit
+            montee = m["signe"] * math.copysign(max(0.3, min(0.95, 0.95 * abs(math.sin(math.radians(m["angle"]))))), m["angle"])
+            _fleche(fig, notes, m["x0"], m["x1"], y, couleur, f"cote:{i}", 2.5, y + montee)
+            _fleche(fig, notes, m["x0"], m["x1"], y, GRIS, f"maillon:{i}", 1.5)
+            formes.append(
+                {"type": "line", "x0": m["x1"], "x1": m["x1"], "y0": y, "y1": y + montee, "line": {"color": GRIS, "width": 1, "dash": "dot"}}
+            )
+            notes.append(
+                {
+                    "name": f"angle:{i}",
+                    "x": (m["x0"] + m["x1"]) / 2,
+                    "y": y,
+                    "yshift": -11,
+                    "text": f"θ = {fr(m['angle'], 'g')}° · projection {fr(abs(m['x1'] - m['x0']), 'g')}",
+                    "showarrow": False,
+                    "font": {"size": 11, "color": GRIS},
+                }
+            )
+        else:
+            _fleche(fig, notes, m["x0"], m["x1"], y, couleur, f"maillon:{i}")
         # texte calé sur le bout de la flèche côté bord du dessin : un long libellé ne sort plus du cadre
         aGauche = (m["x0"] + m["x1"]) / 2 < (min(xs) + max(xs)) / 2
         notes.append(
@@ -171,13 +209,13 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
                 "x": min(m["x0"], m["x1"]) if aGauche else max(m["x0"], m["x1"]),
                 "xanchor": "left" if aGauche else "right",
                 "y": y,
-                "yshift": 11,
+                "yshift": 11 + 30 * max(0.0, montee),
                 "text": m["libelle"],
                 "showarrow": False,
                 "font": {"size": 12, "color": TEXTE},
             }
         )
-        yBas = -float(i + 1) if i + 1 < n else yCond
+        yBas = -float(i + 1) * pas if i + 1 < n else yCond
         formes.append(
             {
                 "type": "line",
@@ -246,12 +284,12 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
     )
     fig.update_layout(shapes=formes, annotations=notes)
 
-    hauteur = min(1100, max(320, 150 + 30 * (n + 1)))
+    hauteur = min(1400, max(320, 150 + 30 * pas * (n + 1)))
     miseEnPage(fig, "Schéma de la chaîne (cotes nominales à l'échelle)", hauteur)
     fig.update_xaxes(title="Position (mm)", range=[min(xs) - marge, max(xs) + marge], zeroline=False)
     # place sous la flèche du jeu : assez de pixels pour que son texte ne touche pas l'axe, quel que soit n
     trace = hauteur - fig.layout.margin.t - fig.layout.margin.b
     bas = max(0.8, _SOUS_JEU * (0.8 - yCond) / (trace - _SOUS_JEU))
-    fig.update_yaxes(visible=False, range=[yCond - bas, 0.8])
+    fig.update_yaxes(visible=False, range=[yCond - bas, 0.8 + (1.0 if incline else 0.0)])
     fig.update_layout(showlegend=False)
     return fig, legende
