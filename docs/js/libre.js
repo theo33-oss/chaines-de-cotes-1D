@@ -1139,7 +1139,12 @@
         statut(`Jeu tracé de ${nomPoint(dep.id)} vers ${nomPoint(versId)}. Ses champs : fiche du jeu, « Ouvrir les champs du jeu ».`);
         return;
       }
-      finirMaillon(dep.id, versId);
+      const cree = finirMaillon(dep.id, versId);
+      if (cree && !etat.echelle) { // plan non étalonné : la cote reste vide et l'étude demande de la compléter ; on propose l'étalonnage tout de suite
+        setOutil("etalonner");
+        statut("Plan non étalonné : cliquez deux points dont vous connaissez la distance réelle, les cotes se rempliront toutes seules.");
+        etude.message("Plan non étalonné : étalonnez-le (deux points de distance connue) pour calculer les cotes.", "avertissement");
+      }
     }
 
     // Crée le maillon de depId vers versId (tirage à la souris ou touche F) et met le tableau et le dessin à jour.
