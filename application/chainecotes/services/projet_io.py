@@ -69,6 +69,18 @@ _PIECES_COTE["loi"] = ((*LOIS, ""), True)
 _PIECES_COTE["lien"] = ("entier", True)  # rang du maillon de l'étude auquel la cote est reliée
 _PIECES_CONTACT = {"a": ("texte", True), "b": ("texte", True)}
 _PIECES = {"depart": ("texte", True), "arrivee": ("texte", True), "choix": ("entier", True)}
+# Bloc facultatif « plan » : géométrie d'un dessin libre posé sur un plan (points, flèches, échelle). L'image n'y est jamais :
+# seulement son nom, ses dimensions et son empreinte. Le bureau le conserve sans l'utiliser ; sans lui, le fichier est inchangé.
+MAX_PLAN = 200
+_PLAN = {"axe": (("h", "v"), False), "echelle": ("nombre", True), "etalon": ("liste", True), "image": ("dict", True),
+         "points": ("liste", False), "fleches": ("liste", False), "jeu": ("dict", True),
+         "parallele": ("booleen", True), "arrondi": ("nombre", True)}  # fmt: skip
+_PLAN_IMAGE = {"nom": ("texte", False), "largeur": ("entier", False), "hauteur": ("entier", False),
+               "empreinte": ("texte", False)}  # fmt: skip
+_PLAN_POINT = {"id": ("texte", False), "nom": ("texte", True), "x": ("nombre", False), "y": ("nombre", False)}
+_PLAN_FLECHE = {"de": ("texte", False), "vers": ("texte", False), "lien": ("entier", True),
+                "coteEcrite": ("nombre", True), "liaison": ("booleen", True), "theorique": ("nombre", True)}  # fmt: skip
+_PLAN_JEU = {"de": ("texte", False), "vers": ("texte", False)}
 
 
 def _du(ou: str) -> str:
@@ -125,6 +137,15 @@ def _controleChamp(valeur, genre, videPermis: bool, ou: str) -> None:
             raise _erreur(f"{ou} est trop long ({len(valeur)} caractères, {MAX_TEXTE} au plus).")
     elif genre == "texte_ou_nombre":  # saisie des pièces : « 0,25 » tel qu'écrit, ou le nombre
         _controleChamp(valeur, "texte" if isinstance(valeur, str) else "nombre", videPermis, ou)
+    elif genre == "booleen":
+        if not isinstance(valeur, bool):
+            raise _erreur(f"{ou} doit valoir vrai ou faux (reçu {valeur!r}).")
+    elif genre == "liste":
+        if not isinstance(valeur, list):
+            raise _erreur(f"{ou} doit être une liste (reçu {valeur!r}).")
+    elif genre == "dict":
+        if not isinstance(valeur, dict):
+            raise _erreur(f"{ou} doit être un dictionnaire (reçu {valeur!r}).")
     elif genre == "entier":
         if isinstance(valeur, bool) or not isinstance(valeur, int) or valeur < 0:
             raise _erreur(f"{ou} doit être un entier positif ou nul (reçu {valeur!r}).")
@@ -186,12 +207,70 @@ def _controlePieces(b) -> None:
         _controleBloc(c, _PIECES_CONTACT, f"le contact {i} du bloc « pieces »")
 
 
+def _controlePlan(b, nbMaillons: int) -> None:
+    """Contrôle le bloc facultatif « plan » : champs connus, nombres finis, 200 points et flèches au plus, références valides."""
+    ou = "le bloc « plan »"
+    if not isinstance(b, dict):
+        raise _erreur(f"{ou} doit être un dictionnaire.")
+    for cle in ("axe", "points", "fleches"):
+        if cle not in b:
+            raise _erreur(f"le champ « {cle} » est absent dans {ou}.")
+    sousBlocs = ("etalon", "image", "points", "fleches", "jeu")
+    _controleBloc({k: v for k, v in b.items() if k not in sousBlocs}, _PLAN, ou)
+    if b.get("echelle") is not None and b["echelle"] <= 0:
+        raise _erreur(f"le champ « echelle » {_du(ou)} doit être strictement positif (reçu {b['echelle']!r}).")
+    if b.get("arrondi") is not None and b["arrondi"] < 0:
+        raise _erreur(f"le champ « arrondi » {_du(ou)} doit être positif ou nul (reçu {b['arrondi']!r}).")
+    et = b.get("etalon")
+    if et is not None:
+        if not isinstance(et, list) or len(et) != 5:
+            raise _erreur(f"l'étalon {_du(ou)} doit être une liste de 5 nombres (x1, y1, x2, y2, mm).")
+        for v in et:
+            _controleChamp(v, "nombre", False, f"l'étalon {_du(ou)} : une valeur")
+        if et[4] <= 0:
+            raise _erreur(f"la longueur de l'étalon {_du(ou)} doit être strictement positive (reçu {et[4]!r}).")
+    if b.get("image") is not None:
+        _controleBloc(b["image"], _PLAN_IMAGE, "l'image du bloc « plan »", ("nom", "largeur", "hauteur", "empreinte"))
+        im = b["image"]
+        if len(im["nom"]) > 80 or len(im["empreinte"]) > 100:
+            raise _erreur("le nom (80 caractères au plus) ou l'empreinte (100 au plus) de l'image du bloc « plan » est trop long.")
+        if im["largeur"] < 1 or im["hauteur"] < 1:
+            raise _erreur("la largeur et la hauteur de l'image du bloc « plan » doivent être strictement positives.")
+    for cle in ("points", "fleches"):
+        if not isinstance(b[cle], list):
+            raise _erreur(f"le champ « {cle} » {_du(ou)} doit être une liste.")
+        if len(b[cle]) > MAX_PLAN:
+            raise _erreur(f"trop d'éléments dans « {cle} » {_du(ou)} ({len(b[cle])}, {MAX_PLAN} au plus).")
+    ids = set()
+    for i, pt in enumerate(b["points"], start=1):
+        _controleBloc(pt, _PLAN_POINT, f"le point {i} du bloc « plan »", ("id", "x", "y"))
+        if not 1 <= len(pt["id"]) <= 20:
+            raise _erreur(f"l'identifiant du point {i} du bloc « plan » doit avoir de 1 à 20 caractères.")
+        if len(pt.get("nom") or "") > 40:
+            raise _erreur(f"le nom du point {i} du bloc « plan » est trop long (40 caractères au plus).")
+        if pt["id"] in ids:
+            raise _erreur(f"identifiant de point en double « {pt['id']} » dans le bloc « plan ».")
+        ids.add(pt["id"])
+    for i, fl in enumerate(b["fleches"], start=1):
+        _controleBloc(fl, _PLAN_FLECHE, f"la flèche {i} du bloc « plan »", ("de", "vers"))
+        for cle in ("de", "vers"):
+            if fl[cle] not in ids:
+                raise _erreur(f"la flèche {i} du bloc « plan » part ou arrive à un point inconnu « {fl[cle]} ».")
+        if fl.get("lien") is not None and fl["lien"] >= nbMaillons:
+            raise _erreur(f"la flèche {i} du bloc « plan » est reliée au maillon {fl['lien'] + 1}, qui n'existe pas.")
+    if b.get("jeu") is not None:
+        _controleBloc(b["jeu"], _PLAN_JEU, "le jeu du bloc « plan »", ("de", "vers"))
+        for cle in ("de", "vers"):
+            if b["jeu"][cle] not in ids:
+                raise _erreur(f"le jeu du bloc « plan » touche un point inconnu « {b['jeu'][cle]} ».")
+
+
 def _controleProbleme(p, ou: str = "le problème") -> None:
     """Contrôle la forme d'un problème : blocs, champs connus, genres, nombre de maillons (ErreurChaine sinon)."""
     if not isinstance(p, dict):
         raise _erreur(f"{ou} est absent ou n'est pas un dictionnaire.")
     for cle in p:
-        if cle not in ("condition", "reglages", "maillons", "cartouche", "pieces"):
+        if cle not in ("condition", "reglages", "maillons", "cartouche", "pieces", "plan"):
             raise _erreur(f"clé inconnue « {cle} » dans {ou}.")
     for cle in ("condition", "reglages", "maillons"):
         if cle not in p:
@@ -202,6 +281,8 @@ def _controleProbleme(p, ou: str = "le problème") -> None:
         _controleCartouche(p["cartouche"])
     if "pieces" in p:
         _controlePieces(p["pieces"])
+    if "plan" in p:
+        _controlePlan(p["plan"], len(p["maillons"]) if isinstance(p["maillons"], list) else 0)
     dec = p["reglages"].get("decentrage")
     if dec is not None and dec < 0:
         raise _erreur(f"le champ « decentrage » des réglages doit être positif ou nul (reçu {dec!r}).")

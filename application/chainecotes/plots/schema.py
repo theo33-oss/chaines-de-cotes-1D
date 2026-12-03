@@ -121,12 +121,23 @@ def _fleche(
         fig.add_trace(go.Scatter(x=[x0], y=[y], mode="markers", marker={"color": couleur, "size": 8}, showlegend=False))
 
 
-def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure, str]:
-    """Schéma 1D vivant : une flèche à l'échelle par maillon, bout à bout depuis l'origine, puis la cote condition.
+def _longueurAffichee(cote: float, coteMax: float, echelle: bool) -> float:
+    """Longueur dessinée d'une cote (mm). À l'échelle : la cote même. Sinon racine carrée normalisée sur la plus grande
+    cote (qui garde sa longueur), signe gardé : 10 et 100 donnent 31,6 et 100 au lieu de 10 et 100."""
+    if echelle or coteMax <= 0:
+        return cote
+    return math.copysign(math.sqrt(abs(cote) * coteMax), cote)
 
-    Entrées : probleme (dict condition, reglages, maillons), apercu (sortie de apercuChaine, calculée si None).
-    Sortie : (figure Plotly, légende) ; abscisses en mm, une ligne par maillon (escalier vertical) ; flèche de la
+
+def figureSchema(probleme: dict, apercu: dict | None = None, echelle: bool = True) -> tuple[go.Figure, str]:
+    """Schéma 1D vivant : une flèche par maillon, bout à bout depuis l'origine, puis la cote condition.
+
+    Entrées : probleme (dict condition, reglages, maillons), apercu (sortie de apercuChaine, calculée si None),
+    echelle (True : longueurs proportionnelles aux cotes, axe en mm ; False : « schéma lisible », longueurs en racine
+    carrée de la cote pour rester lisibles quand les cotes sont très différentes, axe sans graduation).
+    Sortie : (figure Plotly, légende) ; abscisses en mm (à l'échelle), une ligne par maillon (escalier vertical) ; flèche de la
     cote condition verte si le pire cas tient [Jmin ; Jmax], rouge sinon, grise si la saisie est invalide.
+    La flèche de la cote condition suit les positions dessinées ; son texte donne toujours le jeu réel.
     Les flèches portent le nom « maillon:i » (i à partir de 0) ou « condition » ; le texte du maillon de rang i dans
     la saisie porte le nom « libelle:i » (la page web y accroche l'image de la pièce).
     """
@@ -140,13 +151,19 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
     # Si une cote est inclinée, les lignes sont plus espacées pour y dessiner la cote inclinée au-dessus de sa projection.
     incline = any(abs(m["angle"]) > 1e-9 for m in maillons)
     pas = 1.8 if incline else 1.0
-    xs, debut = [0.0], 0.0
+    xs, debut, finReelle = [0.0], 0.0, 0.0
+    coteMax = max((abs(m["cote"]) for m in maillons), default=0.0)
     for m in maillons:
         cosinus = math.cos(math.radians(m["angle"]))
-        m["x0"], m["x1"] = debut, debut + m["signe"] * m["cote"] * cosinus
+        longueur = _longueurAffichee(m["cote"], coteMax, echelle)
+        # une zone de tolérance se dessine à l'échelle de sa flèche (1 à l'échelle, sinon longueur dessinée / cote)
+        rapport = longueur / m["cote"] if m["cote"] else 1.0
+        m["x0"], m["x1"] = debut, debut + m["signe"] * longueur * cosinus
+        m["projection"] = abs(m["cote"] * cosinus)  # valeur réelle, écrite sous une cote inclinée
+        finReelle += m["signe"] * m["cote"] * cosinus
         bornes = (
-            m["x0"] + m["signe"] * (m["cote"] + m["ei"]) * cosinus,
-            m["x0"] + m["signe"] * (m["cote"] + m["es"]) * cosinus,
+            m["x0"] + m["signe"] * (longueur + m["ei"] * rapport) * cosinus,
+            m["x0"] + m["signe"] * (longueur + m["es"] * rapport) * cosinus,
         )
         m["zone"] = (min(bornes), max(bornes))
         xs += [m["x1"], *m["zone"]]
@@ -194,7 +211,7 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
                     "x": (m["x0"] + m["x1"]) / 2,
                     "y": y,
                     "yshift": -11,
-                    "text": f"θ = {fr(m['angle'], 'g')}° · projection {fr(abs(m['x1'] - m['x0']), 'g')}",
+                    "text": f"θ = {fr(m['angle'], 'g')}° · projection {fr(m['projection'], 'g')}",
                     "showarrow": False,
                     "font": {"size": 11, "color": GRIS},
                 }
@@ -253,10 +270,10 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
         res, pire = apercu["res"], apercu["verdicts"]["pireCas"]
         c = res["condition"]
         couleurCond = VERT if pire["ok"] else ROUGE
-        texteCond = f"{res['condition']['nom']} = {fr(fin)} mm, pire cas {intervalle(pire['min'], pire['max'])}"
-        nature = "jeu" if fin >= 0 else "serrage (jeu négatif)"
+        texteCond = f"{res['condition']['nom']} = {fr(finReelle)} mm, pire cas {intervalle(pire['min'], pire['max'])}"
+        nature = "jeu" if finReelle >= 0 else "serrage (jeu négatif)"
         legende = (
-            f"{res['condition']['nom']} nominal {fr(fin)} mm ({nature}) ; au pire des cas "
+            f"{res['condition']['nom']} nominal {fr(finReelle)} mm ({nature}) ; au pire des cas "
             f"{intervalle(pire['min'], pire['max'])} mm, {'dans' if pire['ok'] else 'hors de'} "
             f"{intervalle(c['jmin'], c['jmax'])} mm"
         )
@@ -267,6 +284,11 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
         if nElargies:
             legende += f" ; {nElargies} zone(s) de tolérance élargie(s) pour rester visible(s)"
         legende += "."
+    if not echelle:
+        legende += (
+            " Longueurs des flèches non proportionnelles aux cotes (racine carrée, pour la lisibilité) : "
+            "seuls les nombres écrits font foi."
+        )
     _fleche(fig, notes, 0.0, fin, yCond, couleurCond, "condition", 3.5)
     marge = 0.08 * etendue
     # ancrée au bord gauche : la flèche du jeu est souvent trop courte pour porter son texte
@@ -285,8 +307,12 @@ def figureSchema(probleme: dict, apercu: dict | None = None) -> tuple[go.Figure,
     fig.update_layout(shapes=formes, annotations=notes)
 
     hauteur = min(1400, max(320, 150 + 30 * pas * (n + 1)))
-    miseEnPage(fig, "Schéma de la chaîne (cotes nominales à l'échelle)", hauteur)
-    fig.update_xaxes(title="Position (mm)", range=[min(xs) - marge, max(xs) + marge], zeroline=False)
+    if echelle:
+        miseEnPage(fig, "Schéma de la chaîne (cotes nominales à l'échelle)", hauteur)
+        fig.update_xaxes(title="Position (mm)", range=[min(xs) - marge, max(xs) + marge], zeroline=False)
+    else:  # les positions ne sont plus des mm : ni graduations ni titre d'axe
+        miseEnPage(fig, "Schéma de la chaîne (longueurs non proportionnelles, pour la lisibilité)", hauteur)
+        fig.update_xaxes(title="", range=[min(xs) - marge, max(xs) + marge], zeroline=False, showticklabels=False, ticks="", showgrid=False)
     # place sous la flèche du jeu : assez de pixels pour que son texte ne touche pas l'axe, quel que soit n
     trace = hauteur - fig.layout.margin.t - fig.layout.margin.b
     bas = max(0.8, _SOUS_JEU * (0.8 - yCond) / (trace - _SOUS_JEU))

@@ -47,23 +47,27 @@ def repartir(
     methode: str,
     critere: str,
     figes: list[int],
-    reglage: int,
+    reglages: list[int] | int | None,
     procedes: list | None = None,
     atelier: dict | None = None,
     arrondi: bool = False,
+    modifiables: list[int] | None = None,
 ) -> dict:
     """Répartit les tolérances et garde le problème calculé avec les IT d'avant.
 
     Entrées : probleme (dict condition, reglages, maillons ; Jmin et Jmax obligatoires), methode (« egale »,
     « proportionnelle », « iso », « cout_minimal »), critere (« pire_cas », « statistique »), figes (indices des
-    maillons gardés), reglage (indice du maillon de réglage), procedes (« cout_minimal » : procédé de chaque maillon),
+    maillons gardés), reglages (indices des maillons de réglage, dont les écarts sont décalés ; un entier, l'ancien
+    « reglage », est accepté), modifiables (indices des maillons dont la cote nominale peut changer), procedes (« cout_minimal » : procédé de chaque maillon),
     atelier (valeurs d'atelier), arrondi (« cout_minimal » : IT arrondis aux qualités ISO).
     Sortie : dict sortie (core.inverse.repartirTolerances), probleme (copie), itAvant (IT saisis, mm), specs (ou None).
     Erreur : ErreurChaine, voir repartirTolerances.
     """
     cout = methode == "cout_minimal"
     specs = specsProcedes(procedes or [None] * len(probleme["maillons"]), atelier) if cout else None
-    sortie = repartirTolerances(probleme, methode, critere, figes, reglage, specs, bool(cout and arrondi))
+    sortie = repartirTolerances(
+        probleme, methode, critere, figes, reglages, specs, bool(cout and arrondi), modifiables
+    )
     itAvant = [float(x) for x in solveurChaine(probleme)["IT"]]
     return {"sortie": sortie, "probleme": copy.deepcopy(probleme), "itAvant": itAvant, "specs": specs}
 
@@ -76,6 +80,8 @@ def problemeRepartition(garde: dict) -> dict:
     apres = copy.deepcopy(garde["probleme"])
     for m, ligne in zip(apres["maillons"], garde["sortie"]["maillons"], strict=True):
         m.update({"iso": None, "es": ligne["es"], "ei": ligne["ei"]})
+        if ligne["cote"] != ligne["coteAvant"]:  # maillon modifiable : nouvelle cote nominale
+            m["cote"] = ligne["cote"]
     return apres
 
 
@@ -108,14 +114,15 @@ def coutsAvantApres(garde: dict) -> tuple[list, list] | None:
 
 
 def colonnesRepartition(garde: dict) -> dict[str, list]:
-    """Colonnes du tableau du résultat : maillon, cote, figé, IT avant et après, écarts, désignation (+ coûts).
+    """Colonnes du tableau du résultat : maillon, cote, figé, IT avant et après, écarts, désignation (+ cote après et
+    décalage quand une cote change ou qu'un maillon est décalé ; + coûts).
 
     Entrée : garde (sortie de repartir). Sortie : dict {titre de colonne: valeurs}, valeurs brutes (mm).
     """
     sortie, itAvant, lignes = garde["sortie"], garde["itAvant"], garde["sortie"]["maillons"]
     colonnes = {
         "Maillon": [m["nom"] for m in lignes],
-        "Cote (mm)": [m["cote"] for m in lignes],
+        "Cote (mm)": [m["coteAvant"] for m in lignes],
         "Figé": [m["fige"] for m in lignes],
         "IT avant (mm)": list(itAvant),
         "IT après (mm)": [m["IT"] for m in lignes],
@@ -123,12 +130,15 @@ def colonnesRepartition(garde: dict) -> dict[str, list]:
         "EI (mm)": [m["ei"] for m in lignes],
         "Désignation": [m["designation"] or "—" for m in lignes],
     }
+    if any(m["cote"] != m["coteAvant"] for m in lignes):  # seulement si une cote nominale change (le tableau du bureau reste identique sinon)
+        colonnes["Cote après (mm)"] = [m["cote"] for m in lignes]
+        colonnes["Décalage (mm)"] = [m["decalage"] for m in lignes]
     couts = coutsAvantApres(garde)
     if sortie.get("cout") and couts:
         procedes = procedesDisponibles()
         colonnes |= {
             "Procédé": [procedes.get(s.get("procede"), "générique") for s in garde["specs"]],
-            "Qualité avant": [qualiteAvant(m["cote"], x) for m, x in zip(lignes, itAvant, strict=True)],
+            "Qualité avant": [qualiteAvant(m["coteAvant"], x) for m, x in zip(lignes, itAvant, strict=True)],
             "Coût avant": couts[0],
             "Coût après": couts[1],
         }
@@ -171,6 +181,21 @@ def tableProcedes(specs: list[dict]) -> dict:
 def _tex(v: float, fmt: str = ".4f") -> str:
     """Nombre à la française pour une formule (la virgule entre accolades n'ajoute pas d'espace)."""
     return fr(v, fmt).replace(",", "{,}")
+
+
+def _liste(elements: list[str]) -> str:
+    """« A », « A et B », « A, B et C »."""
+    return elements[0] if len(elements) == 1 else ", ".join(elements[:-1]) + " et " + elements[-1]
+
+
+def coteLisible(v: float) -> str:
+    """Cote nominale à la française, sans zéros inutiles (« 19,85 »)."""
+    return fr(round(v, 6), ".6f").rstrip("0").rstrip(",").replace("-", "−")
+
+
+def _changementCote(ligne: dict) -> str:
+    """« Pièce A » passe de 20 à 19,85 mm."""
+    return f"« {ligne['nom']} » passe de {coteLisible(ligne['coteAvant'])} à {coteLisible(ligne['cote'])} mm"
 
 
 def explicationRepartition(sortie: dict) -> list[dict]:
@@ -244,12 +269,22 @@ def explicationRepartition(sortie: dict) -> list[dict]:
                 "formules": [],
             }
         )
-    nomReglage = sortie["maillons"][sortie["reglage"]]["nom"]
     jeu = fr(sortie["jeuNominal"], ".2f").replace("-", "−")
+    lignes = sortie["maillons"]
+    regl = [i for i in sortie["reglages"] if abs(lignes[i]["decalage"]) > 1e-12] or sortie["reglages"]
+    actions = []
+    if len(regl) == 1 and not sortie["modifiables"]:
+        ligne = lignes[regl[0]]
+        actions.append(f"« {ligne['nom']} » est donc décalé de {fr(ligne['decalage'] * 1000, '+.1f')} µm")
+    elif regl:
+        noms = _liste([f"« {lignes[i]['nom']} »" for i in regl])
+        decales = _liste([f"« {lignes[i]['nom']} » de {fr(lignes[i]['decalage'] * 1000, '+.1f')} µm" for i in regl])
+        actions.append(f"les écarts de {noms} sont décalés ({decales})")
+    if sortie["modifiables"]:
+        actions.append(_liste([_changementCote(lignes[i]) for i in sortie["modifiables"]]))
     texte = (
         f"**Centrage** : les écarts des maillons non figés sont centrés (± IT/2). Le jeu nominal (jeu moyen avant "
-        f"réglage) vaut {jeu} mm ; « {nomReglage} » est donc décalé de {fr(sortie['decalage'] * 1000, '+.1f')} µm "
-        "pour amener le jeu moyen au milieu de [Jmin ; Jmax]."
+        f"réglage) vaut {jeu} mm ; " + " ; ".join(actions) + " pour amener le jeu moyen au milieu de [Jmin ; Jmax]."
     )
     if sortie["avertissement"]:
         texte += " **Ce décalage est important** : " + sortie["avertissement"]
@@ -268,8 +303,13 @@ def verdictRepartition(sortie: dict) -> dict:
         return {"niveau": "erreur", "message": message, "avertissement": avertissement}
     if not avertissement:
         return {"niveau": "succes", "message": message, "avertissement": None}
-    nom = sortie["maillons"][sortie["reglage"]]["nom"]
-    seul = f"Conforme seulement avec un décalage de « {nom} » de {fr(sortie['decalage'], '+.2f').replace('-', '−')} mm."
+    lignes = sortie["maillons"]
+    decales = [i for i in sortie["absorbeurs"] if abs(lignes[i]["decalage"]) > 1e-12] or [sortie["reglage"]]
+    detail = _liste([f"« {lignes[i]['nom']} » de {fr(lignes[i]['decalage'], '+.2f').replace('-', '−')} mm" for i in decales])
+    seul = f"Conforme seulement avec un décalage de {detail}."
+    modifies = [i for i in sortie["modifiables"] if lignes[i]["cote"] != lignes[i]["coteAvant"]]
+    if modifies:
+        seul += " " + " ; ".join(_changementCote(lignes[i]) for i in modifies) + "."
     if "; le jeu est conforme." in message:
         message = message.replace("; le jeu est conforme.", ". " + seul)
     else:

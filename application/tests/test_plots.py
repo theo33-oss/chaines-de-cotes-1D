@@ -93,6 +93,59 @@ def test_fleches_proportionnelles_aux_cotes():
     assert (cond.ax, cond.x) == pytest.approx((0.0, fins[-1]))
 
 
+def _deux_cotes(c1: float, c2: float) -> dict:
+    """Chaîne de deux maillons (+ c1, − c2) : le jeu nominal vaut c1 − c2."""
+    base = chargerExemple("validation_100_40_59")
+    m = base["maillons"][0]
+    maillons = [dict(copy.deepcopy(m), nom="Petite", sens="+", cote=c1, es=0.05, ei=-0.05), dict(copy.deepcopy(m), nom="Grande", sens="-", cote=c2, es=0.05, ei=-0.05)]
+    return {**base, "maillons": maillons, "condition": {**base["condition"], "jmin": 0.0, "jmax": 100.0}}
+
+
+def _longueur(fig, nom):
+    a = _fleche(fig, nom)
+    return abs(a.x - a.ax)
+
+
+def test_schema_echelle_respectee_garde_les_proportions():
+    p = _deux_cotes(10.0, 100.0)
+    fig, legende = figureSchema(p)  # echelle=True par défaut
+    assert _longueur(fig, "maillon:1") == pytest.approx(10 * _longueur(fig, "maillon:0"))
+    assert "à l'échelle" in fig.layout.title.text and "non proportionnelles" not in legende
+    assert fig.layout.xaxis.showticklabels is not False and fig.layout.xaxis.title.text == "Position (mm)"
+    # une tolérance très petite (zone élargie pour rester visible) ne change pas la longueur des flèches
+    p["maillons"][0].update(es=0.0001, ei=0.0)
+    assert _longueur(figureSchema(p)[0], "maillon:1") == pytest.approx(100.0)
+
+
+def test_schema_lisible_compresse_les_longueurs_en_gardant_signe_et_condition():
+    p = _deux_cotes(10.0, 100.0)
+    fig, legende = figureSchema(p, echelle=False)
+    petite, grande = _longueur(fig, "maillon:0"), _longueur(fig, "maillon:1")
+    assert 1 < grande / petite < 10  # racine carrée : 100 / 31,6
+    assert _fleche(fig, "maillon:0").x > _fleche(fig, "maillon:0").ax  # sens + vers la droite
+    assert _fleche(fig, "maillon:1").x < _fleche(fig, "maillon:1").ax  # sens − vers la gauche
+    assert grande == pytest.approx(100.0)  # la plus grande cote garde sa longueur
+    # bout à bout et condition cohérente avec les positions dessinées ; le texte garde le jeu réel (10 − 100)
+    fin = _fleche(fig, "maillon:1").x
+    assert _fleche(fig, "maillon:1").ax == pytest.approx(_fleche(fig, "maillon:0").x)
+    cond = _fleche(fig, "condition")
+    assert (cond.ax, cond.x) == pytest.approx((0.0, fin))
+    assert "serrage" in legende and "non proportionnelles" in fig.layout.title.text and "non proportionnelles" in legende
+    assert fig.layout.xaxis.showticklabels is False and not fig.layout.xaxis.title.text
+    texte = next(an.text for an in fig.layout.annotations if an.name is None and "Jeu" in (an.text or ""))
+    assert "-90,0000 mm" in texte  # le texte du jeu garde la valeur réelle, pas la longueur dessinée
+
+
+def test_schema_lisible_garde_les_noms_d_annotations_et_la_projection_reelle():
+    p = _deux_cotes(10.0, 100.0)
+    p["maillons"][1]["angle"] = 60.0
+    noms = lambda fig: sorted(str(a.name) for a in fig.layout.annotations)  # noqa: E731
+    assert noms(figureSchema(p)[0]) == noms(figureSchema(p, echelle=False)[0])
+    assert {"maillon:0", "maillon:1", "condition", "libelle:0", "libelle:1"} <= set(noms(figureSchema(p, echelle=False)[0]))
+    texte = next(a.text for a in figureSchema(p, echelle=False)[0].layout.annotations if a.name == "angle:1")
+    assert "projection 50" in texte  # 100 × cos 60° : la valeur réelle, pas la longueur dessinée
+
+
 def test_schema_cinquante_maillons_cote_nulle_et_serrage():
     base = chargerExemple("validation_100_40_59")
     m = base["maillons"][0]

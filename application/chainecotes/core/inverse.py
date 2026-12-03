@@ -13,8 +13,10 @@ Méthodes de répartition entre les maillons non figés :
 - « iso »             : même qualité normalisée ISO 286 pour tous, la plus grossière qui tient le critère ;
 - « cout_minimal »    : minimise Σ c_i·(IT_i/IT_ref)^(-n_i) (voir cout.py) sous le même critère, avec les bornes
   de qualité de chaque procédé ; sortie supplémentaire « cout » (coût relatif, gains, qualités équivalentes).
-Les maillons figés gardent leurs écarts saisis. Les écarts des autres maillons sont centrés (± IT/2), puis un
-maillon de réglage est décalé pour amener le jeu moyen au milieu de [Jmin ; Jmax].
+Les maillons figés gardent leurs écarts saisis. Les écarts des autres maillons sont centrés (± IT/2), puis un ou
+plusieurs « absorbeurs » se partagent à parts égales (en effet sur le jeu) le décalage qui amène le jeu moyen au milieu
+de [Jmin ; Jmax] : un maillon de réglage décale ses écarts (la cote nominale reste), un maillon modifiable décale sa
+cote nominale (ses écarts restent ± IT/2).
 """
 
 import math
@@ -52,12 +54,13 @@ def uniteTolerance(d: float) -> float:
 
 
 def avertissementDecalage(
-    nom: str, cote: float, it: float, decalage: float, jeuNominal: float, jmin: float, jmax: float
+    nom: str, cote: float, it: float, decalage: float, jeuNominal: float, jmin: float, jmax: float, partage: int = 1
 ) -> tuple[bool, str | None]:
     """Dit si le décalage du maillon de réglage est suspect et, si oui, l'écrit en français.
 
-    Entrées : nom, cote (mm, nominale) et it (mm, alloué) du maillon de réglage, decalage (mm), jeuNominal (mm, jeu moyen
-    avant décalage), jmin et jmax (mm). Règle : voir DECALAGE_FRACTION_COTE en tête de module.
+    Entrées : nom, cote (mm, nominale) et it (mm, alloué) du maillon de réglage (celui au plus grand décalage s'il y en
+    a plusieurs), decalage (mm), jeuNominal (mm, jeu moyen avant décalage), jmin et jmax (mm), partage (nombre de maillons
+    qui se partagent le décalage du jeu, 1 par défaut). Règle : voir DECALAGE_FRACTION_COTE en tête de module.
     Sortie : (important, texte) ; texte vaut None quand le décalage est faible.
     """
     budget = jmax - jmin
@@ -76,11 +79,21 @@ def avertissementDecalage(
     intervalle = f"[{fr(jmin, '.2f')} ; {fr(jmax, '.2f')}]"
     situation = f"hors de {intervalle}" if ecart > 0 else f"loin du milieu de {intervalle}"
     but = "rentrer" if ecart > 0 else "centrer le jeu"
+    suite = f" ; {partage} maillons se partagent le décalage du jeu" if partage > 1 else ""
     return True, (
         f"Le jeu nominal est de {moins(jeuNominal, '.2f')} mm, {situation}. Pour {but}, le maillon « {nom} » doit être "
-        f"décalé de {moins(decalage, '+.2f')} mm (cote réelle ≈ {moins(cote + decalage, '.2f')} mm) : vérifiez les sens "
-        "(+/−) et les cotes nominales avant d'accepter cette répartition."
+        f"décalé de {moins(decalage, '+.2f')} mm (cote réelle ≈ {moins(cote + decalage, '.2f')} mm{suite}) : vérifiez "
+        "les sens (+/−) et les cotes nominales avant d'accepter cette répartition."
     )
+
+
+def _indices(valeur) -> list[int]:
+    """Liste d'indices à partir de None, d'un entier ou d'une suite d'entiers."""
+    if valeur is None:
+        return []
+    if isinstance(valeur, (int, np.integer)):
+        return [int(valeur)]
+    return [int(i) for i in valeur]
 
 
 def repartirTolerances(
@@ -88,29 +101,36 @@ def repartirTolerances(
     methode: str = "egale",
     critere: str = "pire_cas",
     figes: list[int] | None = None,
-    reglage: int | None = None,
+    reglages: list[int] | int | None = None,
     couts: list[dict | None] | None = None,
     arrondi: bool = False,
+    modifiables: list[int] | None = None,
+    reglage: int | None = None,
 ) -> dict:
     """Calcule les tolérances des maillons qui tiennent exactement la cote condition.
 
     Entrées : probleme (dict condition, reglages, maillons, comme solveurChaine ; Jmin et Jmax obligatoires),
     methode (« egale », « proportionnelle », « iso »), critere (« pire_cas », « statistique »),
-    figes (indices 0..n-1 des maillons dont les écarts sont gardés), reglage (indice du maillon décalé pour
-    centrer le jeu ; défaut : premier maillon non figé), couts (« cout_minimal » seulement : une entrée par
+    figes (indices 0..n-1 des maillons dont les écarts sont gardés), reglages (indices des maillons de réglage : leurs
+    écarts sont décalés, leur cote nominale reste ; un entier est accepté), modifiables (indices des maillons dont la
+    cote nominale change, écarts centrés ; « modifiable » l'emporte sur « réglage »), reglage (ancien nom, déprécié :
+    un seul indice, comme reglages). Les absorbeurs sont l'union des deux listes privée des maillons figés ou hors
+    plage ; à défaut, le premier maillon non figé. Le décalage D = milieu de [Jmin ; Jmax] − jeu nominal est réparti à
+    parts égales en effet sur le jeu entre les absorbeurs de coefficient non nul (decalage_i = D / m / coef_i). couts (« cout_minimal » seulement : une entrée par
     maillon, None ou dict procede / c / n / itmin / itmax, voir cout.modeleMaillon ; défaut : procédé générique),
     arrondi (« cout_minimal » : arrondit chaque IT à une qualité ISO en gardant le critère tenu).
     Sortie : dict methode, critere, budget (mm, Jmax − Jmin), facteur (IT d'un poids unité, mm ; qualité ISO
     pour « iso »), qualite (int ou None), maillons (liste de dict nom, cote, fige, poids, IT, es, ei (mm),
-    designation ; pour « cout_minimal », « cout » : dict total (relatif), egale, proportionnelle (coûts de ces
+    designation, coteAvant, cote (nouvelle cote nominale), decalage (mm, 0 hors absorbeurs) ; pour « cout_minimal », « cout » : dict total (relatif), egale, proportionnelle (coûts de ces
     répartitions soumises aux mêmes bornes de procédé que l'optimum, donc gains ≥ 0), gainEgale,
     gainProportionnelle (fractions, > 0 = économie), procedes, arrondi),
-    decalage (mm, déplacement de la cote moyenne du maillon de réglage), reglage (indice), jeuNominal (mm, jeu moyen
-    avant ce décalage), decalageImportant (bool) et avertissement (texte français ou None, voir avertissementDecalage),
+    decalage (mm, décalage du premier absorbeur), reglage (indice du premier absorbeur), reglages (indices des
+    absorbeurs de type réglage), modifiables (indices des absorbeurs de type modifiable), absorbeurs (tous, triés),
+    jeuNominal (mm, jeu moyen avant ce décalage), decalageImportant (bool) et avertissement (texte français ou None, voir avertissementDecalage),
     verification (sortie de solveurChaine sur la chaîne obtenue), tenue (bool), message (texte).
     Erreur : ErreurChaine si la condition n'a pas deux limites, si tout est figé, ou si les maillons figés
-    consomment déjà tout le budget ; pour « cout_minimal », si un coût est invalide, si une cote est ≤ 0 ou s'il
-    n'existe aucune solution dans les bornes des procédés.
+    consomment déjà tout le budget, si un maillon modifiable obtiendrait une cote ≤ 0 ; pour « cout_minimal », si un
+    coût est invalide, si une cote est ≤ 0 ou s'il n'existe aucune solution dans les bornes des procédés.
     """
     if methode not in METHODES:
         raise ErreurChaine(
@@ -230,23 +250,41 @@ def repartirTolerances(
         if qualite is None:
             raise ErreurChaine(_ID + "iso", "Même la qualité IT1 ne tient pas la cote condition avec ces maillons.")
 
-    # écarts centrés, puis décalage du maillon de réglage pour centrer le jeu moyen
+    # écarts centrés, puis décalage des absorbeurs (réglage : écarts ; modifiable : cote nominale) pour centrer le jeu moyen
     es = np.asarray(res["ES"], dtype=float).copy()
     ei = np.asarray(res["EI"], dtype=float).copy()
     es[libres], ei[libres] = it[libres] / 2, -it[libres] / 2
-    reglage = libres[0] if reglage is None or reglage not in libres else int(reglage)
+    demande_reglages = _indices(reglages) + _indices(reglage)
+    modif = sorted({i for i in _indices(modifiables) if i in libres})
+    absorbeurs = sorted({i for i in demande_reglages if i in libres} | set(modif))
+    if not absorbeurs:
+        absorbeurs = [libres[0]]
+    regl = [i for i in absorbeurs if i not in modif]
     jmoy = float(np.sum((cotes + (es + ei) / 2) * res["coef"]))
     cible = (c["jmin"] + c["jmax"]) / 2
-    decalage = 0.0
-    if abs(res["coef"][reglage]) > 1e-9:  # cote à 90° : coef ≈ 6e-17, pas 0 exact
-        decalage = (cible - jmoy) / float(res["coef"][reglage])
-        es[reglage] += decalage
-        ei[reglage] += decalage
+    actifs_abs = [i for i in absorbeurs if abs(res["coef"][i]) > 1e-9]  # cote à 90° : coef ≈ 6e-17, pas 0 exact
+    decalages = np.zeros(n)
+    for i in actifs_abs:
+        decalages[i] = (cible - jmoy) / len(actifs_abs) / float(res["coef"][i])
+    nouvelles = cotes.copy()
+    for i in modif:
+        nouvelles[i] = cotes[i] + decalages[i]
+        if decalages[i] != 0 and not nouvelles[i] > 0:
+            raise ErreurChaine(
+                _ID + "cote",
+                f"{res['Nom'][i]} : sa cote nominale deviendrait {fr(float(nouvelles[i]), '.3f')} mm (≤ 0) pour centrer le "
+                "jeu. Choisissez un autre maillon modifiable, ou un maillon de réglage.",
+            )
+    for i in regl:
+        es[i] += decalages[i]
+        ei[i] += decalages[i]
 
     maillons = []
     for i in range(n):
         brut = dict(probleme["maillons"][i])
         brut.update({"iso": None, "es": float(es[i]), "ei": float(ei[i])})
+        if i in modif:
+            brut["cote"] = float(nouvelles[i])
         maillons.append(brut)
     verif = solveurChaine({**probleme, "maillons": maillons})
     if critere == "pire_cas":
@@ -261,7 +299,9 @@ def repartirTolerances(
         lignes.append(
             {
                 "nom": m["nom"],
-                "cote": float(cotes[i]),
+                "cote": float(nouvelles[i]),
+                "coteAvant": float(cotes[i]),
+                "decalage": float(decalages[i]),
                 "fige": i in figes,
                 "poids": None if methode in ("iso", "cout_minimal") else float(w[i]),
                 "IT": float(es[i] - ei[i]),
@@ -274,9 +314,11 @@ def repartirTolerances(
             q = qs[libres.index(i)] if qs else cout_mod.qualiteEquivalente(cotes[i], float(es[i] - ei[i]))
             lignes[-1]["designation"] = "" if q is None else (f"IT{q}" if qs else f"≈ IT{q}")
             lignes[-1]["qualiteEquivalente"] = q
+    premier = absorbeurs[0]
+    pire = max(absorbeurs, key=lambda i: abs(decalages[i]))  # l'absorbeur au plus grand décalage porte l'avertissement
     important, avertissement = avertissementDecalage(
-        res["Nom"][reglage], float(cotes[reglage]), float(es[reglage] - ei[reglage]), decalage, jmoy,
-        c["jmin"], c["jmax"],
+        res["Nom"][pire], float(cotes[pire]), float(es[pire] - ei[pire]), float(decalages[pire]), jmoy,
+        c["jmin"], c["jmax"], len(actifs_abs),
     )  # fmt: skip
     nom_critere = "au pire des cas" if critere == "pire_cas" else f"en statistique (± {fr(k, 'g')} σ)"
     message = (
@@ -295,8 +337,11 @@ def repartirTolerances(
         "facteur": facteur,
         "qualite": qualite,
         "maillons": lignes,
-        "decalage": decalage,
-        "reglage": reglage,
+        "decalage": float(decalages[premier]),
+        "reglage": premier,
+        "reglages": regl,
+        "modifiables": modif,
+        "absorbeurs": absorbeurs,
         "jeuNominal": jmoy,
         "decalageImportant": important,
         "avertissement": avertissement,

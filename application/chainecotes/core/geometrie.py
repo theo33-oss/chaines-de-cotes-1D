@@ -1,14 +1,18 @@
 """Tolérances géométriques (ISO 1101) prises en compte dans une chaîne de cotes 1D.
 
-Une zone de tolérance de largeur t (deux plans parallèles, ou cylindre de diamètre t pour une position) laisse la
-surface ou l'axe se déplacer de ± t/2 au plus dans le sens de la chaîne. Elle devient donc un maillon de cote nulle,
-de sens « + » ou « − », d'intervalle de tolérance IT = t (écarts ± t/2). Au maximum de matière (Ⓜ), la tolérance
-géométrique peut être augmentée du « bonus » (écart entre la taille réelle et la taille au maximum de matière) : au pire
-des cas, on ajoute au plus l'IT de l'élément. Ce modèle 1D ne remplace pas une analyse 2D ou 3D (zones inclinées,
-bascule) : un angle de la zone avec l'axe de la chaîne se règle avec les champs facteur et angle.
+Règle unique : un défaut devient un maillon de cote nulle, de sens « + » ou « − », d'intervalle de tolérance IT = t
+(écarts ± t/2), de facteur 1 et de loi uniforme, placé sous la pièce qu'il accompagne, dans le même sens. Ce modèle 1D
+ne remplace pas une analyse 2D ou 3D ; un angle de la zone avec l'axe de la chaîne se règle avec les champs facteur et angle.
+Zones flottantes (forme, orientation) : la largeur t est juste, mais la zone n'est pas située ; son centre peut être décalé de
+t/2 côté matière. Le maillon s'ajoute donc à l'IT de la pièce au pire des cas (IT effectif = IT de la pièce + t) et, en
+statistique, √(σ² + t²/12). La forme ne s'ajoute pas si la cote porte l'exigence de l'enveloppe Ⓔ, qui la borne déjà.
+Zones placées (position, profil avec référence) : la zone situe la surface par rapport aux références ; la cote théorique
+est encadrée (sans ±) et la ligne REMPLACE l'IT de la cote : ne pas additionner les deux.
+Circularité, cylindricité, coaxialité et battement radial donnent t sur le RAYON : la surface ou l'axe bouge de ± t/2 sur le
+rayon ; dans une chaîne écrite en diamètres, le facteur est 2 (colonne Facteur).
 Effet de levier d'un défaut d'orientation (parallélisme, perpendicularité, inclinaison, battement axial) : voir
-facteurOrientation ; le maillon reste ± t/2 et son facteur vaut max(1, 2·d/L). Battement radial, coaxialité et position Ø t
-restent ± t/2 (excentration, ou projection d'un disque de diamètre t sur l'axe de la chaîne).
+facteurOrientation ; le maillon reste ± t/2 et son facteur vaut max(1, 2·d/L). Le formulaire du site n'envoie plus L ni d, mais
+le calcul et le format de fichier les gardent (un ancien fichier garde son facteur).
 Ce module n'importe ni streamlit ni plotly.
 """
 
@@ -20,6 +24,10 @@ from chainecotes.core.errors import ErreurChaine
 TYPES = {
     "rectitude": ("Rectitude", "⏤", "forme"),
     "planeite": ("Planéité", "⏥", "forme"),
+    "circularite": ("Circularité", "○", "forme"),
+    "cylindricite": ("Cylindricité", "⌭", "forme"),
+    "profil_ligne": ("Profil d'une ligne", "⌒", "forme"),
+    "profil_surface": ("Profil d'une surface", "⌓", "forme"),
     "parallelisme": ("Parallélisme", "∥", "orientation"),
     "perpendicularite": ("Perpendicularité", "⟂", "orientation"),
     "inclinaison": ("Inclinaison", "∠", "orientation"),

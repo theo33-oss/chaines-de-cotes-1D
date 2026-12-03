@@ -544,6 +544,59 @@ def test_maillon_geometrique_texte_et_aller_retour():
     assert "erreur" in _sortie(pont.maillonGeometriqueTexte, "planeite", 0.1, 40, 60, "+", "uniforme", "[]")
 
 
+def test_maillon_geometrique_nomme_d_apres_la_piece():
+    """Avec une pièce, le défaut se nomme « <pièce> : <défaut en minuscules> », numéroté s'il existe déjà ; cote 0, levier inchangé."""
+    r = _sortie(pont.maillonGeometriqueTexte, "parallelisme", 0.1, 40, 60, "-", "uniforme", "[]", "Pièce A")
+    m = r["maillon"]
+    assert (m["nom"], m["sens"], m["cote"], m["facteur"]) == ("Pièce A : parallélisme", "-", 0.0, pytest.approx(3.0))
+    deux = _sortie(pont.maillonGeometriqueTexte, "parallelisme", 0.1, 40, 60, "-", "uniforme", json.dumps([m["nom"]]), "Pièce A")
+    assert deux["maillon"]["nom"] == "Pièce A : parallélisme (2)"
+    radial = _sortie(pont.maillonGeometriqueTexte, "battement_radial", 0.05, "", "", "+", "uniforme", "[]", "Arbre")["maillon"]
+    assert radial["nom"] == "Arbre : battement radial"
+
+
+def test_defaut_de_forme_sans_L_ni_d_est_une_ligne_pm_t_sur_2():
+    """Formulaire simplifié : planéité sans L ni d = ± t/2, IT = t, facteur 1, loi uniforme ; la phrase donne l'IT effectif."""
+    r = _sortie(pont.maillonGeometriqueTexte, "planeite", 0.05, "", "", "+", "uniforme", "[]", "Pièce A", 0.1)
+    m = r["maillon"]
+    assert (m["es"], m["ei"], m["cote"], m["loi"], m["geometrie"]) == (0.025, -0.025, 0.0, "uniforme", "planeite")
+    assert "facteur" not in m and "levier" not in m and r["facteur"] == 1.0 and m["nom"] == "Pièce A : planéité"
+    assert "IT de la pièce 0,10 + t 0,05 = IT effectif 0,15 mm au pire des cas ; en statistique √(σ² + t²/12)." in r["phrase"]
+    sans = _sortie(pont.maillonGeometriqueTexte, "planeite", 0.05, "", "", "+", "uniforme", "[]", "Pièce A")["phrase"]
+    assert "IT effectif" in sans and "0,15" not in sans  # IT de la pièce inconnu : phrase sans la somme
+    assert "aide" in r and "Ⓔ" in r["aide"]
+
+
+@pytest.mark.parametrize("type_", ["rectitude", "planeite", "circularite", "cylindricite", "profil_ligne", "profil_surface", "parallelisme",
+                                   "perpendicularite", "inclinaison", "localisation", "coaxialite", "symetrie", "battement_axial", "battement_radial"])
+def test_tous_les_types_du_formulaire_donnent_une_ligne_pm_t_sur_2(type_):
+    r = _sortie(pont.maillonGeometriqueTexte, type_, 0.04, "", "", "-", "uniforme", "[]", "Pièce", "0,1")
+    assert "erreur" not in r and r["maillon"]["es"] == pytest.approx(0.02) and r["maillon"]["sens"] == "-" and r["facteur"] == 1.0
+    assert r["aide"]
+
+
+def test_defaut_de_position_remplace_l_it_de_la_cote_encadree():
+    r = _sortie(pont.maillonGeometriqueTexte, "localisation", 0.1, "", "", "+", "uniforme", "[]", "Trou", 0.2)
+    assert "remplace son IT" in r["phrase"] and "IT effectif" not in r["phrase"]
+
+
+def test_defaut_de_forme_s_ajoute_a_l_it_de_la_piece():
+    """Pièce IT 0,1 (normale) + planéité 0,05 (uniforme) : pire cas élargi de 0,05 (total 0,15), σ = √(0,1²/36 + 0,05²/12)."""
+    def probleme(avec):
+        p = {"condition": {"nom": "J"}, "reglages": {"kSigma": 3, "tref": 20, "modeT": "uniforme", "tservice": 20},
+             "maillons": [{"nom": "Pièce", "sens": "+", "cote": 50.0, "es": 0.05, "ei": -0.05, "loi": "normale"},
+                          {"nom": "Cale", "sens": "-", "cote": 50.0, "es": 0.0, "ei": 0.0}]}
+        if avec:
+            p["maillons"].insert(1, _sortie(pont.maillonGeometriqueTexte, "planeite", 0.05, "", "", "+", "uniforme", "[]", "Pièce", 0.1)["maillon"])
+        return p
+    from chainecotes.core.chaine import solveurChaine
+    base, plus = solveurChaine(probleme(False)), solveurChaine(probleme(True))
+    assert base["CF_max"] - base["CF_min"] == pytest.approx(0.1)
+    assert plus["CF_max"] - plus["CF_min"] == pytest.approx(0.15)  # Σ|a|·IT
+    assert base["CF_sigma"] == pytest.approx(0.1 / 6)
+    assert plus["CF_sigma"] == pytest.approx((0.1**2 / 36 + 0.05**2 / 12) ** 0.5)
+
+
 # ---------------------------------------------------------------- comparaison de révisions et import CSV (site)
 
 
@@ -584,3 +637,22 @@ def test_repartir_serrage_affiche_un_verdict_orange():
     assert r["tenue"] and r["niveau"] == "avertissement" and r["decalageImportant"]
     assert "Conforme seulement avec un décalage de « Pièce A » de +5,10 mm" in r["message"]
     assert "−4,50" in r["avertissement"]
+
+
+def test_repartir_plusieurs_reglages_et_un_modifiable():
+    """Deux réglages + une pièce modifiable : une ligne de valeur par absorbeur, cote nominale dans « ecarts »."""
+    def serrage(p):
+        p["condition"].update(jmin=0.2, jmax=1.0)
+        p["maillons"] = [dict(p["maillons"][0], nom="Pièce A", sens="+", cote=20.0, iso=None, es=0.0, ei=0.0),
+                         dict(p["maillons"][0], nom="Pièce B", sens="+", cote=15.0, iso=None, es=0.0, ei=0.0),
+                         dict(p["maillons"][0], nom="Carter F", sens="-", cote=39.5, iso=None, es=0.0, ei=0.0)]
+
+    texte = _texte(_avec(serrage))
+    r = _sortie(pont.repartir, texte, "egale", "pire_cas", "[]", "[0, 1]", "[]", "{}", False, "[2]")
+    assert r["tenue"] and r["niveau"] == "avertissement"
+    noms = [v[0] for v in r["valeurs"]]
+    assert "Décalage de « Pièce A »" in noms and "Décalage de « Pièce B »" in noms and "Cote de « Carter F »" in noms
+    assert r["ecarts"][0]["cote"] == 20.0 and r["ecarts"][1]["cote"] == 15.0 and r["ecarts"][2]["cote"] < 39.5
+    assert "Cote après (mm)" in r["tableau"]["entetes"]
+    ancien = _sortie(pont.repartir, texte, "egale", "pire_cas", "[]", 0)  # ancien appel : un seul entier
+    assert ancien["ecarts"][0]["cote"] == 20.0 and ancien["tenue"]

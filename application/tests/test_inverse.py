@@ -274,3 +274,102 @@ def test_verdict_et_explication_citent_le_jeu_nominal():
     assert "−4,50 mm" in centrage and "Ce décalage est important" in centrage
     normal = repartirTolerances(_probleme(), "egale", "pire_cas")
     assert "jeu nominal" in rep.explicationRepartition(normal)[-1]["texte"]
+
+
+# ---------- plusieurs maillons de réglage, maillons à cote nominale modifiable ----------
+
+
+def _milieu(r: dict) -> float:
+    c = r["verification"]["condition"]
+    return (c["jmin"] + c["jmax"]) / 2
+
+
+def test_deux_reglages_se_partagent_le_decalage_en_effet_sur_le_jeu():
+    """A et B décalent leurs écarts : Σ coef·décalage = D, jeu moyen au milieu, cotes nominales inchangées."""
+    r = repartirTolerances(_cas_serrage(), "egale", "pire_cas", [], [0, 1])
+    coef = r["verification"]["coef"]
+    d = _milieu(r) - r["jeuNominal"]
+    lignes = r["maillons"]
+    assert sum(coef[i] * lignes[i]["decalage"] for i in range(3)) == pytest.approx(d)
+    assert coef[0] * lignes[0]["decalage"] == pytest.approx(d / 2) and coef[1] * lignes[1]["decalage"] == pytest.approx(d / 2)
+    assert lignes[2]["decalage"] == 0.0
+    assert r["verification"]["CF_moy"] == pytest.approx(_milieu(r)) and r["tenue"]
+    assert r["reglages"] == [0, 1] and r["modifiables"] == [] and r["reglage"] == 0
+    assert r["decalage"] == pytest.approx(lignes[0]["decalage"])
+    assert all(m["cote"] == m["coteAvant"] for m in lignes)
+    assert lignes[0]["es"] == pytest.approx(lignes[0]["IT"] / 2 + lignes[0]["decalage"])
+
+
+def test_un_modifiable_change_la_cote_nominale_et_garde_les_ecarts_centres():
+    r = repartirTolerances(_cas_serrage(), "egale", "pire_cas", [], None, modifiables=[2])
+    ligne = r["maillons"][2]
+    d = _milieu(r) - r["jeuNominal"]
+    assert ligne["coteAvant"] == 39.5
+    assert ligne["decalage"] == pytest.approx(d / r["verification"]["coef"][2])  # coef −1 : le carter diminue de D
+    assert ligne["cote"] == pytest.approx(39.5 + ligne["decalage"])
+    assert ligne["es"] == pytest.approx(-ligne["ei"]) and ligne["es"] == pytest.approx(ligne["IT"] / 2)
+    assert r["reglages"] == [] and r["modifiables"] == [2] and r["reglage"] == 2
+    assert r["verification"]["Cote"][2] == pytest.approx(ligne["cote"])
+    assert r["verification"]["CF_moy"] == pytest.approx(_milieu(r)) and r["tenue"]
+    apres = rep.problemeRepartition({"probleme": _cas_serrage(), "sortie": r})
+    assert apres["maillons"][2]["cote"] == pytest.approx(ligne["cote"]) and apres["maillons"][0]["cote"] == 20.0
+
+
+def test_un_reglage_et_un_modifiable():
+    r = repartirTolerances(_cas_serrage(), "egale", "pire_cas", [], [0], modifiables=[1])
+    coef = r["verification"]["coef"]
+    d = _milieu(r) - r["jeuNominal"]
+    a, b = r["maillons"][0], r["maillons"][1]
+    assert r["reglages"] == [0] and r["modifiables"] == [1] and r["absorbeurs"] == [0, 1]
+    assert a["cote"] == a["coteAvant"] and a["es"] == pytest.approx(a["IT"] / 2 + a["decalage"])
+    assert b["cote"] == pytest.approx(b["coteAvant"] + b["decalage"]) and b["es"] == pytest.approx(b["IT"] / 2)
+    assert coef[0] * a["decalage"] == pytest.approx(d / 2) and coef[1] * b["decalage"] == pytest.approx(d / 2)
+    assert r["verification"]["CF_moy"] == pytest.approx(_milieu(r)) and r["tenue"]
+    v = rep.verdictRepartition(r)
+    assert v["niveau"] == "avertissement" and "« Pièce A » de" in v["message"] and "« Pièce B » passe de 15 à" in v["message"]
+    assert "partagent" in r["avertissement"]
+    centrage = rep.explicationRepartition(r)[-1]["texte"]
+    assert "« Pièce B » passe de 15 à" in centrage and "« Pièce A » de" in centrage
+    colonnes = rep.colonnesRepartition({"sortie": r, "itAvant": [0.0, 0.0, 0.0]})
+    assert colonnes["Cote après (mm)"][1] == pytest.approx(b["cote"]) and colonnes["Décalage (mm)"][2] == 0.0
+
+
+def test_ancien_appel_reglage_entier_et_nom_reglage():
+    p = _cas_serrage()
+    neuf = repartirTolerances(p, "egale", "pire_cas", [], [0])
+    entier = repartirTolerances(p, "egale", "pire_cas", [], 0)
+    ancien = repartirTolerances(p, "egale", "pire_cas", reglage=0)
+    for r in (entier, ancien):
+        assert r["decalage"] == pytest.approx(neuf["decalage"]) and r["decalage"] == pytest.approx(5.1)
+        assert r["reglage"] == 0 and r["reglages"] == [0] and r["tenue"]
+    par_defaut = repartirTolerances(p, "egale", "pire_cas")
+    assert par_defaut["reglage"] == 0 and par_defaut["decalage"] == pytest.approx(5.1)
+
+
+def test_un_maillon_fige_ne_peut_pas_absorber():
+    p = _cas_serrage()
+    p["condition"].update(jmin=0.2, jmax=1.0)
+    p["maillons"][0].update(iso=None, es=0.01, ei=-0.01)
+    r = repartirTolerances(p, "egale", "pire_cas", [0], [0, 1], modifiables=[0])
+    assert r["absorbeurs"] == [1] and r["reglages"] == [1] and r["modifiables"] == []
+    assert r["maillons"][0]["decalage"] == 0.0 and r["maillons"][0]["es"] == pytest.approx(0.01)
+    vide = repartirTolerances(p, "egale", "pire_cas", [0], [0], modifiables=[0, 9])  # figé et hors plage : premier libre
+    assert vide["absorbeurs"] == [1]
+
+
+def test_modifiable_a_cote_negative_est_refuse():
+    p = _cas_serrage()
+    p["condition"].update(jmin=39.0, jmax=39.2)  # milieu 39,1 : A (20) devrait passer à 20 + 43,6 + … ; Carter à < 0
+    with pytest.raises(ErreurChaine) as e:
+        repartirTolerances(p, "egale", "pire_cas", [], None, modifiables=[2])
+    assert e.value.identifiant == "Chaine:Inverse:cote" and "Carter F" in e.value.message
+
+
+def test_cote_a_90_degres_est_ignoree_comme_absorbeur():
+    p = _cas_serrage()
+    p["maillons"][1]["angle"] = 90.0  # coef ≈ 0 : B n'agit plus sur le jeu
+    r = repartirTolerances(p, "egale", "pire_cas", [], [0, 1], modifiables=[1])
+    d = _milieu(r) - r["jeuNominal"]
+    assert r["maillons"][1]["decalage"] == 0.0 and r["maillons"][1]["cote"] == r["maillons"][1]["coteAvant"]
+    assert r["verification"]["coef"][0] * r["maillons"][0]["decalage"] == pytest.approx(d)  # A porte tout le décalage
+    assert r["verification"]["CF_moy"] == pytest.approx(_milieu(r)) and r["tenue"]
