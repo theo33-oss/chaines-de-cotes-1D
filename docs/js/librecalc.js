@@ -138,6 +138,51 @@
     return { longueur, u: [ux, uy], n: [nx, ny], ligne: [a[0], a[1], b[0], b[1]], rappels: [rappel(p1), rappel(p2)], milieu: m, texte };
   }
 
+  // ---------- cote d'angle (arc entre l'axe de la chaîne et la flèche) ----------
+
+  // Direction de la flèche dep → fin par rapport à l'axe u : longueur en pixels, sens (+1 / -1) et angle ramené dans ]−90 ; 90[ (même convention que maillonDeFleche).
+  function directionAngle(dep, fin, axe) {
+    if (!point(dep) || !point(fin)) return null;
+    const u = Array.isArray(axe) && fini(axe[0]) && fini(axe[1]) && Math.hypot(axe[0], axe[1]) > 0 ? axe : [1, 0];
+    const n = Math.hypot(u[0], u[1]), ux = u[0] / n, uy = u[1] / n;
+    const vx = fin[0] - dep[0], vy = -(fin[1] - dep[1]), longueur = Math.hypot(vx, vy);
+    if (longueur < 1e-9) return null;
+    const delta = Math.atan2(vx * uy - vy * ux, vx * ux + vy * uy) / RAD;
+    const sens = vx * ux + vy * uy < 0 ? -1 : 1;
+    return { ux, uy, vx, vy, longueur, sens, angle: delta - (Math.abs(delta) > 90 ? 180 * Math.sign(delta) : 0) };
+  }
+
+  // Nouveau point d'arrivée (pixels image) pour que la flèche dep → fin fasse angleDeg avec l'axe, en pivotant autour de dep :
+  // la longueur en pixels (donc la longueur réelle) et le sens (+ / −) sont conservés. null si angle hors ]−90 ; 90[, flèche nulle ou points invalides.
+  function pointApresAngle(dep, fin, angleDeg, axe) {
+    if (!fini(angleDeg) || Math.abs(angleDeg) >= 90) return null;
+    const d = directionAngle(dep, fin, axe);
+    if (!d) return null;
+    const t = -angleDeg * RAD, c = Math.cos(t), s = Math.sin(t);
+    const dx = d.sens * (d.ux * c - d.uy * s), dy = d.sens * (d.ux * s + d.uy * c);
+    return [propre(dep[0] + dx * d.longueur), propre(dep[1] - dy * d.longueur)];
+  }
+
+  // Dessin de la cote d'angle (pixels image, y vers le bas) : demi-droite parallèle à l'axe partant de dep, vers le côté de la flèche, et
+  // arc de rayon `rayon` jusqu'à la flèche. options : { ecartTexte } distance de l'étiquette au-delà de l'arc, { prolongement } dépassement de la demi-droite.
+  // sweep : drapeau « sweep » du A de SVG. null si l'angle arrondi est nul (< 0,5°), si la flèche est nulle ou si le rayon est invalide.
+  function geometrieAngle(dep, fin, axe, rayon, options) {
+    const o = options || {};
+    const d = directionAngle(dep, fin, axe);
+    if (!d || !fini(rayon) || rayon <= 0 || Math.abs(d.angle) < 0.5) return null;
+    const ax = d.sens * d.ux, ay = -d.sens * d.uy; // direction de la demi-droite, en repère image
+    const bx = d.vx / d.longueur, by = -d.vy / d.longueur; // direction de la flèche, en repère image
+    const au = (x, y, t) => [dep[0] + x * t, dep[1] + y * t];
+    const bn = Math.hypot(ax + bx, ay + by) || 1, mx = (ax + bx) / bn, my = (ay + by) / bn;
+    const prol = fini(o.prolongement) ? o.prolongement : rayon * 0.15, ecart = fini(o.ecartTexte) ? o.ecartTexte : rayon * 0.4;
+    const fin2 = au(ax, ay, rayon + prol);
+    return {
+      angle: d.angle, rayon, sweep: ax * by - ay * bx > 0 ? 1 : 0,
+      debut: au(ax, ay, rayon), fin: au(bx, by, rayon),
+      demiDroite: [dep[0], dep[1], fin2[0], fin2[1]], texte: au(mx, my, rayon + ecart),
+    };
+  }
+
   // ---------- aimantation ----------
 
   // Position du curseur après aimantation. Seuils en pixels ÉCRAN (divisés par le zoom pour passer en pixels image).
@@ -289,7 +334,7 @@
     for (let n = 1; ; n++) if (!pris.has("P" + n)) return "P" + n;
   }
 
-  const api = { etalonner, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
+  const api = { etalonner, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
   if (typeof App !== "undefined") App.libreCalc = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

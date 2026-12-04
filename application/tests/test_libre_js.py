@@ -1,4 +1,4 @@
-"""Mode « Libre » du site : logique pure du dessin de maillons (docs/js/librecalc.js), exécutée sous Node sans navigateur."""
+﻿"""Mode « Libre » du site : logique pure du dessin de maillons (docs/js/librecalc.js), exécutée sous Node sans navigateur."""
 
 import json
 import shutil
@@ -610,3 +610,56 @@ def test_modeles_coherents_avec_le_calcul(indice):
         somme += float(ligne["cote"]) * (1 if ligne["sens"] == "+" else -1)
     assert somme == pytest.approx(1.0) and r["jeu"] == pytest.approx(1.0)  # jeu nominal de 1 mm, comme dessiné
     assert m["condition"]["jmin"] < somme < m["condition"]["jmax"]
+
+
+# ---------- cote d'angle : pivot de la flèche et géométrie de l'arc ----------
+
+def test_point_apres_angle_garde_la_longueur_et_donne_l_angle():
+    for angle in (-60, -30, 0, 15, 45, 80):
+        r = node(f"const q = l.pointApresAngle([100, 100], [300, 100], {angle}, [1, 0]); return {{ q, m: l.maillonDeFleche([100, 100], q, 1, [1, 0]) }};")
+        assert r["m"]["longueurMm"] == pytest.approx(200)
+        assert r["m"]["angle"] == pytest.approx(angle, abs=0.05) and r["m"]["sens"] == "+"
+
+
+def test_point_apres_angle_flèche_inversée_garde_son_sens():
+    r = node("const q = l.pointApresAngle([300, 100], [100, 100], 30, [1, 0]); return { q, m: l.maillonDeFleche([300, 100], q, 1, [1, 0]) };")
+    assert r["m"]["sens"] == "-" and r["m"]["angle"] == pytest.approx(30, abs=0.05) and r["m"]["longueurMm"] == pytest.approx(200)
+    assert r["q"][0] < 300
+
+
+def test_point_apres_angle_axe_vertical():
+    r = node("const q = l.pointApresAngle([100, 300], [100, 100], -25, [0, 1]); return l.maillonDeFleche([100, 300], q, 1, [0, 1]);")
+    assert r["angle"] == pytest.approx(-25, abs=0.05) and r["sens"] == "+" and r["longueurMm"] == pytest.approx(200)
+
+
+def test_point_apres_angle_refuse_les_cas_invalides():
+    assert node("return l.pointApresAngle([0, 0], [100, 0], 90, [1, 0]);") is None
+    assert node("return l.pointApresAngle([0, 0], [100, 0], -90, [1, 0]);") is None
+    assert node("return l.pointApresAngle([0, 0], [100, 0], NaN, [1, 0]);") is None
+    assert node("return l.pointApresAngle([0, 0], [0, 0], 30, [1, 0]);") is None
+    assert node("return l.pointApresAngle(null, [10, 0], 30, [1, 0]);") is None
+
+
+def test_geometrie_angle_arc_et_demi_droite():
+    g = node("return l.geometrieAngle([100, 100], [200, 100 - 100 * Math.tan(30 * Math.PI / 180)], [1, 0], 40, { ecartTexte: 15, prolongement: 6 });")
+    assert g["angle"] == pytest.approx(-30)
+    assert g["debut"] == pytest.approx([140, 100])  # sur la demi-droite parallèle à l'axe
+    assert g["fin"][0] == pytest.approx(100 + 40 * 0.8660254) and g["fin"][1] == pytest.approx(100 - 20)
+    assert g["demiDroite"] == pytest.approx([100, 100, 146, 100])
+    assert g["sweep"] == 0  # la flèche monte à l'écran : sens trigonométrique
+    assert g["texte"][0] == pytest.approx(100 + 55 * 0.9659258) and g["texte"][1] == pytest.approx(100 - 55 * 0.258819)  # bissectrice à 15°
+
+
+def test_geometrie_angle_sens_de_balayage_et_flèche_inversée():
+    bas = node("return l.geometrieAngle([0, 0], [100, 50], [1, 0], 20);")
+    assert bas["sweep"] == 1 and bas["angle"] == pytest.approx(26.565, abs=1e-3)
+    inv = node("return l.geometrieAngle([100, 100], [0, 100], [1, 0], 20);")
+    assert inv is None  # alignée sur l'axe : pas d'angle
+    inv = node("return l.geometrieAngle([100, 100], [0, 50], [1, 0], 20);")
+    assert inv["debut"] == pytest.approx([80, 100])  # la demi-droite part du côté de la flèche
+
+
+def test_geometrie_angle_sans_angle_ou_invalide():
+    assert node("return l.geometrieAngle([0, 0], [200, -1], [1, 0], 20);") is None  # moins de 0,5°
+    assert node("return l.geometrieAngle([0, 0], [0, 0], [1, 0], 20);") is None
+    assert node("return l.geometrieAngle([0, 0], [100, 50], [1, 0], 0);") is None

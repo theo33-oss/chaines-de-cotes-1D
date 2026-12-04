@@ -120,6 +120,8 @@
     ".libre-cote-trait{stroke:#5C4B99;fill:none}", ".libre-cote-pointe{fill:#5C4B99}", ".libre-cote.libre-hors .libre-cote-trait{stroke:#D9730D}",
     ".libre-cote.libre-hors .libre-cote-pointe{fill:#D9730D}", ".libre-cote-fond{fill:#fff;fill-opacity:.85;stroke:#C9C1E0}",
     ".libre-cote-valeur{fill:#000;font-family:Arial,Helvetica,sans-serif}",
+    ".libre-angle-trait{stroke:#8A7FB5;fill:none}", ".libre-angle-fond{fill:#fff;fill-opacity:.85;stroke:#D9D3EA}",
+    ".libre-angle-valeur{fill:#3E3470;font-family:Arial,Helvetica,sans-serif}",
   ].join("\n");
 
   const enDataUrl = (blob) => new Promise((ok, ko) => {
@@ -644,6 +646,41 @@
       return g;
     }
 
+    // Cote d'angle d'un maillon (non parallèle) : géométrie de l'arc, rayon constant en pixels écran (k : unités du plan par pixel écran).
+    const texteDegres = (v) => fr(v).replace("-", "−") + "°";
+    function geoAngle(f, k) {
+      const a = pointPar(f.de), b = pointPar(f.vers);
+      if (!a || !b || f.liaison) return null;
+      const m = calculer(f);
+      if (!m.compte || m.angle === 0) return null;
+      const L = Math.hypot(b.x - a.x, b.y - a.y), rayon = Math.min(38 * k, L * 0.4);
+      if (rayon < 12 * k) return null;
+      const g = C.geometrieAngle([a.x, a.y], [b.x, b.y], axeU(), rayon, { ecartTexte: 15 * k, prolongement: 6 * k });
+      return g ? { ...g, valeur: m.angle, libelle: texteDegres(m.angle), larg: Math.max(34, texteDegres(m.angle).length * 7.2 + 10) * k, haut: 18 * k } : null;
+    }
+
+    function dessinerAngle(f, i, k, exp, sel) {
+      const geo = geoAngle(f, k);
+      if (!geo) return null;
+      const lt = ligneTexte(f), sw = 1.1 * k;
+      const g = s("g", {
+        class: "libre-angle" + (sel ? " libre-select" : ""),
+        "data-k": exp ? null : "a:" + i, tabindex: exp ? null : "0", role: exp ? null : "button",
+        "aria-label": exp ? null : `Angle ${lt.nom} ${fr(geo.valeur)} degrés, Entrée pour modifier`,
+      });
+      const [dx1, dy1, dx2, dy2] = geo.demiDroite;
+      g.append(s("line", { class: "libre-angle-trait", x1: dx1, y1: dy1, x2: dx2, y2: dy2, "stroke-width": sw, "stroke-dasharray": `${4 * k} ${3 * k}` }),
+        s("path", { class: "libre-angle-trait", d: `M${geo.debut[0]} ${geo.debut[1]}A${geo.rayon} ${geo.rayon} 0 0 ${geo.sweep} ${geo.fin[0]} ${geo.fin[1]}`, "stroke-width": sw }));
+      const [cx, cy] = geo.texte;
+      if (!exp) {
+        const pl = Math.max(geo.larg, 44 * k), ph = (tactile() ? 44 : 26) * k;
+        g.append(s("rect", { class: "libre-cote-prise", x: cx - pl / 2, y: cy - ph / 2, width: pl, height: ph }));
+      }
+      g.append(s("rect", { class: "libre-angle-fond", x: cx - geo.larg / 2, y: cy - geo.haut / 2, width: geo.larg, height: geo.haut, rx: 3 * k, "stroke-width": k }),
+        s("text", { class: "libre-angle-valeur", x: cx, y: cy + 4.3 * k, "font-size": 12 * k, "text-anchor": "middle", texte: geo.libelle }));
+      return g;
+    }
+
     function fleche(g, a, b, k, large) { // trait + pointe dans le groupe g ; renvoie le point de bout de trait
       const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
       if (len < 1e-6) return null;
@@ -746,6 +783,8 @@
           etiquette(g, a, b, t.ux, t.uy, k, lt.court, "libre-etiquette-nom", true, 11);
           const c = dessinerCote(f, i, k, exp, sel, hors.has(i));
           if (c) cotes.push(c);
+          const ang = dessinerAngle(f, i, k, exp, sel);
+          if (ang) cotes.push(ang);
         }
         if (f.liaison && fini(f.theorique)) cadreTheorique(g, a, b, t.ux, t.uy, k, fr(f.theorique));
         couches.fleches.append(g);
@@ -967,6 +1006,7 @@
       if (cle.startsWith("p:")) return pointPar(cle.slice(2)) ? { type: "point", id: cle.slice(2) } : null;
       if (cle.startsWith("f:")) { const f = etat.fleches[Number(cle.slice(2))]; return f ? { type: "fleche", f } : null; }
       if (cle.startsWith("c:")) { const f = etat.fleches[Number(cle.slice(2))]; return f ? { type: "cote", f } : null; }
+      if (cle.startsWith("a:")) { const f = etat.fleches[Number(cle.slice(2))]; return f ? { type: "angle", f } : null; }
       return cle === "j" ? { type: "jeu" } : null;
     }
 
@@ -1007,6 +1047,7 @@
           if (!geste || geste.bouge) return;
           geste.bouge = true; geste.type = "long";
           if (geste.cible && geste.cible.type === "cote") ouvrirEdition(geste.cible.f); // appui long sur une valeur de cote : la modifier
+          else if (geste.cible && geste.cible.type === "angle") ouvrirEdition(geste.cible.f, { angle: true }); // idem pour un angle
           else poserOuSelectionner(geste.p0, e);
         }, DELAI_LONG);
       }
@@ -1086,6 +1127,7 @@
       const c = g.cible, ancre = { x: e.clientX, y: e.clientY };
       if (outil === "etalonner") { clicEtalonnage(g.p0, e); return; }
       if (c && c.type === "cote") { clicCote(c.f, e); return; }
+      if (c && c.type === "angle") { clicCote(c.f, e, true); return; }
       if (outil === "cotation") { clicCotation(g.p0, e, c); return; }
       if (!c && outil === "deplacer" && !modePoint) { // double appui (ou double clic) sur le fond : voir tout le plan
         const t = e.timeStamp, d = derniereTape;
@@ -1274,13 +1316,13 @@
     // ----- cotes sur le plan : édition en place, cote pilotante, outil Cotation -----
 
     // Appui sur la valeur d'une cote : un double clic (ou double appui) la modifie ; avec l'outil Cotation, un seul suffit.
-    function clicCote(f, e) {
+    function clicCote(f, e, angle = false) {
       const t = e.timeStamp, d = derniereTapeCote;
-      if (outil === "cotation" || (d && d.f === f && t - d.t < 450 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 30)) { derniereTapeCote = null; ouvrirEdition(f); return; }
-      derniereTapeCote = { t, f, x: e.clientX, y: e.clientY };
+      if (outil === "cotation" || (d && d.f === f && d.angle === angle && t - d.t < 450 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 30)) { derniereTapeCote = null; ouvrirEdition(f, { angle }); return; }
+      derniereTapeCote = { t, f, angle, x: e.clientX, y: e.clientY };
       selection = { type: "fleche", f }; multi = [];
       fermerFiche(); dessiner();
-      statut("Double-clic sur la cote pour la modifier (Entrée au clavier, appui long au doigt).");
+      statut(angle ? "Double-clic sur l'angle pour le modifier (Entrée au clavier, appui long au doigt)." : "Double-clic sur la cote pour la modifier (Entrée au clavier, appui long au doigt).");
     }
 
     // Lignes du tableau qui ont une flèche, dans l'ordre du tableau (Tab passe à la cote suivante).
@@ -1297,17 +1339,20 @@
     // Zone de saisie posée sur la cote, dans le plan, pré-remplie et sélectionnée.
     function ouvrirEdition(f, opts = {}) {
       if (!ui || !aLigne(f) || !pointPar(f.de) || !pointPar(f.vers)) return false;
+      const angle = !!opts.angle;
+      if (angle && !geoAngle(f, 1 / zoomEcran())) return false;
       fermerEdition(false);
       if (!(selection && selection.type === "fleche" && selection.f === f)) { selection = { type: "fleche", f }; multi = []; fermerFiche(); dessiner(); }
       const val = valeurCote(f), lt = ligneTexte(f);
       const input = h("input", { type: "text", inputmode: "decimal", class: "libre-cote-saisie", autocomplete: "off", spellcheck: "false",
-        "aria-label": `Cote ${lt.nom}, en mm. Entrée : valider ; Échap : annuler ; Tab : cote suivante.` });
-      input.value = val.editable ? fr(val.editable) : "";
-      edition = { f, input, t: Date.now() };
+        "aria-label": angle ? `Angle ${lt.nom}, en degrés. Entrée : valider ; Échap : annuler.` : `Cote ${lt.nom}, en mm. Entrée : valider ; Échap : annuler ; Tab : cote suivante.` });
+      input.value = angle ? fr(calculer(f).angle) : val.editable ? fr(val.editable) : "";
+      edition = { f, input, t: Date.now(), angle };
       input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
       input.addEventListener("keydown", (e) => {
         if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); validerEdition(true); }
-        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermerEdition(true); statut("Modification de la cote annulée."); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermerEdition(true); statut(angle ? "Modification de l'angle annulée." : "Modification de la cote annulée."); }
+        else if (e.key === "Tab" && angle) { e.preventDefault(); e.stopPropagation(); validerEdition(true); }
         else if (e.key === "Tab") {
           e.preventDefault(); e.stopPropagation();
           const liste = ordreCotes(), suivante = liste[liste.indexOf(f) + (e.shiftKey ? -1 : 1)];
@@ -1325,7 +1370,8 @@
       placerSaisie();
       input.focus({ preventScroll: true });
       input.select();
-      if (!opts.garderStatut) statut(`Cote « ${lt.nom} » : saisissez la valeur en mm. Entrée : valider ; Échap : annuler ; Tab : cote suivante.`);
+      if (!opts.garderStatut) statut(angle ? `Angle « ${lt.nom} » : saisissez la valeur en degrés (entre −90 et 90 exclus). Entrée : valider ; Échap : annuler.`
+        : `Cote « ${lt.nom} » : saisissez la valeur en mm. Entrée : valider ; Échap : annuler ; Tab : cote suivante.`);
       return true;
     }
 
@@ -1342,8 +1388,8 @@
       if (!edition || !ui) return;
       const { f, input } = edition;
       if (!etat.fleches.includes(f) || !aLigne(f)) { fermerEdition(false); return; }
-      const m = ui.svg.getScreenCTM(), geo = geoCote(f, 1 / zoomEcran(), valeurCote(f).affiche);
-      if (!m || !geo) return;
+      const m = ui.svg.getScreenCTM(), geo = edition.angle ? geoAngle(f, 1 / zoomEcran()) : geoCote(f, 1 / zoomEcran(), valeurCote(f).affiche);
+      if (!m || !geo) { if (edition.angle) fermerEdition(false); return; }
       const pt = ui.svg.createSVGPoint();
       pt.x = geo.texte[0]; pt.y = geo.texte[1];
       const q = pt.matrixTransform(m), r = ui.scene.getBoundingClientRect();
@@ -1358,6 +1404,17 @@
       if (!ed) return true;
       const { f, input } = ed;
       const n = nombre(input.value);
+      if (ed.angle) {
+        if (typeof n !== "number" || !fini(n) || Math.abs(n) >= 90) {
+          input.setAttribute("aria-invalid", "true");
+          statut(`Angle invalide : « ${String(input.value).trim().slice(0, 20)} ». Saisissez un nombre entre −90 et 90 exclus (en degrés) ; rien n'est modifié.`);
+          return false;
+        }
+        fermerEdition(false);
+        appliquerAngle(f, n);
+        if (rendreFocus) focusAngle(f);
+        return true;
+      }
       if (typeof n !== "number" || !fini(n) || n <= 0) {
         input.setAttribute("aria-invalid", "true");
         statut(`Cote invalide : « ${String(input.value).trim().slice(0, 20)} ». Saisissez un nombre positif en mm (virgule ou point) ; rien n'est modifié.`);
@@ -1410,6 +1467,37 @@
       statut(deplace ? `${nom}, point ${nomPoint(f.vers)} déplacé.${autres ? ` ${autres} autre(s) maillon(s) modifié(s).` : ""}`
         : dejaBon ? `${nom}.` : `${nom} ${depuisTableau ? "dans le tableau" : "écrite dans le tableau"} ; ${viser.raison}.`);
       return { deplace, autres };
+    }
+
+    function focusAngle(f) {
+      if (!ui) return;
+      const cle = "a:" + etat.fleches.indexOf(f);
+      const n = [...ui.svg.querySelectorAll("[data-k]")].find((x) => x.getAttribute("data-k") === cle);
+      (n || ui.svg).focus({ preventScroll: true });
+    }
+
+    // Angle saisi : la flèche pivote autour de son point de départ en gardant sa longueur ; le champ angle du tableau est réécrit par recalculerTout().
+    function appliquerAngle(f, n) {
+      lireTableau();
+      const a = pointPar(f.de), b = pointPar(f.vers);
+      if (!a || !b || f.liaison || !aLigne(f)) return null;
+      const nom = `Angle « ${ligneTexte(f).nom} » : ${fr(n)}°`;
+      if (etat.parallele !== false) { statut("Les cotes sont parallèles à l'axe : pas d'angle à modifier."); return null; }
+      if (Math.abs(n - calculer(f).angle) < 0.05) { statut(nom + " : inchangé."); return null; }
+      const q = C.pointApresAngle([a.x, a.y], [b.x, b.y], n, axeU());
+      if (!q) { statut("Angle non modifié : flèche de longueur nulle."); return null; }
+      const { L, H } = dimensions(), nouveau = [r2(q[0]), r2(q[1])];
+      if (nouveau[0] < 0 || nouveau[0] > L || nouveau[1] < 0 || nouveau[1] > H) { statut(nom + " : le point sortirait du plan, rien n'est modifié."); return null; }
+      const avant = new Map(etat.fleches.map((g) => [g, empreinteLigne(g)]));
+      b.x = nouveau[0]; b.y = nouveau[1];
+      recalculerTout();
+      let autres = 0;
+      for (const [g, cle] of avant) if (g !== f && empreinteLigne(g) !== cle) autres++;
+      selection = { type: "fleche", f }; multi = [];
+      dessiner(); majOrphelins(); majFiche();
+      memoriser();
+      statut(`${nom}, point ${nomPoint(f.vers)} déplacé.${autres ? ` ${autres} autre(s) maillon(s) modifié(s).` : ""}`);
+      return { autres };
     }
 
     // Une cote retapée dans le tableau (plan étalonné) redessine la flèche ; une seule tentative par saisie, jamais pendant un geste de dessin.
@@ -1476,6 +1564,7 @@
       if (cle.startsWith("p:")) selectionner({ type: "point", id: cle.slice(2) }, ancre);
       else if (cle.startsWith("f:")) { const f = etat.fleches[Number(cle.slice(2))]; if (f) selectionner({ type: "fleche", f }, ancre); }
       else if (cle.startsWith("c:")) { const f = etat.fleches[Number(cle.slice(2))]; if (f) ouvrirEdition(f); }
+      else if (cle.startsWith("a:")) { const f = etat.fleches[Number(cle.slice(2))]; if (f) ouvrirEdition(f, { angle: true }); }
       else selectionner({ type: "jeu" }, ancre);
     }
 

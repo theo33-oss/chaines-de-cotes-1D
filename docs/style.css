@@ -1289,6 +1289,12 @@ button.libre-danger { border-color: var(--err-texte); color: var(--err-texte); }
 .libre-cote-valeur { fill: var(--encre); font-family: inherit; font-variant-numeric: tabular-nums; pointer-events: none; }
 .libre-cote-calculee .libre-cote-valeur { fill: var(--discret); font-style: italic; }
 .libre-cote-prise { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; }
+.libre-angle-trait { stroke: var(--discret); fill: none; pointer-events: none; }
+.libre-angle-fond { fill: var(--figure-fond); fill-opacity: .85; stroke: var(--bord); cursor: pointer; }
+.libre-angle-valeur { fill: var(--encre); font-family: inherit; font-variant-numeric: tabular-nums; pointer-events: none; }
+.libre-angle.libre-select .libre-angle-trait { stroke: var(--bord-fort); }
+.libre-angle.libre-select .libre-angle-fond { stroke: var(--bord-fort); }
+.libre-svg .libre-angle:focus-visible .libre-angle-fond { stroke: var(--bord-fort); stroke-width: 2.5px; filter: drop-shadow(0 0 3px var(--accent)); }
 .libre-cote.libre-select .libre-cote-trait { stroke: var(--bord-fort); }
 .libre-cote.libre-select .libre-cote-pointe { fill: var(--bord-fort); }
 .libre-cote.libre-select .libre-cote-fond { stroke: var(--bord-fort); }
