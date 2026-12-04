@@ -144,6 +144,17 @@
   function aimanter(curseur, depart, points, options) {
     const o = options || {};
     const cx = curseur[0], cy = curseur[1];
+    // Contrainte à l'axe (Maj) : le curseur est projeté sur la droite de direction o.axe passant par le point de départ.
+    if (Array.isArray(o.axe) && fini(o.axe[0]) && fini(o.axe[1]) && Array.isArray(depart) && point(depart)) {
+      const n = Math.hypot(o.axe[0], o.axe[1]);
+      if (n > 0) {
+        const ux = o.axe[0] / n, uy = o.axe[1] / n;
+        const t = (cx - depart[0]) * ux + (cy - depart[1]) * uy;
+        const x = depart[0] + propre(t * ux), y = depart[1] + propre(t * uy);
+        const angle = ((Math.atan2(-(y - depart[1]), x - depart[0]) / RAD) % 360 + 360) % 360;
+        return { x, y, cible: t === 0 ? null : { type: "angle", angle: propre(angle) } };
+      }
+    }
     if (o.desactive) return { x: cx, y: cy, cible: null };
     const zoom = fini(o.zoom) && o.zoom > 0 ? o.zoom : 1;
     const sPoint = (fini(o.seuilPoint) ? o.seuilPoint : 10) / zoom;

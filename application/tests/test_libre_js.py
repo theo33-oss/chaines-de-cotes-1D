@@ -218,6 +218,31 @@ def test_desactive_et_sans_depart():
     assert aimant([220, 52], "null", points="[]") == {"x": 220, "y": 52, "cible": None}  # sans départ : pas d'angle
 
 
+def test_maj_contraint_a_l_axe_horizontal():
+    # curseur au-dessus de la droite : projeté sur l'horizontale du départ, longueur = projection ; ni point ni alignement ne l'emportent
+    r = aimant([220, 130], "[100, 100]", "{desactive: true, axe: [1, 0]}")
+    assert (r["x"], r["y"]) == (220, 100) and r["cible"] == {"type": "angle", "angle": 0}
+    # même sur un point existant (P2 en [300,100] est sur l'axe : projection identique)
+    r = aimant([303, 160], "[100, 100]", "{axe: [1, 0]}")
+    assert (r["x"], r["y"]) == (303, 100)
+
+
+def test_maj_contraint_a_l_axe_vertical_et_oblique():
+    r = aimant([140, 30], "[100, 100]", "{axe: [0, 1]}", "[]")  # vers le haut de l'écran : 90 degrés (y vers le haut)
+    assert (r["x"], r["y"]) == (100, 30) and r["cible"]["angle"] == 90
+    r = aimant([10, 120], "[100, 100]", "{axe: [0, 1]}", "[]")
+    assert (r["x"], r["y"]) == (100, 120) and r["cible"]["angle"] == 270
+    r = aimant([200, 100], "[100, 100]", "{axe: [1, 1]}", "[]")  # diagonale : projection de (100, 0) sur (1,1)/racine 2
+    assert (r["x"], r["y"]) == (pytest.approx(150), pytest.approx(150)) and r["cible"]["angle"] == pytest.approx(315)
+
+
+def test_maj_axe_sans_depart_ou_sur_le_depart():
+    assert aimant([105, 104], "null", "{desactive: true, axe: [1, 0]}") == {"x": 105, "y": 104, "cible": None}  # sans départ : libre
+    r = aimant([100, 140], "[100, 100]", "{axe: [1, 0]}", "[]")  # curseur à la verticale du départ : longueur nulle
+    assert (r["x"], r["y"], r["cible"]) == (100, 100, None)
+    assert aimant([150, 140], "[50, 100]", "{axe: [0, 0]}", "[]")["cible"] is None  # axe nul ignoré
+
+
 def test_zoom_divise_les_seuils():
     # 8 px image d'écart : accroché à zoom 1 (seuil 10), pas à zoom 2 (seuil 5 px image)
     assert aimant([108, 100], options="{zoom: 1}")["cible"]["type"] == "point"
