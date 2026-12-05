@@ -1277,7 +1277,7 @@
       const lt = ligneTexte(cree.f);
       let indice = "";
       if (etat.parallele !== false && cree.m.angleDessin && !indiceAngleDonne) { indiceAngleDonne = true; indice = " Pour coter l'angle, activez le bouton Angle."; } // une fois par session
-      statut(`Maillon ${lt.nom} créé de ${nomPoint(depId)} vers ${nomPoint(versId)}${cree.m.cote !== null ? `, ${fr(cree.m.cote)} mm` : ", cote à saisir"}.${cree.m.avertissement ? " Attention : " + cree.m.avertissement + "." : ""}`);
+      statut(`Maillon ${lt.nom} créé de ${nomPoint(depId)} vers ${nomPoint(versId)}${cree.m.cote !== null ? `, ${fr(cree.m.cote)} mm` : ", cote à saisir"}.${cree.m.avertissement ? " Attention : " + cree.m.avertissement + "." : ""}${indice}`);
       if (cree.m.avertissement) etude.message(cree.m.avertissement.charAt(0).toUpperCase() + cree.m.avertissement.slice(1) + ".", "avertissement");
       return cree.f;
     }
