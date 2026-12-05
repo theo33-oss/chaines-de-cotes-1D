@@ -1,16 +1,19 @@
-"""Vue du plan du mode « Libre » (en lecture) : image ou grille, points, flèches, liaisons, jeu, cotes et arcs d'angle.
+"""Vue du plan du mode « Libre » : image ou grille, points, flèches, liaisons, jeu, cotes et arcs d'angle, et le dessin (outils).
 
 Coordonnées de scène = pixels de l'image (y vers le bas), sans conversion. Les rayons, épaisseurs et polices restent constants
 à l'écran quel que soit le zoom : les plumes sont « cosmétiques », les pastilles, pointes et textes ignorent la transformation
 de la vue, et les cotes (décalage, rayon d'arc) sont recalculées quand le zoom change. La vue n'est jamais placée dans une
 Section : Section.rafraichir() détruit ses widgets.
+
+Outils : « maillon » (D) et « jeu » (J) en clic-clic avec aperçu élastique, « etalonner » (E), « selection » (V : glisser un point,
+Suppr, clic sur une flèche). Chaque changement passe par le modèle, puis la vue émet `modifie` (la page remet le tableau à jour).
 """
 
 from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
@@ -20,6 +23,7 @@ from PySide6.QtWidgets import (
     QGraphicsPolygonItem,
     QGraphicsScene,
     QGraphicsView,
+    QInputDialog,
     QPushButton,
 )
 
@@ -31,6 +35,18 @@ ZOOM_MIN, ZOOM_MAX = 0.02, 60.0
 PAS_GRILLE = 50  # pixels image entre deux traits de la grille sans image
 MARGE_SCENE = 1.0  # la scène déborde de l'image de cette fraction de sa taille de chaque côté (le plan se déplace librement)
 RAYON_POINT = 4.5
+SEUIL_GLISSE = 4  # pixels écran : en dessous, l'appui est un clic
+PRISE_POINT, PRISE_FLECHE = 10, 6  # rayons de prise de la souris en pixels écran
+OUTILS = {"maillon": "Maillon", "jeu": "Jeu", "etalonner": "Étalonner", "selection": "Sélection"}
+TOUCHES_OUTILS = {Qt.Key.Key_D: "maillon", Qt.Key.Key_J: "jeu", Qt.Key.Key_E: "etalonner", Qt.Key.Key_V: "selection"}
+AIDE_OUTILS = {
+    "maillon": "Maillon : cliquez le départ puis l'arrivée de chaque flèche (l'arrivée devient le départ suivant). "
+               "Maj : suivre l'axe. Échap, clic droit ou double-clic : terminer la chaîne.",
+    "jeu": "Jeu : cliquez le départ puis l'arrivée de la flèche du jeu (ou glissez d'un point à l'autre). Échap : annuler.",
+    "etalonner": "Étalonner : cliquez deux points dont vous connaissez la distance réelle. Échap : annuler.",
+    "selection": "Sélection : cliquez un point ou une flèche ; glissez un point pour le déplacer ; Suppr : le supprimer ; "
+                 "double-clic sur une cote ou un angle : le modifier.",
+}
 CLAIR = {"page": "#F6F4FA", "feuille": "#FFFFFF", "grille": "#E2DDF1", "encre": "#2A1B4A", "point": "#3D246C", "plus": "#17692F",
          "moins": "#B3141F", "liaison": "#8E86AA", "jeu": "#B85C00", "cote": "#5C4B99", "etiquette": (255, 255, 255, 215)}
 SOMBRE = {"page": "#0F0C18", "feuille": "#1A1626", "grille": "#352E4D", "encre": "#EDE6F7", "point": "#EDE6F7", "plus": "#4CC77A",
@@ -40,6 +56,10 @@ SOMBRE = {"page": "#0F0C18", "feuille": "#1A1626", "grille": "#352E4D", "encre":
 def couleurs() -> dict:
     """Palette du thème courant (les mêmes teintes que le thème du bureau : widgets.appliquerTheme)."""
     return SOMBRE if state.v.get("sombre") else CLAIR
+
+
+def _r2(x: float) -> float:
+    return math.floor(x * 100 + 0.5) / 100
 
 
 def _nombre(x) -> str:
@@ -71,12 +91,25 @@ class _Etiquette(QGraphicsItem):
 class VuePlan(QGraphicsView):
     """Plan du mode Libre : `modele` (ModeleLibre) donne les points et flèches ; `recharger()` relit le modèle."""
 
+    modifie = Signal()  # le plan ou le tableau a changé (la page remet les éditeurs à jour)
+    statut = Signal(str)  # texte d'aide ou de compte rendu
+    changement = Signal()  # outil ou bannière d'étalonnage changés
+    flecheChoisie = Signal(int)  # rang du maillon de la flèche choisie (ligne du tableau)
+
     def __init__(self, modele: ModeleLibre | None = None, parent=None):
         super().__init__(parent)
         self.setScene(QGraphicsScene(self))
         self.modele = modele
         self.image: QImage | None = None
-        self.panGauche = True  # clic gauche sur le fond = déplacer la vue (la phase de dessin pourra le couper)
+        self.outil = "maillon"
+        self.chaine: str | None = None  # id du point de départ de la flèche en cours (clic-clic)
+        self.selection: tuple | None = None  # ("point", id) | ("fleche", flèche) | ("jeu", None)
+        self.proposeEtalon = False  # plan non étalonné après un maillon tracé : la page montre la bannière « Étalonner »
+        self._etalon1: list | None = None
+        self._geste: dict | None = None
+        self._curseur: QPointF | None = None
+        self._apercu: list[QGraphicsItem] = []
+        self._zones: list[tuple] = []
         self._ajuste = True  # tant que l'utilisateur n'a ni zoomé ni déplacé, la vue suit la taille du widget
         self._pan: QPointF | None = None
         self._zoomCotes = 0.0
@@ -95,6 +128,7 @@ class VuePlan(QGraphicsView):
         self.boutonAjuster.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.boutonAjuster.setToolTip("Montre tout le plan dans la vue (touche 0).")
         self.boutonAjuster.clicked.connect(self.ajuster)
+        self.viewport().setMouseTracking(True)
         self._definirScene()
         self.recharger()
 
@@ -103,6 +137,8 @@ class VuePlan(QGraphicsView):
     def definirModele(self, modele: ModeleLibre | None) -> None:
         """Nouveau modèle (autre étude) : la vue est ajustée au plan."""
         self.modele = modele
+        self.chaine = self.selection = self._etalon1 = self._geste = None
+        self.proposeEtalon = False
         self._definirScene()
         self.recharger()
         self.ajuster()
@@ -190,24 +226,39 @@ class VuePlan(QGraphicsView):
         """Relit le modèle et redessine tous les éléments (le zoom et la position de la vue ne changent pas)."""
         sc = self.scene()
         sc.clear()
-        self._cotes = []
+        self._cotes, self._apercu, self._zones = [], [], []
         self._zoomCotes = 0.0
         self._definirScene()
         m = self.modele
+        if self.selection and m is not None and not self._selectionValide(m):
+            self.selection = None
         if m is not None:
             self._dessinerLiaisonsEtFleches(m)
             self._dessinerJeu(m)
             self._dessinerPoints(m)
         self._dessinerCotes()
+        self._majApercu()
         self.viewport().update()
+
+    def _selectionValide(self, m: ModeleLibre) -> bool:
+        t, x = self.selection
+        if t == "point":
+            return m.pointPar(x) is not None
+        if t == "fleche":
+            return any(g is x for g in m.fleches)
+        return bool(m.jeu)
+
+    def _estSel(self, f: dict) -> bool:
+        return bool(self.selection and self.selection[0] == "fleche" and self.selection[1] is f)
 
     def _dessinerPoints(self, m: ModeleLibre) -> None:
         c = couleurs()
         for p in m.points:
             pastille = QGraphicsEllipseItem(-RAYON_POINT, -RAYON_POINT, 2 * RAYON_POINT, 2 * RAYON_POINT)
             pastille.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
-            pastille.setBrush(QBrush(QColor(c["feuille"])))
-            pastille.setPen(QPen(QColor(c["point"]), 2))
+            choisi = bool(self.selection and self.selection == ("point", p["id"])) or p["id"] == self.chaine
+            pastille.setBrush(QBrush(QColor(c["jeu"] if choisi else c["feuille"])))
+            pastille.setPen(QPen(QColor(c["point"]), 3.5 if choisi else 2))
             pastille.setPos(p["x"], p["y"])
             self._ajouter(pastille, 30)
             self._etiquette(p.get("nom") or p["id"], (p["x"], p["y"]), c["point"], 31, (11, -13))
@@ -230,7 +281,7 @@ class VuePlan(QGraphicsView):
             couleur = c["plus"] if r.get("sens") == "+" else c["moins"]
             if not r.get("compte", True):
                 couleur = c["liaison"]
-            self._ligne(a, b, self._plume(couleur, 2.4), 12)
+            self._ligne(a, b, self._plume(couleur, 4.5 if self._estSel(f) else 2.4), 12)
             self._pointe(b, ang, couleur, 13)
             ligne = m.ligneDe(f)
             if ligne is not None:
@@ -252,7 +303,8 @@ class VuePlan(QGraphicsView):
             return
         c = couleurs()
         p, q = [a["x"], a["y"]], [b["x"], b["y"]]
-        self._ligne(p, q, self._plume(c["jeu"], 3.0, Qt.PenStyle.DotLine), 11)
+        epais = 4.5 if self.selection and self.selection[0] == "jeu" else 3.0
+        self._ligne(p, q, self._plume(c["jeu"], epais, Qt.PenStyle.DotLine), 11)
         self._pointe(q, math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])), c["jeu"], 13)
         nom = (m.probleme.get("condition") or {}).get("nom") or "Jeu"
         self._etiquette(nom, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), c["jeu"], 14, (0, 15))
@@ -265,6 +317,7 @@ class VuePlan(QGraphicsView):
                 self.scene().removeItem(item)
         self._cotes = []
         self._zoomCotes = self.zoom()
+        self._zones = []
         m = self.modele
         if m is None:
             return
@@ -298,11 +351,11 @@ class VuePlan(QGraphicsView):
             self._pointe(g["ligne"][2:], ang, c["cote"], 21, True)
             self._pointe(g["ligne"][:2], ang + 180, c["cote"], 21, True)
             if texte and g["texte"]:
-                self._etiquette(texte, g["texte"], c["cote"], 22, cotes=True)
+                self._zones.append((self._etiquette(texte, g["texte"], c["cote"], 22, cotes=True), "cote", f))
             if not m.parallele:
-                self._dessinerAngle(m, a, b, axe, z, c, police)
+                self._dessinerAngle(m, f, a, b, axe, z, c, police)
 
-    def _dessinerAngle(self, m: ModeleLibre, a, b, axe, z: float, c: dict, police: QFontMetricsF) -> None:
+    def _dessinerAngle(self, m: ModeleLibre, f: dict, a, b, axe, z: float, c: dict, police: QFontMetricsF) -> None:
         g = C.geometrieAngle(a, b, axe, 46 / z, {"ecartTexte": 14 / z, "prolongement": 6 / z})
         if g is None:
             return
@@ -320,7 +373,7 @@ class VuePlan(QGraphicsView):
         arc = QGraphicsPathItem(chemin)
         arc.setPen(plume)
         self._ajouter(arc, 20, True)
-        self._etiquette(f"{_nombre(round(g['angle'], 1))}°", g["texte"], c["cote"], 22, cotes=True)
+        self._zones.append((self._etiquette(f"{_nombre(round(g['angle'], 1))}°", g["texte"], c["cote"], 22, cotes=True), "angle", f))
 
     # ----- zoom, déplacement, ajustement -----
 
@@ -352,40 +405,481 @@ class VuePlan(QGraphicsView):
             self.zoomer(1.2 ** (pas / 120))
         event.accept()
 
+    # ----- outils et état -----
+
+    def setOutil(self, nom: str) -> None:
+        if nom not in OUTILS:
+            return
+        if nom != self.outil:
+            self._etalon1 = None
+        self.outil = nom
+        self.chaine = None
+        self._geste = None
+        self._effacerApercu()
+        self.changement.emit()
+        self.statut.emit(AIDE_OUTILS[nom])
+        self.recharger()
+
+    def _choisir(self, sel: tuple | None) -> None:
+        self.selection = sel
+        self.recharger()
+        if sel and sel[0] == "fleche":
+            f = sel[1]
+            if self.modele.aLigne(f):
+                self.flecheChoisie.emit(f["lien"])
+
+    def _modifie(self, message: str = "") -> None:
+        self.recharger()
+        self.modifie.emit()
+        if message:
+            self.statut.emit(message)
+
+    def nom(self, identifiant) -> str:
+        return self.modele.nomPoint(identifiant) if self.modele else str(identifiant)
+
+    def _options(self, mods, avecAxe: bool = True) -> dict:
+        maj = bool(mods & Qt.KeyboardModifier.ShiftModifier)
+        return {"zoom": self.zoom(), "desactive": maj, "axe": self.modele.axeU() if maj and avecAxe else None}
+
+    def _scene(self, position: QPointF) -> list:
+        q = self.mapToScene(position.toPoint())
+        return [q.x(), q.y()]
+
+    # ----- cibles sous la souris -----
+
+    def cibleA(self, p) -> tuple | None:
+        """Ce qui se trouve sous le point p (pixels image) : ("point", id), ("cote"|"angle", flèche), ("fleche", flèche), ("jeu", None)."""
+        m = self.modele
+        if m is None:
+            return None
+        z = self.zoom()
+        meilleur, dMin = None, PRISE_POINT / z
+        for q in m.points:
+            d = math.hypot(q["x"] - p[0], q["y"] - p[1])
+            if d <= dMin:
+                meilleur, dMin = q, d
+        if meilleur is not None:
+            return ("point", meilleur["id"])
+        for item, genre, f in self._zones:
+            dx, dy = (item.pos().x() - p[0]) * z, (item.pos().y() - p[1]) * z
+            if abs(dx) <= item.l / 2 + 2 and abs(dy) <= item.h / 2 + 2:
+                return (genre, f)
+        for f in reversed(m.fleches):
+            a, b = self._extremites(m, f)
+            if a is not None and self._distSegment(p, a, b) <= PRISE_FLECHE / z:
+                return ("fleche", f)
+        j = m.jeu
+        if j:
+            a, b = m.pointPar(j["de"]), m.pointPar(j["vers"])
+            if a and b and self._distSegment(p, [a["x"], a["y"]], [b["x"], b["y"]]) <= PRISE_FLECHE / z:
+                return ("jeu", None)
+        return None
+
+    @staticmethod
+    def _distSegment(p, a, b) -> float:
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n = dx * dx + dy * dy
+        t = 0.0 if n == 0 else min(max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / n, 0.0), 1.0)
+        return math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
+
+    # ----- aperçu élastique -----
+
+    def _effacerApercu(self) -> None:
+        for item in self._apercu:
+            if item.scene() is not None:
+                self.scene().removeItem(item)
+        self._apercu = []
+
+    def _tracerApercu(self, dep, v: dict) -> None:
+        """Flèche élastique de dep au point visé v (sortie d'aimanter), avec sa longueur."""
+        self._effacerApercu()
+        c = couleurs()
+        a, b = [dep["x"], dep["y"]], [v["x"], v["y"]]
+        sc = self.scene()
+        n0 = set(sc.items())
+        couleur = c["jeu"] if self.outil == "jeu" else c["point"]
+        self._ligne(a, b, self._plume(couleur, 2.0, Qt.PenStyle.DashLine), 40)
+        longueur = math.hypot(b[0] - a[0], b[1] - a[1])
+        if longueur > 1e-9:
+            self._pointe(b, math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), couleur, 41)
+            echelle = self.modele.echelle
+            texte = f"{_nombre(round(longueur * echelle, 1))} mm" if echelle else f"{round(longueur)} px"
+            self._etiquette(texte, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), couleur, 42, (0, -14))
+        cible = v.get("cible")
+        r = 11 if cible and cible.get("type") == "point" else 3.5
+        bague = QGraphicsEllipseItem(-r, -r, 2 * r, 2 * r)
+        bague.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+        bague.setPen(QPen(QColor(couleur), 2))
+        bague.setPos(b[0], b[1])
+        self._ajouter(bague, 41)
+        self._apercu = [i for i in sc.items() if i not in n0]
+
+    def _majApercu(self, mods=None) -> None:
+        """Remet l'aperçu de la chaîne (ou de l'étalonnage) sous le pointeur ; sans effet s'il n'y a rien à montrer."""
+        self._effacerApercu()
+        m = self.modele
+        if m is None or self._curseur is None:
+            return
+        if mods is None:
+            mods = Qt.KeyboardModifier.NoModifier
+        p = self._scene(self._curseur)
+        if self.chaine and self.outil in ("maillon", "jeu"):
+            dep = m.pointPar(self.chaine)
+            if dep is None:
+                self.chaine = None
+                return
+            autres = [q for q in m.points if q["id"] != dep["id"]]
+            self._tracerApercu(dep, C.aimanter(p, [dep["x"], dep["y"]], autres, self._options(mods)))
+        elif self.outil == "etalonner" and self._etalon1:
+            v = C.aimanter(p, None, m.points, self._options(mods, False))
+            self._tracerApercu({"x": self._etalon1[0], "y": self._etalon1[1]}, v)
+
+    # ----- clavier -----
+
+    def keyPressEvent(self, event) -> None:
+        cle, mods = event.key(), event.modifiers()
+        if cle == Qt.Key.Key_Shift:
+            self._majApercu(mods)
+            return
+        if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):
+            super().keyPressEvent(event)
+            return
+        if cle == Qt.Key.Key_Escape:
+            self._echap()
+        elif cle in TOUCHES_OUTILS:
+            self.setOutil(TOUCHES_OUTILS[cle])
+        elif cle in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self.supprimerSelection()
+        elif cle in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if self.selection and self.selection[0] == "fleche" and not self.chaine:
+                self.editer(self.selection[1])
+        elif cle == Qt.Key.Key_0 and not mods:
+            self.ajuster()
+        else:
+            super().keyPressEvent(event)
+            return
+        event.accept()
+
+    def keyReleaseEvent(self, event) -> None:
+        if event.key() == Qt.Key.Key_Shift:
+            self._majApercu(event.modifiers())
+        super().keyReleaseEvent(event)
+
+    def _echap(self) -> None:
+        if self.chaine:
+            self.terminerChaine()
+        elif self._geste is not None or self._etalon1:
+            self._geste = self._etalon1 = None
+            self._effacerApercu()
+            self.viewport().unsetCursor()
+            self.statut.emit("Annulé.")
+        elif self.selection:
+            self._choisir(None)
+
+    def terminerChaine(self) -> None:
+        if not self.chaine:
+            return
+        self.chaine = None
+        self.recharger()
+        self.statut.emit("Chaîne terminée.")
+
+    def supprimerSelection(self) -> None:
+        if not self.selection or self.modele is None:
+            return
+        genre, x = self.selection
+        nom = ""
+        if genre == "point":
+            nom = f"Point {self.nom(x)} supprimé, avec ses flèches."
+            if self.chaine == x:
+                self.chaine = None
+            self.modele.supprimerPoint(x)
+        elif genre == "fleche":
+            nom = f"Flèche {self.nom(x['de'])} vers {self.nom(x['vers'])} supprimée."
+            self.modele.supprimerFleche(x)
+        else:
+            nom = "Jeu supprimé."
+            self.modele.supprimerJeu()
+        self.selection = None
+        self._modifie(nom)
+
+    # ----- souris -----
+
     def mousePressEvent(self, event) -> None:
         b = event.button()
-        if b == Qt.MouseButton.MiddleButton or (b == Qt.MouseButton.LeftButton and self.panGauche):
-            self._pan = event.position()
-            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+        self.setFocus()
+        if b == Qt.MouseButton.RightButton:
+            event.accept()
+            if self.chaine:
+                self.terminerChaine()
+            return
+        if b not in (Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton) or self._geste is not None or self.modele is None:
             event.accept()
             return
-        super().mousePressEvent(event)
+        p = self._scene(event.position())
+        self._geste = {"bouton": b, "pos0": event.position(), "dernier": event.position(), "p0": p, "bouge": False,
+                       "cible": self.cibleA(p) if b == Qt.MouseButton.LeftButton else None,
+                       "type": "vue" if b == Qt.MouseButton.MiddleButton else None, "viseur": None}
+        if b == Qt.MouseButton.MiddleButton:
+            self._geste["bouge"] = True
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+        event.accept()
+
+    def _demarrerGeste(self, g: dict) -> None:
+        c = g["cible"]
+        if c and c[0] == "point" and self.outil in ("maillon", "jeu"):
+            g["type"] = "tirage"
+        elif c and c[0] == "point" and self.outil == "selection":
+            g["type"], g["id"] = "deplace", c[1]
+            self.selection = ("point", c[1])
+        else:
+            g["type"] = "vue"
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
 
     def mouseMoveEvent(self, event) -> None:
-        if self._pan is not None:
-            d = event.position() - self._pan
-            self._pan = event.position()
+        self._curseur = event.position()
+        g = self._geste
+        if g is None:
+            if self.modele is not None and (self.chaine or self._etalon1):
+                self._majApercu(event.modifiers())
+            super().mouseMoveEvent(event)
+            return
+        if not g["bouge"]:
+            d = event.position() - g["pos0"]
+            if math.hypot(d.x(), d.y()) <= SEUIL_GLISSE:
+                return
+            g["bouge"] = True
+            self._demarrerGeste(g)
+        m = self.modele
+        if g["type"] == "tirage":
+            dep = m.pointPar(g["cible"][1])
+            if dep is None:
+                self._geste = None
+                return
+            autres = [q for q in m.points if q["id"] != dep["id"]]
+            g["viseur"] = C.aimanter(self._scene(event.position()), [dep["x"], dep["y"]], autres, self._options(event.modifiers()))
+            self._tracerApercu(dep, g["viseur"])
+        elif g["type"] == "deplace":
+            autres = [q for q in m.points if q["id"] != g["id"]]
+            v = C.aimanter(self._scene(event.position()), None, autres, self._options(event.modifiers(), False))
+            if m.deplacerPoint(g["id"], v["x"], v["y"], False) is None:
+                self._geste = None
+                return
+            self.recharger()
+        elif g["type"] == "vue":
+            d = event.position() - g["dernier"]
+            g["dernier"] = event.position()
             self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - round(d.x()))
             self.verticalScrollBar().setValue(self.verticalScrollBar().value() - round(d.y()))
             self._ajuste = False
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
+        event.accept()
 
     def mouseReleaseEvent(self, event) -> None:
-        if self._pan is not None and event.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.LeftButton):
-            self._pan = None
-            self.viewport().unsetCursor()
+        g = self._geste
+        if g is None or event.button() != g["bouton"]:
             event.accept()
             return
-        super().mouseReleaseEvent(event)
+        self._geste = None
+        self.viewport().unsetCursor()
+        event.accept()
+        if not g["bouge"]:
+            self._clic(g, event.modifiers())
+        elif g["type"] == "tirage":
+            self._finirTirage(g, event.modifiers())
+        elif g["type"] == "deplace":
+            p = self.modele.pointPar(g["id"])
+            if p is not None:
+                self.modele.deplacerPoint(g["id"], p["x"], p["y"], True)
+                self._modifie(f"Point {self.nom(g['id'])} déplacé.")
 
-    def keyPressEvent(self, event) -> None:
-        if event.key() == Qt.Key.Key_0 and not event.modifiers():
-            self.ajuster()
-            event.accept()
+    def mouseDoubleClickEvent(self, event) -> None:
+        event.accept()
+        if event.button() != Qt.MouseButton.LeftButton or self.modele is None:
             return
-        super().keyPressEvent(event)
+        c = self.cibleA(self._scene(event.position()))
+        if c and c[0] in ("cote", "angle"):
+            self.chaine = None
+            self.editer(c[1], c[0] == "angle")
+        elif self.outil in ("maillon", "jeu"):
+            self.terminerChaine()  # le premier clic du double-clic a déjà tout fait : rien n'est créé en plus
+        elif self.outil == "selection" and c is None:
+            self.ajuster()
+
+    def _clic(self, g: dict, mods) -> None:
+        c, p = g["cible"], g["p0"]
+        if self.outil == "etalonner":
+            self._clicEtalonnage(p, mods)
+        elif c and c[0] in ("cote", "angle"):
+            self._choisir(("fleche", c[1]))
+        elif self.outil in ("maillon", "jeu"):
+            self._clicLigne(p, mods, c)
+        elif c and c[0] == "point":
+            self._choisir(("point", c[1]))
+            self.statut.emit(f"Point {self.nom(c[1])} sélectionné (Suppr : le supprimer).")
+        elif c and c[0] == "fleche":
+            self._choisir(("fleche", c[1]))
+        elif c and c[0] == "jeu":
+            self._choisir(("jeu", None))
+        else:
+            self._choisir(None)
+
+    # ----- clic-clic : outils Maillon et Jeu -----
+
+    def _clicLigne(self, p, mods, c) -> None:
+        m = self.modele
+        dep = m.pointPar(self.chaine) if self.chaine else None
+        if c and c[0] == "point":
+            ident = c[1]
+        else:
+            v = C.aimanter(p, [dep["x"], dep["y"]] if dep else None, m.points, self._options(mods))
+            if v.get("cible") and v["cible"].get("type") == "point":
+                ident = v["cible"]["id"]
+            else:
+                q = m.creerPoint(v["x"], v["y"])
+                if q is None:
+                    self.statut.emit("Limite de points atteinte.")
+                    return
+                ident = q["id"]
+                if not dep:
+                    self.modifie.emit()
+        if dep is None:
+            self.chaine = ident
+            self.selection = ("point", ident)
+            self.recharger()
+            self.statut.emit(f"Point {self.nom(ident)} : cliquez l'arrivée de la flèche (Échap : terminer).")
+            return
+        if ident == dep["id"]:
+            self.statut.emit(f"Choisissez un autre point que {self.nom(ident)}.")
+            self._majApercu(mods)
+            return
+        if self.outil == "jeu":
+            self.chaine = None
+            self._finirJeu(dep["id"], ident)
+            return
+        self._finirMaillon(dep["id"], ident, True)
+
+    def _finirJeu(self, deId: str, versId: str) -> None:
+        self.modele.poserJeu(deId, versId)
+        self.selection = ("jeu", None)
+        self._modifie(f"Jeu tracé de {self.nom(deId)} vers {self.nom(versId)}.")
+
+    def _finirMaillon(self, deId: str, versId: str, enChaine: bool) -> None:
+        f = self.modele.finirMaillon(deId, versId)
+        if f is None:
+            self.recharger()
+            self.modifie.emit()
+            self.statut.emit("Flèche refusée (limite atteinte).")
+            return
+        self.selection = ("fleche", f)
+        if enChaine:
+            self.chaine = versId  # l'arrivée devient le départ de la flèche suivante
+        texte = f"Maillon tracé de {self.nom(deId)} vers {self.nom(versId)}."
+        if f.get("liaison"):
+            texte = f"Liaison tracée de {self.nom(deId)} vers {self.nom(versId)} : perpendiculaire à l'axe, elle n'a pas de ligne dans le tableau."
+        if not self.modele.echelle:
+            if enChaine:
+                self.proposeEtalon = True
+                texte += " Plan non étalonné : terminez la chaîne puis cliquez « Étalonner »."
+            else:
+                self.setOutil("etalonner")
+                texte += " Plan non étalonné : cliquez deux points dont vous connaissez la distance réelle."
+        self.changement.emit()
+        self._modifie(texte)
+        if self.selection and self.selection[0] == "fleche" and self.modele.aLigne(f):
+            self.flecheChoisie.emit(f["lien"])
+
+    def _finirTirage(self, g: dict, mods) -> None:
+        m = self.modele
+        dep, v = m.pointPar(g["cible"][1]), g["viseur"]
+        self._effacerApercu()
+        if dep is None or v is None:
+            return
+        if math.hypot(v["x"] - dep["x"], v["y"] - dep["y"]) < 1:
+            self.statut.emit("Flèche trop courte : rien n'a été créé.")
+            return
+        if v.get("cible") and v["cible"].get("type") == "point":
+            versId = v["cible"]["id"]
+        else:
+            q = m.creerPoint(v["x"], v["y"])
+            if q is None:
+                return
+            versId = q["id"]
+        if versId == dep["id"]:
+            return
+        self.chaine = None
+        if self.outil == "jeu":
+            self._finirJeu(dep["id"], versId)
+        else:
+            self._finirMaillon(dep["id"], versId, False)
+
+    # ----- étalonnage -----
+
+    def _clicEtalonnage(self, p, mods) -> None:
+        v = C.aimanter(p, None, self.modele.points, self._options(mods, False))
+        q = [_r2(v["x"]), _r2(v["y"])]
+        if self._etalon1 is None:
+            self._etalon1 = q
+            self.recharger()
+            self.statut.emit("Premier point posé. Cliquez le second point de la longueur connue.")
+            return
+        p1, self._etalon1 = self._etalon1, None
+        self._effacerApercu()
+        mm, ok = QInputDialog.getDouble(self, "Étalonner le plan", "Distance réelle entre les deux points (mm) :", 100.0, 0.0001, 1e7, 3)
+        if not ok:
+            self.statut.emit("Étalonnage annulé.")
+            return
+        try:
+            echelle = self.modele.etalonner(p1, q, mm)
+        except ValueError as e:
+            self.statut.emit(str(e))
+            return
+        self.proposeEtalon = False
+        self.outil = "maillon"
+        self.changement.emit()
+        self._modifie(f"Plan étalonné : 1 px = {_nombre(float(f'{echelle:.4g}'))} mm.")
+
+    # ----- cotes et angles pilotants -----
+
+    def editer(self, f: dict, angle: bool = False) -> bool:
+        """Modifie la cote (mm) ou l'angle (°) de la flèche f : le dessin suit. Sortie : vrai si le plan a changé."""
+        m = self.modele
+        ligne = m.ligneDe(f) if m else None
+        if ligne is None or f.get("liaison"):
+            self.statut.emit("Cette flèche n'a pas de ligne dans le tableau : rien à modifier.")
+            return False
+        nom = ligne.get("nom") or f"M{f['lien'] + 1}"
+        calc = m.calculer(f)
+        self._choisir(("fleche", f))
+        if angle:
+            if m.parallele:
+                self.statut.emit("Les cotes sont parallèles à l'axe : pas d'angle à modifier.")
+                return False
+            n, ok = QInputDialog.getDouble(self, "Angle", f"Angle de « {nom} » (°), entre -90 et 90 exclus :", float(calc["angle"] or 0), -1000.0, 1000.0, 2)
+            if not ok:
+                return False
+            if not -90 < n < 90:
+                self.statut.emit("Angle refusé : il doit rester strictement entre -90° et 90°.")
+                return False
+            r = m.appliquerAngle(f, n)
+            if r is None:
+                self.statut.emit(f"Angle « {nom} » non modifié (inchangé, flèche nulle ou point hors du plan).")
+                return False
+            self._modifie(f"Angle « {nom} » : {_nombre(n)}°, point {self.nom(f['vers'])} déplacé."
+                          + (f" {r['autres']} autre(s) maillon(s) modifié(s)." if r["autres"] else ""))
+            return True
+        courante = ligne.get("cote") if C.fini(ligne.get("cote")) else (calc["cote"] if C.fini(calc["cote"]) else 0.0)
+        n, ok = QInputDialog.getDouble(self, "Cote", f"Cote de « {nom} » (mm) :", float(courante or 0.0), 0.0001, 1e7, 4)
+        if not ok:
+            return False
+        r = m.appliquerCote(f, n)
+        if r is None:
+            self.statut.emit("Cote non modifiée.")
+            return False
+        if r["raison"] == "inchangée":
+            self.statut.emit(f"Cote « {nom} » : {_nombre(n)} mm, inchangée.")
+            return False
+        suite = f", point {self.nom(f['vers'])} déplacé" if r["deplace"] else (f" : {r['raison']}" if r["raison"] else "")
+        self._modifie(f"Cote « {nom} » : {_nombre(n)} mm{suite}." + (f" {r['autres']} autre(s) maillon(s) modifié(s)." if r["autres"] else ""))
+        return True
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

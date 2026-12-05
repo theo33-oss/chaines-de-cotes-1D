@@ -158,3 +158,202 @@ def test_mode_libre_desactive_avec_deux_cotes_condition(fenetre):
     assert "une cote condition" in b.toolTip()
     state.definirProbleme(_probleme())
     assert libreDispo()
+
+
+# ---------- phase 4 : dessin à la souris ----------
+
+from unittest import mock  # noqa: E402
+
+from chainecotes.bureau import vueplan  # noqa: E402
+
+G = Qt.MouseButton.LeftButton
+
+
+def _vierge(qtbot, echelle=None, **plan):
+    p = copy.deepcopy(BASE)
+    p["maillons"] = []
+    if echelle:
+        p["plan"] = {"axe": "h", "echelle": echelle, "points": [], "fleches": [], **plan}
+    vue = VuePlan(ModeleLibre(p))
+    qtbot.addWidget(vue)
+    vue.resize(900, 650)
+    vue.show()
+    qtbot.waitExposed(vue)
+    vue.ajuster()
+    return vue
+
+
+def _pos(vue, x, y):
+    return vue.mapFromScene(QPointF(x, y))
+
+
+def _clic(vue, x, y, mods=Qt.KeyboardModifier.NoModifier, bouton=G):
+    QTest.mouseClick(vue.viewport(), bouton, mods, _pos(vue, x, y))
+
+
+def _dclic(vue, x, y):
+    """Double-clic réel : appui, relâchement, puis l'évènement de double-clic (QTest.mouseDClick seul n'envoie que ce dernier)."""
+    _clic(vue, x, y)
+    QTest.mouseDClick(vue.viewport(), G, Qt.KeyboardModifier.NoModifier, _pos(vue, x, y))
+
+
+def _glisser(vue, a, b):
+    vp = vue.viewport()
+    QTest.mousePress(vp, G, Qt.KeyboardModifier.NoModifier, _pos(vue, *a))
+    for t in (0.3, 0.6, 1.0):
+        QTest.mouseMove(vp, _pos(vue, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    QTest.mouseRelease(vp, G, Qt.KeyboardModifier.NoModifier, _pos(vue, *b))
+
+
+def _relu(vue):
+    vue.modele.controler()  # le fichier relit le plan sans erreur
+
+
+def test_clic_clic_cree_un_maillon_et_chaine(qtbot):
+    vue = _vierge(qtbot)
+    vue.setOutil("maillon")
+    _clic(vue, 100, 300)
+    assert vue.chaine and len(vue.modele.points) == 1 and not vue.modele.fleches
+    _clic(vue, 400, 300)
+    m = vue.modele
+    assert len(m.points) == 2 and len(m.fleches) == 1 and len(m.maillons) == 1
+    assert m.fleches[0]["lien"] == 0 and vue.chaine == m.points[1]["id"]  # l'arrivée devient le départ
+    assert vue.proposeEtalon  # plan non étalonné : bannière
+    _clic(vue, 700, 300)
+    assert len(m.points) == 3 and len(m.fleches) == 2 and len(m.maillons) == 2
+    _relu(vue)
+
+
+def test_echap_clic_droit_et_double_clic_terminent_sans_doublon(qtbot):
+    vue = _vierge(qtbot)
+    _clic(vue, 100, 300)
+    _clic(vue, 400, 300)
+    QTest.keyClick(vue, Qt.Key.Key_Escape)
+    assert vue.chaine is None and len(vue.modele.fleches) == 1
+    _clic(vue, 400, 300)  # reprise sur le point existant
+    assert vue.chaine
+    _clic(vue, 0, 0, bouton=Qt.MouseButton.RightButton)
+    assert vue.chaine is None
+    _clic(vue, 400, 300)
+    _dclic(vue, 700, 300)
+    m = vue.modele
+    assert vue.chaine is None and len(m.fleches) == 2 and len(m.points) == 3 and len(m.maillons) == 2  # un seul maillon pour le double-clic
+    _dclic(vue, 700, 300)  # sur un point existant : aucune flèche nulle
+    assert len(m.fleches) == 2
+    _relu(vue)
+
+
+def test_maj_contraint_a_l_axe(qtbot):
+    vue = _vierge(qtbot)
+    _clic(vue, 100, 300)
+    _clic(vue, 400, 340, Qt.KeyboardModifier.ShiftModifier)
+    p0, p1 = vue.modele.points
+    assert p1["y"] == p0["y"] and p1["x"] > p0["x"]
+    _relu(vue)
+
+
+def test_glisser_point_a_point_cree_le_maillon(qtbot):
+    vue = _vierge(qtbot)
+    _clic(vue, 100, 300)
+    QTest.keyClick(vue, Qt.Key.Key_Escape)
+    _clic(vue, 500, 300)
+    QTest.keyClick(vue, Qt.Key.Key_Escape)
+    a, b = vue.modele.points
+    _glisser(vue, (a["x"], a["y"]), (b["x"], b["y"]))
+    assert len(vue.modele.fleches) == 1 and vue.modele.fleches[0]["de"] == a["id"] and vue.modele.fleches[0]["vers"] == b["id"]
+    assert vue.outil == "etalonner"  # plan non étalonné : on propose l'étalonnage tout de suite
+    _relu(vue)
+
+
+def test_raccourcis_des_outils(qtbot):
+    vue = _vierge(qtbot)
+    for touche, nom in ((Qt.Key.Key_J, "jeu"), (Qt.Key.Key_E, "etalonner"), (Qt.Key.Key_V, "selection"), (Qt.Key.Key_D, "maillon")):
+        QTest.keyClick(vue, touche)
+        assert vue.outil == nom
+
+
+def test_jeu_en_clic_clic(qtbot):
+    vue = _vierge(qtbot)
+    vue.setOutil("jeu")
+    _clic(vue, 100, 500)
+    _clic(vue, 300, 500)
+    assert vue.modele.jeu and vue.chaine is None and not vue.modele.fleches
+    vue.modele.maillons.append({"sens": "+", "cote": 1.0})  # une étude a au moins un maillon
+    _relu(vue)
+
+
+def test_deplacer_puis_supprimer(qtbot):
+    vue = _vierge(qtbot, echelle=0.25)
+    _clic(vue, 100, 300)
+    _clic(vue, 400, 300)
+    QTest.keyClick(vue, Qt.Key.Key_Escape)
+    m = vue.modele
+    assert m.maillons[0]["cote"] == pytest.approx(75.0)
+    vue.setOutil("selection")
+    b = m.points[1]
+    _glisser(vue, (b["x"], b["y"]), (600, 300))
+    assert m.points[1]["x"] == pytest.approx(600, abs=1) and m.maillons[0]["cote"] == pytest.approx(125.0, abs=0.5)
+    _relu(vue)
+    _clic(vue, 350, 300)  # clic sur la flèche : sélectionnée
+    assert vue.selection and vue.selection[0] == "fleche"
+    QTest.keyClick(vue, Qt.Key.Key_Delete)
+    assert not m.fleches and len(m.points) == 2
+    assert len(m.maillons) == 1 and not any(f.get("lien") is not None for f in m.fleches)  # le dernier maillon reste, sans flèche
+    _clic(vue, 100, 300)
+    assert vue.selection == ("point", m.points[0]["id"])
+    QTest.keyClick(vue, Qt.Key.Key_Delete)
+    assert len(m.points) == 1
+    _relu(vue)
+
+
+def test_etalonnage_a_deux_clics(qtbot):
+    vue = _vierge(qtbot)
+    vue.setOutil("etalonner")
+    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(50.0, True)) as demande:
+        _clic(vue, 100, 100)
+        assert demande.call_count == 0
+        _clic(vue, 300, 100)
+        assert demande.call_count == 1
+    assert vue.modele.echelle == pytest.approx(0.25, rel=1e-2)  # les clics tombent sur des pixels entiers de l'écran
+    assert vue.modele.plan["etalon"][4] == 50.0 and vue.modele.plan["etalon"][0] == pytest.approx(100, abs=2)
+    assert not vue.proposeEtalon and vue.outil == "maillon"
+    vue.modele.maillons.append({"sens": "+", "cote": 1.0})
+    _relu(vue)
+
+
+def test_etalonnage_annule(qtbot):
+    vue = _vierge(qtbot)
+    vue.setOutil("etalonner")
+    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(0.0, False)):
+        _clic(vue, 100, 100)
+        _clic(vue, 300, 100)
+    assert not vue.modele.echelle
+
+
+def test_etalonnage_deux_points_trop_proches(qtbot):
+    vue = _vierge(qtbot)
+    vue.setOutil("etalonner")
+    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(50.0, True)):
+        _clic(vue, 100, 100)
+        _clic(vue, 102, 100)
+    assert not vue.modele.echelle
+
+
+def test_page_tableau_mis_a_jour_et_annulation(fenetre):
+    state.definirProbleme(_probleme(PLAN))
+    fenetre.aller("libre")
+    page = fenetre.pages["libre"][1]
+    page.vue.resize(900, 650)
+    n = len(state.probleme()["maillons"])
+    page.vue.setOutil("maillon")
+    page.vue.ajuster()
+    _clic(page.vue, 100, 300)
+    _clic(page.vue, 300, 400)
+    assert len(state.probleme()["maillons"]) == n + 1
+    assert page.vue.modele.probleme is state.probleme()
+    assert page.boutons["maillon"].isChecked()
+    fenetre._surveiller()
+    assert fenetre.actionAnnuler.isEnabled()
+    fenetre.annuler()
+    assert len(state.probleme()["maillons"]) == n
+    assert page.vue.modele.probleme is state.probleme()

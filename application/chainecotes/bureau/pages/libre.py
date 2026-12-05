@@ -1,15 +1,19 @@
 """Page « Libre » : plan de l'étude en lecture à gauche (VuePlan), cote condition et tableau des maillons à droite.
 
 Le plan se lit comme le fichier d'étude (bloc facultatif « plan »). La vue est créée une seule fois et n'est jamais dans une
-Section : Section.rafraichir() détruit les widgets. Le dessin sur le plan viendra dans une phase suivante.
+Section : Section.rafraichir() détruit les widgets. Barre d'outils (Maillon, Jeu, Étalonner, Sélection) au-dessus de la vue ;
+chaque geste de dessin passe par le modèle puis remet le tableau des maillons à jour. Ctrl+Z / Ctrl+Y : l'historique de la fenêtre
+(menu Édition) ; la veille de la fenêtre regroupe les gestes faits à moins de 0,4 s d'intervalle en un seul pas.
 """
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QSplitter
+import copy
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout, QWidget
 
 from chainecotes.bureau import editeur, state
 from chainecotes.bureau.libre_modele import ModeleLibre
-from chainecotes.bureau.vueplan import VuePlan
+from chainecotes.bureau.vueplan import AIDE_OUTILS, OUTILS, TOUCHES_OUTILS, VuePlan
 from chainecotes.bureau.widgets import Page, Section, Zone, defilable
 
 
@@ -21,8 +25,49 @@ class PageLibre(Page):
         self.droite = Section(self, self._saisie)
         self.sections += [self.haut, self.droite]
         self.d.addWidget(self.haut)
+        gauche = QWidget()
+        colonne = QVBoxLayout(gauche)
+        colonne.setContentsMargins(0, 0, 0, 0)
+        colonne.setSpacing(4)
+        barre = QHBoxLayout()
+        barre.setSpacing(4)
+        self.boutons: dict[str, QPushButton] = {}
+        groupe = QButtonGroup(self)
+        touches = {v: k for k, v in TOUCHES_OUTILS.items()}
+        for nom, libelle in OUTILS.items():
+            b = QPushButton(f"{libelle} ({touches[nom].name[-1]})")
+            b.setObjectName("bouton")
+            b.setCheckable(True)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setToolTip(AIDE_OUTILS[nom])
+            b.clicked.connect(lambda _=False, n=nom: self.vue.setOutil(n))
+            groupe.addButton(b)
+            barre.addWidget(b)
+            self.boutons[nom] = b
+        barre.addStretch(1)
+        colonne.addLayout(barre)
+        self.banniere = QFrame()
+        ligne = QHBoxLayout(self.banniere)
+        ligne.setContentsMargins(8, 4, 8, 4)
+        ligne.addWidget(QLabel("Plan non étalonné : les cotes restent à saisir."), 1)
+        self.boutonEtalonner = QPushButton("Étalonner")
+        self.boutonEtalonner.setObjectName("bouton")
+        self.boutonEtalonner.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.boutonEtalonner.clicked.connect(lambda: self.vue.setOutil("etalonner"))
+        ligne.addWidget(self.boutonEtalonner)
+        self.banniere.hide()
+        colonne.addWidget(self.banniere)
+        colonne.addWidget(self.vue, 1)
+        self.aide = QLabel(AIDE_OUTILS[self.vue.outil])
+        self.aide.setWordWrap(True)
+        colonne.addWidget(self.aide)
+        self.vue.statut.connect(self.aide.setText)
+        self.vue.changement.connect(self._majOutils)
+        self.vue.modifie.connect(self._apresGeste)
+        self.vue.flecheChoisie.connect(self._choisirLigne)
+        self._majOutils()
         partage = QSplitter(Qt.Orientation.Horizontal)
-        partage.addWidget(self.vue)
+        partage.addWidget(gauche)
         partage.addWidget(defilable(self.droite))
         partage.setStretchFactor(0, 3)
         partage.setStretchFactor(1, 2)
@@ -40,21 +85,48 @@ class PageLibre(Page):
         p = state.probleme()
         if self.modele is None or self.modele.probleme is not p:
             self.modele = ModeleLibre(p)
+            self.modele._noterCotes()  # cotes du tableau connues : une cote retapée sera reconnue
             self.vue.definirModele(self.modele)
+            self._majOutils()
         else:
             self.vue.recharger()
 
     def maj(self) -> None:
-        """Saisie modifiée (condition, tableau) : le plan se redessine, le zoom reste."""
+        """Saisie modifiée (condition, tableau) : une cote retapée redessine la flèche (et n'est plus écrasée par le dessin) ; le zoom reste."""
+        if self.modele is not None:
+            avant = copy.deepcopy(self.modele.probleme["maillons"])
+            if not self.modele.synchroniserTableau():
+                self.modele.recalculerTout(False)
+            if self.modele.probleme["maillons"] != avant:  # le dessin a réécrit des cases : le tableau est rebâti hors de son propre rappel
+                QTimer.singleShot(0, self.droite.rafraichir)
         self._synchroniser()
+
+    def _majOutils(self) -> None:
+        self.boutons[self.vue.outil].setChecked(True)
+        self.banniere.setVisible(self.vue.proposeEtalon and self.modele is not None and not self.modele.echelle)
+
+    def _apresGeste(self) -> None:
+        """Le dessin a changé le plan : le tableau des maillons (et la cote condition) repartent du problème."""
+        state.v[editeur.CLE_VERSION] = state.v.get(editeur.CLE_VERSION, 0) + 1
+        self.droite.rafraichir()
+        self._majOutils()
+        surveiller = getattr(self.fenetre, "_surveiller", None)
+        if surveiller:
+            surveiller()
+
+    def _choisirLigne(self, rang: int) -> None:
+        """Une flèche choisie sur le plan sélectionne sa ligne dans le tableau."""
+        if state.v.get(editeur.CLE_SELECTION) != rang:
+            state.v[editeur.CLE_SELECTION] = rang
+            self.droite.rafraichir()
 
     def _tete(self, z: Zone) -> None:
         z.modes("libre")
         z.titre("Plan de l'étude")
         plan = state.probleme().get("plan")
         z.texte("Vue du plan enregistré dans l'étude : points, flèches des maillons, liaisons, jeu et cotes. "
-                "Molette : zoom ; glisser : déplacer ; touche 0 : tout voir." if plan else
-                "Cette étude n'a pas de plan : la grille est vide. Le dessin sur le plan arrive dans une prochaine version.")  # fmt: skip
+                "Molette : zoom ; touche 0 : tout voir. Outils D, J, E, V : voir la barre au-dessus du plan." if plan else
+                "Cette étude n'a pas de plan : tracez des flèches avec l'outil Maillon (D) ; la grille remplace l'image pour l'instant.")  # fmt: skip
 
     def _saisie(self, z: Zone) -> None:
         replis = z.repliable("Cote condition", ouvert=True)
