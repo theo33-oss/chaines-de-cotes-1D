@@ -5,7 +5,6 @@ import pandas as pd
 from chainecotes.bureau import state
 from chainecotes.bureau.widgets import Page, Zone
 from chainecotes.plots._common import fr
-from chainecotes.plots.schema import figureSchema
 from chainecotes.services.calcul import apercuChaine
 from chainecotes.services.exemples import chargerExemple, lignesMaillons, listeExemples, texteCondition
 
@@ -58,5 +57,5 @@ class PageExemples(Page):
             else:
                 z.erreur("Non conforme au pire des cas : chargez l'exemple pour voir le calcul statistique.")
         # schéma bâti à l'ouverture : une vue Plotly par exemple alourdirait toute la page
-        z.repliable(f"Schéma : {ex['titre']}", rendu=lambda s: s.figure(*figureSchema(probleme, apercu)))
+        z.repliable(f"Schéma : {ex['titre']}", rendu=lambda s: s.schema(probleme, apercu))
         z.bouton("Charger cet exemple", lambda: self._charger(ex["id"]), primaire=True)

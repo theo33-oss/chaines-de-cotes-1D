@@ -124,3 +124,25 @@ def test_import_qui_ajoute_garde_les_liens_du_plan(fenetre):
     p = _importer(fenetre, calcul.MODE_AJOUTER)
     assert len(p["maillons"]) > 2 and p["plan"]["fleches"][0]["lien"] == 1
     projet_io.importerProjet(projet_io.exporterProjet(p))
+
+
+def test_echelle_du_schema_sur_exemples_et_parcours(fenetre, qtbot):
+    from PySide6.QtWidgets import QToolButton
+
+    def boutons(page):
+        return [b for b in page.findChildren(widgets.QPushButton) if b.text().startswith("Schéma : ")]
+
+    fenetre.aller("parcours")
+    parcours = fenetre.pages["parcours"][1]
+    for _ in range(2):  # Départ -> Condition -> Maillons : l'étape qui montre le schéma
+        next(x for x in parcours.findChildren(widgets.QPushButton) if x.text() == "Suivant").click()
+        qtbot.wait(20)
+    assert boutons(parcours)
+    fenetre.aller("exemples")
+    qtbot.wait(20)
+    page = fenetre.pages["exemples"][1]
+    tete = next(b for b in page.findChildren(QToolButton) if b.text().startswith("Schéma : "))
+    tete.click()  # le schéma n'est bâti qu'à l'ouverture
+    qtbot.waitUntil(lambda: bool(boutons(page)), timeout=3000)
+    boutons(page)[0].click()
+    qtbot.waitUntil(lambda: state.v.get(widgets.CLE_ECHELLE) is False, timeout=3000)

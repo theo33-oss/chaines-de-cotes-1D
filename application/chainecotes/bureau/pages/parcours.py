@@ -15,7 +15,6 @@ from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone
 from chainecotes.core.chaine import libelleVerdict
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.plots import graphiques
-from chainecotes.plots.schema import figureSchema
 from chainecotes.services import projet_io
 from chainecotes.services.calcul import apercuChaine, calculerChaine
 from chainecotes.services.conclusion import conclusionEtude
@@ -118,7 +117,7 @@ class PageParcours(Page):
         def rendu(s: Zone) -> None:
             p = state.probleme()
             apercu = apercuChaine(p)
-            s.figure(*figureSchema(p, apercu))
+            s.schema(p, apercu)
             if "erreur" in apercu:
                 return
             controles = controlerProbleme(p)
