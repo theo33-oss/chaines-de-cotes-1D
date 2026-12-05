@@ -80,7 +80,7 @@ COULEURS_MESSAGE = dict(MESSAGES_CLAIR)  # mis à jour sur place par appliquerTh
 # couleurs des figures (plots/_common.py) → version sombre ; les mêmes que COULEURS_SOMBRES de docs/app.js
 FIGURE_SOMBRE = {"#FFFFFF": "#1A1626", "#3D246C": "#EDE6F7", "#E2DDF1": "#352E4D", "#5C4B99": "#9F91CC", "#17692F": "#4CC77A",
                  "#B3141F": "#FF6B73"}  # fmt: skip
-MODES_ETUDE = (("calcul", "Étude"), ("inverse", "Optimiser les tolérances"), ("optimisation", "Comparer"))
+MODES_ETUDE = (("calcul", "Étude"), ("inverse", "Optimiser les tolérances"), ("optimisation", "Comparer"), ("libre", "Libre"))
 # vert, orange, rouge : réservés au statut ; le verdict reste écrit en toutes lettres (jamais la couleur seule)
 _NIVEAU_VERDICT = {
     "Conforme": "succes",
@@ -820,8 +820,14 @@ class Zone:
         return b
 
     def modes(self, actuel: str) -> None:
-        """Barre des trois modes de l'étude en cours ; le mode affiché est mis en avant."""
+        """Barre des modes de l'étude en cours ; le mode affiché est mis en avant."""
+        from chainecotes.bureau.libre_modele import libreDispo
+
         for col, (ident, libelle) in zip(self.colonnes(len(MODES_ETUDE)), MODES_ETUDE, strict=True):
+            if ident == "libre" and not libreDispo():
+                col.bouton(libelle, lambda: None, actif=False,
+                           aide="Le mode Libre ne gère qu'une cote condition : retirez la seconde cote condition pour l'utiliser.")  # fmt: skip
+                continue
             col.bouton(libelle, lambda i=ident: self.page.aller(i), primaire=ident == actuel)
 
     def lien(self, page: str, texte: str) -> None:

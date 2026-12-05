@@ -45,6 +45,7 @@ from chainecotes.bureau.pages import (
     exemples,
     inverse,
     iso286,
+    libre,
     materiaux,
     mecanisme,
     optimisation,
@@ -60,6 +61,7 @@ MENU = (
     ("calcul", "Étude", calcul.PageCalcul),
     ("inverse", None, inverse.PageInverse),
     ("optimisation", None, optimisation.PageOptimisation),
+    ("libre", None, libre.PageLibre),
     ("mecanisme", "Mécanisme", mecanisme.PageMecanisme),
     ("Outils", None, None),
     ("exemples", "Exemples", exemples.PageExemples),
@@ -235,6 +237,8 @@ class Fenetre(QMainWindow):
         self.sous = QStackedWidget()
         for nom, pages in FAMILLES:
             self.derniere_page[nom] = pages[0][0]
+            if nom == "Étude":
+                self.famille_de["libre"] = nom  # le mode Libre n'a pas de bouton de sous-menu : la barre des modes de la page
             b = self._bouton_menu(nom, "famille", icones.iconeMenu(PAGE_DE_FAMILLE[nom], self._couleur_icone(), 36),
                                   lambda _=False, n=nom: self.aller(self.derniere_page[n]))
             self.boutons_familles[nom] = b
@@ -547,7 +551,7 @@ def verifier(app: QApplication, fenetre: "Fenetre", sortie: str) -> int:
 
     lignes = []
     for ident, libelle, _ in MENU:
-        if libelle is None and ident not in ("inverse", "optimisation"):
+        if libelle is None and ident not in ("inverse", "optimisation", "libre"):
             continue
         avant = len(erreurs)
         try:
@@ -623,7 +627,7 @@ def captures(app: QApplication, fenetre: "Fenetre", dossier: str) -> int:
         print(f"{fichier}.png")
 
     for ident, libelle, _ in MENU:
-        if libelle is None and ident not in ("inverse", "optimisation"):
+        if libelle is None and ident not in ("inverse", "optimisation", "libre"):
             continue
         try:
             fenetre.aller(ident)

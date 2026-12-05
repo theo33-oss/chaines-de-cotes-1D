@@ -23,6 +23,11 @@ LARGEUR_DEFAUT, HAUTEUR_DEFAUT = 1000, 700  # grille sans image
 ARRONDI_DEFAUT = 0.1
 
 
+def libreDispo(probleme: dict | None = None) -> bool:
+    """Le mode Libre ne gère qu'une cote condition (comme libreDispo du site) : indisponible avec une seconde cote condition."""
+    return not (probleme if probleme is not None else state.probleme()).get("condition2")
+
+
 def _r2(x: float) -> float:
     """Math.round(x * 100) / 100 du JS."""
     return math.floor(x * 100 + 0.5) / 100
