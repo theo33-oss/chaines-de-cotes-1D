@@ -177,6 +177,7 @@
     const pointPar = (id) => etat.points.find((p) => p.id === id);
     const nomPoint = (id) => { const p = pointPar(id); return p ? (p.nom || p.id) : "?"; };
     const memoriser = () => etude.memoriser();
+    let indiceAngleDonne = false; // l'indication « bouton Angle » n'est donnée qu'une fois par session
     const statut = (t) => { if (ui) ui.statut.textContent = t; };
 
     function lireTableau() {
@@ -1274,6 +1275,8 @@
         return cree.f;
       }
       const lt = ligneTexte(cree.f);
+      let indice = "";
+      if (etat.parallele !== false && cree.m.angleDessin && !indiceAngleDonne) { indiceAngleDonne = true; indice = " Pour coter l'angle, activez le bouton Angle."; } // une fois par session
       statut(`Maillon ${lt.nom} créé de ${nomPoint(depId)} vers ${nomPoint(versId)}${cree.m.cote !== null ? `, ${fr(cree.m.cote)} mm` : ", cote à saisir"}.${cree.m.avertissement ? " Attention : " + cree.m.avertissement + "." : ""}`);
       if (cree.m.avertissement) etude.message(cree.m.avertissement.charAt(0).toUpperCase() + cree.m.avertissement.slice(1) + ".", "avertissement");
       return cree.f;
@@ -1963,7 +1966,7 @@
       ui.boutonPoint.setAttribute("aria-pressed", String(modePoint));
       ui.axe.value = etat.axe;
       ui.aimant.checked = pas15;
-      ui.parallele.checked = etat.parallele !== false;
+      ui.parallele.setAttribute("aria-pressed", String(etat.parallele === false));
       const pas = etat.arrondi === null ? "aucun" : String(etat.arrondi);
       if (![...ui.arrondi.options].some((o) => o.value === pas)) ui.arrondi.append(h("option", { value: pas, texte: `${fr(pas)} mm` })); // pas venu d'un fichier
       ui.arrondi.value = pas;
@@ -1998,12 +2001,12 @@
       const aimant = h("input", { type: "checkbox", id: "libre-aimant" });
       aimant.addEventListener("change", () => { pas15 = aimant.checked; });
 
-      const parallele = h("input", { type: "checkbox", id: "libre-parallele" });
-      parallele.addEventListener("change", () => {
-        etat.parallele = parallele.checked;
-        recalculerTout(); dessiner(); majFiche(); memoriser();
+      // Bouton « Angle » : actif = cotes en vraie longueur avec angle (etat.parallele faux) ; la clé parallele du fichier ne change pas.
+      const parallele = bouton("Angle", "Actif : une flèche oblique donne sa vraie longueur et un angle. Inactif : sa projection sur l'axe.", () => {
+        etat.parallele = etat.parallele === false;
+        recalculerTout(); dessiner(); majFiche(); memoriser(); majUI();
         statut(etat.parallele ? "Cotes parallèles à l'axe : une flèche oblique donne sa projection sur l'axe, sans angle." : "Cotes en vraie longueur : une flèche oblique donne sa longueur et un angle.");
-      });
+      }, { "aria-pressed": "false", id: "libre-parallele" });
       const arrondi = h("select", { id: "libre-arrondi" }, ...ARRONDIS.map(([v, t]) => h("option", { value: v, texte: t })));
       arrondi.addEventListener("change", () => {
         etat.arrondi = arrondi.value === "aucun" ? null : Number(arrondi.value);
@@ -2028,7 +2031,7 @@
       const barre = h("div", { class: "libre-barre" }, groupeOutils, boutonPoint, boutonImport, fichier,
         h("label", { class: "libre-champ", for: "libre-axe" }, h("span", { texte: "Axe de la chaîne" }), axe), groupeZoom,
         h("label", { class: "libre-case", for: "libre-aimant" }, aimant, h("span", { texte: "Aimanter à 15°" })),
-        h("label", { class: "libre-case", for: "libre-parallele", title: "Une flèche oblique donne sa projection sur l'axe (sans angle) ; décochée : sa vraie longueur et un angle" }, parallele, h("span", { texte: "Cotes parallèles à l'axe" })),
+        parallele,
         h("label", { class: "libre-champ", for: "libre-arrondi" }, h("span", { texte: "Arrondi des cotes" }), arrondi),
         ...(modeles ? [modeles] : []),
         bouton("Image du plan", "Télécharge le plan annoté (fond, points, flèches, étiquettes) en PNG, sur fond blanc", () => exporterImage(false)),
