@@ -177,6 +177,7 @@
     const pointPar = (id) => etat.points.find((p) => p.id === id);
     const nomPoint = (id) => { const p = pointPar(id); return p ? (p.nom || p.id) : "?"; };
     const memoriser = () => etude.memoriser();
+    let proposeEtalon = false; // bannière « Étalonner » affichée pendant une chaîne sur un plan non étalonné
     let indiceAngleDonne = false; // l'indication « bouton Angle » n'est donnée qu'une fois par session
     const statut = (t) => { if (ui) ui.statut.textContent = t; };
 
@@ -1212,9 +1213,15 @@
     }
 
     // Maillon de la flèche tracée à la souris ; plan non étalonné : la cote reste vide et l'étude demande de la compléter, on propose l'étalonnage tout de suite.
-    function finirMaillonEtalonne(depId, versId) {
+    // enChaine : une chaîne clic-clic continue ; on ne change pas d'outil, la bannière propose le bouton « Étalonner ».
+    function finirMaillonEtalonne(depId, versId, enChaine = false) {
       const cree = finirMaillon(depId, versId);
-      if (cree && !etat.echelle) {
+      if (cree && !etat.echelle && enChaine) {
+        proposeEtalon = true;
+        majUI();
+        statut("Plan non étalonné : les cotes restent à saisir. Terminez la chaîne puis cliquez « Étalonner » dans la bannière.");
+        etude.message("Plan non étalonné : étalonnez-le (deux points de distance connue) pour calculer les cotes.", "avertissement");
+      } else if (cree && !etat.echelle) {
         setOutil("etalonner");
         statut("Plan non étalonné : cliquez deux points dont vous connaissez la distance réelle, les cotes se rempliront toutes seules.");
         etude.message("Plan non étalonné : étalonnez-le (deux points de distance connue) pour calculer les cotes.", "avertissement");
@@ -1270,7 +1277,7 @@
         return;
       }
       if (outil === "jeu") { chaine = null; derniereTapeLigne = null; finirJeu(dep.id, id); return; }
-      const cree = finirMaillonEtalonne(dep.id, id);
+      const cree = finirMaillonEtalonne(dep.id, id, true);
       if (outil !== "dessiner") return; // l'étalonnage proposé a changé d'outil : la chaîne est finie
       if (cree) chaine = id; // l'arrivée devient le départ de la flèche suivante
       apercuChaine(e);
@@ -1988,6 +1995,7 @@
       const pas = etat.arrondi === null ? "aucun" : String(etat.arrondi);
       if (![...ui.arrondi.options].some((o) => o.value === pas)) ui.arrondi.append(h("option", { value: pas, texte: `${fr(pas)} mm` })); // pas venu d'un fichier
       ui.arrondi.value = pas;
+      ui.proposeEtalon.hidden = !(proposeEtalon && !etat.echelle && outil !== "etalonner");
       ui.svg.setAttribute("class", "libre-svg libre-outil-" + outil);
       ui.aideOutil.textContent = INFOS_OUTILS[outil] || "";
     }
@@ -2063,6 +2071,10 @@
         h("label", { for: "libre-distance" }, h("span", { texte: "Distance réelle entre les deux points (mm)" }), distance),
         bouton("Valider", "Calculer l'échelle", validerEtalonnage), bouton("Annuler", "Abandonner l'étalonnage", () => { annulerEtalonnage(); statut("Étalonnage annulé."); }));
 
+      const proposeEtalonnage = h("div", { class: "libre-etalonnage libre-propose-etalon", hidden: true, role: "status" },
+        h("span", { texte: "Plan non étalonné : les cotes restent à saisir." }),
+        bouton("Étalonner", "Étalonner le plan (deux points de distance connue) ; la chaîne en cours s'arrête", () => { proposeEtalon = false; setOutil("etalonner"); }));
+
       const svg = s("svg", { class: "libre-svg", role: "group", "aria-label": "Plan : points et flèches des maillons", tabindex: "-1", preserveAspectRatio: "xMidYMid meet" });
       svg.append(s("defs", {}, s("pattern", { id: "libre-grille", width: 50, height: 50, patternUnits: "userSpaceOnUse" }, s("path", { class: "libre-trait-grille", d: "M50 0H0V50" }))));
       const couches = {};
@@ -2088,9 +2100,9 @@
       const aide = h("details", { class: "libre-aide-details" }, h("summary", { texte: "Aide" }),
         h("p", { class: "libre-aide", texte: "Bouton Point, clic droit, appui long ou touche P : poser un point. Outil Dessiner : clic sur un point ou sur le vide pour le départ, second clic pour l'arrivée (la flèche suivante part de là) ; Échap, clic droit ou double clic terminent la chaîne ; Maj suit l'axe. Glisser d'un point à un autre marche aussi. Seuls le pincement (écran ou pavé tactile) et Ctrl + molette zooment ; la molette seule et deux doigts glissés sur le pavé font défiler la page. Glisser sur le fond (ou outil Déplacer) : déplacer la vue ; double appui sur le fond (outil Déplacer) ou 0 : tout voir ; + et − : zoom au clavier. Échap : annuler. Suppr : supprimer la sélection. Flèches du clavier : déplacer le point sélectionné (Maj : 10 px). P : poser un point à la position du pointeur (ou au centre de la vue). Maj ou Ctrl + clic sur deux points, puis F : tirer la flèche du premier vers le second. Fiche d'une liaison : cote théorique facultative, dessinée dans un cadre, hors calcul. « Cotes parallèles à l'axe » : une flèche oblique donne sa projection sur l'axe, sans angle. « À dessiner » : choisir une ligne du tableau sans flèche, puis tirer sa flèche sur le plan. Double-clic sur une cote : la modifier (la flèche se déplace) ; outil Cotation (C) : coter deux points." }));
 
-      zone.append(barre, orphelins, etalonnage, absent, aideOutil, scene, etatBoucle, echelle, statutVif, aide);
+      zone.append(barre, orphelins, etalonnage, proposeEtalonnage, absent, aideOutil, scene, etatBoucle, echelle, statutVif, aide);
 
-      ui = { zone, aideOutil, svg, couches, fiche, ficheRefs: null, scene, statut: statutVif, etat: etatBoucle, echelle, absent, orphelins, listeOrphelins, listeReste, resteOrphelins, resumeReste, etalonnage, distance, boutonsOutils, boutonPoint, boutonDisposition, axe, aimant, parallele, arrondi };
+      ui = { zone, aideOutil, svg, couches, fiche, ficheRefs: null, scene, statut: statutVif, etat: etatBoucle, echelle, absent, orphelins, listeOrphelins, listeReste, resteOrphelins, resumeReste, etalonnage, proposeEtalon: proposeEtalonnage, distance, boutonsOutils, boutonPoint, boutonDisposition, axe, aimant, parallele, arrondi };
       poserDisposition(dispositionCourante(), false);
 
       svg.addEventListener("contextmenu", (e) => e.preventDefault());
