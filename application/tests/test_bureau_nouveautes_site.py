@@ -57,7 +57,7 @@ def test_ajout_sous_la_piece_choisie_et_liens_du_plan(fenetre):
 
 def test_suppression_ne_laisse_pas_de_lien_invalide(fenetre):
     p = copy.deepcopy(chargerExemple("tableau_depart"))
-    p["plan"] = {**copy.deepcopy(PLAN), "fleches": [{"de": "a", "vers": "b", "lien": len(p["maillons"]), "coteEcrite": None}]}
+    p["plan"] = {**copy.deepcopy(PLAN), "fleches": [{"de": "a", "vers": "b", "lien": len(p["maillons"]) - 1, "coteEcrite": None}]}
     state.definirProbleme(p)
     state.v[editeur.CLE_SELECTION] = len(p["maillons"]) - 1
     editeur._supprimer()
@@ -94,3 +94,33 @@ def test_echelle_du_schema(fenetre, qtbot):
     assert bouton.text() == "Schéma : à l'échelle"
     bouton.click()
     qtbot.waitUntil(lambda: state.v.get(widgets.CLE_ECHELLE) is False, timeout=3000)
+
+
+def _importer(fenetre, mode):
+    from chainecotes.bureau.pages import calcul
+
+    p = copy.deepcopy(chargerExemple("tableau_depart"))
+    p["plan"] = {**copy.deepcopy(PLAN), "fleches": [{"de": "a", "vers": "b", "lien": 1, "coteEcrite": None}]}
+    state.definirProbleme(p)
+    fenetre.aller("calcul")
+    state.v["calc.import.texte"] = "Maillon;Sens;Cote nominale (mm);ES (mm);EI (mm);Loi\nA;+;40;0,02;-0,02;normale\nB;-;10;0,01;-0,01;normale\n"
+    state.v["calc.import.mode"] = mode
+    fenetre.pages["calcul"][1]._lireImport()
+    assert state.v["calc.import.texte"] == ""  # l'import a abouti
+    return state.probleme()
+
+
+def test_import_qui_remplace_detache_les_liens_du_plan(fenetre):
+    from chainecotes.bureau.pages import calcul
+
+    p = _importer(fenetre, calcul.MODE_REMPLACER)
+    assert len(p["maillons"]) == 2 and p["plan"]["fleches"][0]["lien"] is None
+    projet_io.importerProjet(projet_io.exporterProjet(p))  # le fichier reste relisible
+
+
+def test_import_qui_ajoute_garde_les_liens_du_plan(fenetre):
+    from chainecotes.bureau.pages import calcul
+
+    p = _importer(fenetre, calcul.MODE_AJOUTER)
+    assert len(p["maillons"]) > 2 and p["plan"]["fleches"][0]["lien"] == 1
+    projet_io.importerProjet(projet_io.exporterProjet(p))

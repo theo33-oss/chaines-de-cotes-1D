@@ -86,14 +86,14 @@ def recalerPlan(nouveauRang) -> None:
     """Remet à jour les liens flèche -> maillon du bloc facultatif « plan » après un changement de la liste des maillons.
 
     Entrée : nouveauRang (fonction : ancien indice du maillon, de 0 à n − 1 -> nouvel indice, ou None si le maillon a
-    disparu). Les liens (rang à partir de 1 dans le fichier) suivent leur maillon ; un lien vers un maillon supprimé
+    disparu). Les liens (rang à partir de 0, comme dans le fichier) suivent leur maillon ; un lien vers un maillon supprimé
     devient None. Sans bloc « plan », ne fait rien. Sortie : aucune.
     """
     for fleche in (probleme().get("plan") or {}).get("fleches", []):
         lien = fleche.get("lien")
         if isinstance(lien, int) and not isinstance(lien, bool):
-            nouveau = nouveauRang(lien - 1)
-            fleche["lien"] = None if nouveau is None else nouveau + 1
+            nouveau = nouveauRang(lien)
+            fleche["lien"] = nouveau
 
 
 def resultat() -> dict | None:

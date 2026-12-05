@@ -351,6 +351,8 @@ class PageCalcul(Page):
             state.v[cleMessage] = ("erreur", f"Trop de maillons ({projet_io.MAX_MAILLONS} au plus).")
             self.sectionImport.rafraichir()
             return
+        if remplacer:  # les anciens maillons disparaissent : les liens du plan ne mènent plus nulle part (ajouter ne change aucun rang)
+            state.recalerPlan(lambda _: None)
         p["maillons"] = lu["maillons"] if remplacer else [*p["maillons"], *lu["maillons"]]
         state.definirProbleme(p)
         state.effacerResultat()
