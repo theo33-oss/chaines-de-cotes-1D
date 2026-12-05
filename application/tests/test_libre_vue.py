@@ -339,6 +339,68 @@ def test_etalonnage_deux_points_trop_proches(qtbot):
     assert not vue.modele.echelle
 
 
+# ---------- phase 5 : cotes et angles pilotants ----------
+
+def _plan_etalonne(qtbot, parallele=True):
+    vue = _vierge(qtbot, echelle=0.25)
+    _clic(vue, 100, 300)
+    _clic(vue, 400, 300 if parallele else 360)
+    QTest.keyClick(vue, Qt.Key.Key_Escape)
+    if not parallele:
+        vue.modele.definirParallele(False)
+        vue.recharger()
+    vue.setOutil("selection")
+    return vue
+
+
+def _zone(vue, genre):
+    return next(i for i, g, f in vue._zones if g == genre)
+
+
+def test_double_clic_sur_la_cote_la_pilote(qtbot):
+    vue = _plan_etalonne(qtbot)
+    m = vue.modele
+    item = _zone(vue, "cote")
+    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(30.0, True)):
+        _dclic(vue, item.pos().x(), item.pos().y())
+    assert m.maillons[0]["cote"] == 30.0
+    assert m.pointPar(m.fleches[0]["vers"])["x"] == pytest.approx(220.0, abs=1)  # 30 mm / 0,25 = 120 px
+    _relu(vue)
+    # Entrée sur la flèche choisie : même chose
+    vue.selection = ("fleche", m.fleches[0])
+    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(40.0, True)):
+        QTest.keyClick(vue, Qt.Key.Key_Return)
+    assert m.maillons[0]["cote"] == 40.0 and m.pointPar(m.fleches[0]["vers"])["x"] == pytest.approx(260.0, abs=1)
+    _relu(vue)
+
+
+def test_cote_retapee_dans_le_tableau_n_est_plus_ecrasee(qtbot):
+    vue = _plan_etalonne(qtbot)
+    m = vue.modele
+    m.maillons[0]["cote"] = 33.0  # saisie à la main dans le tableau
+    m.recalculerTout()
+    f = m.fleches[0]
+    assert m.maillons[0]["cote"] == 33.0 and f["coteEcrite"] is None
+    _glisser_point = m.points[0]
+    m.deplacerPoint(_glisser_point["id"], 120, 300)  # le dessin bouge : la cote retapée reste
+    assert m.maillons[0]["cote"] == 33.0
+    _relu(vue)
+
+
+def test_double_clic_sur_l_angle(qtbot):
+    vue = _plan_etalonne(qtbot, parallele=False)
+    m = vue.modele
+    item = _zone(vue, "angle")
+    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(95.0, True)):  # refusé
+        _dclic(vue, item.pos().x(), item.pos().y())
+    assert m.pointPar(m.fleches[0]["vers"])["y"] == pytest.approx(360, abs=1)
+    item = _zone(vue, "angle")
+    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(20.0, True)):
+        _dclic(vue, item.pos().x(), item.pos().y())
+    assert m.maillons[0].get("angle") == pytest.approx(20.0, abs=0.2)
+    _relu(vue)
+
+
 def test_page_tableau_mis_a_jour_et_annulation(fenetre):
     state.definirProbleme(_probleme(PLAN))
     fenetre.aller("libre")
