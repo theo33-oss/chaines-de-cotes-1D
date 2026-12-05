@@ -473,6 +473,26 @@ class ModeleLibre:
             plan["arrondi"] = pas
         self.recalculerTout()
 
+    # ----- image du plan -----
+
+    def definirImage(self, meta: dict) -> str:
+        """Image du plan {nom, largeur, hauteur, empreinte}. Une AUTRE image que l'ancienne (ou une autre taille) efface l'échelle
+        et l'étalonnage : sortie = avertissement à montrer ('' si rien n'a été effacé)."""
+        plan = self._ecrire()
+        ancien = plan.get("image")
+        memeImage = bool(ancien) and ancien.get("empreinte") == meta["empreinte"]
+        plan["image"] = {k: meta[k] for k in ("nom", "largeur", "hauteur", "empreinte")}
+        if plan.get("echelle") and not memeImage:
+            plan["echelle"] = None
+            plan["etalon"] = None
+            return "L'échelle n'a pas été recalculée : réétalonnez ce plan."
+        return ""
+
+    def retirerImage(self) -> None:
+        """Le plan revient à la grille ; l'échelle (en mm par pixel) reste."""
+        if self.plan.get("image"):
+            self._ecrire()["image"] = None
+
     # ----- étalonnage -----
 
     def etalonner(self, p1, p2, mm: float) -> float:

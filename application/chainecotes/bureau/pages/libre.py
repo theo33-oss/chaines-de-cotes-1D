@@ -9,9 +9,10 @@ chaque geste de dessin passe par le modèle puis remet le tableau des maillons �
 import copy
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout,
+                               QWidget)
 
-from chainecotes.bureau import editeur, state
+from chainecotes.bureau import editeur, planimage, state
 from chainecotes.bureau.libre_modele import ModeleLibre
 from chainecotes.bureau.vueplan import AIDE_OUTILS, OUTILS, TOUCHES_OUTILS, VuePlan
 from chainecotes.bureau.widgets import Page, Section, Zone, defilable
@@ -45,7 +46,17 @@ class PageLibre(Page):
             barre.addWidget(b)
             self.boutons[nom] = b
         barre.addStretch(1)
+        self.boutonImporter = self._bouton("Importer un plan…", self.importerPlan)
+        self.boutonRetirer = self._bouton("Retirer l'image", self.retirerImage)
+        self.boutonRetrouver = self._bouton("Retrouver l'image…", self.retrouverPlan)
+        for b in (self.boutonImporter, self.boutonRetirer, self.boutonRetrouver):
+            barre.addWidget(b)
         colonne.addLayout(barre)
+        self.messageImage = QLabel()
+        self.messageImage.setWordWrap(True)
+        self.messageImage.hide()
+        colonne.addWidget(self.messageImage)
+        self._empreinteAffichee: str | None = None
         self.banniere = QFrame()
         ligne = QHBoxLayout(self.banniere)
         ligne.setContentsMargins(8, 4, 8, 4)
@@ -76,6 +87,13 @@ class PageLibre(Page):
         self.partage = partage
         self.d.addWidget(partage, 1)
 
+    def _bouton(self, libelle: str, action) -> QPushButton:
+        b = QPushButton(libelle)
+        b.setObjectName("bouton")
+        b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        b.clicked.connect(lambda _=False: action())
+        return b
+
     def afficher(self) -> None:
         super().afficher()
         self._synchroniser()
@@ -87,9 +105,91 @@ class PageLibre(Page):
             self.modele = ModeleLibre(p)
             self.modele._noterCotes()  # cotes du tableau connues : une cote retapée sera reconnue
             self.vue.definirModele(self.modele)
+            self._empreinteAffichee = None
+            self._afficherImage()
             self._majOutils()
         else:
             self.vue.recharger()
+            self._afficherImage()
+
+    # ----- image du plan -----
+
+    def _message(self, texte: str = "") -> None:
+        self.messageImage.setText(texte)
+        self.messageImage.setVisible(bool(texte))
+
+    def _afficherImage(self, force: bool = False) -> None:
+        """Montre l'image du plan de l'étude : cache, puis fichier à côté du .json ; sinon bouton « Retrouver l'image… »."""
+        meta = self.modele.plan.get("image") if self.modele else None
+        emp = meta["empreinte"] if meta else None
+        if emp == self._empreinteAffichee and not force:
+            return
+        self._empreinteAffichee = emp
+        image = planimage.retrouver(meta, state.chemin()) if meta else None
+        self.vue.definirModele(self.modele)  # la taille du plan peut avoir changé : scène et cadrage
+        self.vue.definirImage(image)
+        self.boutonRetirer.setEnabled(bool(meta))
+        self.boutonRetrouver.setVisible(bool(meta) and image is None)
+        if meta and image is None:
+            self._message(f"Image du plan absente (« {meta['nom']} ») : elle n'est pas gardée sur cet ordinateur. "
+                          "Les points et les cotes restent valables ; cliquez sur « Retrouver l'image… ».")
+        else:
+            self._message()
+
+    def importerPlan(self) -> None:
+        chemin, _ = QFileDialog.getOpenFileName(self, "Importer un plan", "", planimage.filtreFichiers())
+        if chemin:
+            self.importerFichier(chemin)
+
+    def importerFichier(self, chemin) -> bool:
+        """Importe l'image : empreinte, cache, bloc plan.image ; une autre image efface l'échelle (avertissement)."""
+        if self.modele is None:
+            return False
+        try:
+            image, meta = planimage.lireImage(chemin)
+        except planimage.ErreurPlan as e:
+            self._message(str(e))
+            return False
+        note = self.modele.definirImage(meta)
+        if not planimage.garder(chemin, meta["empreinte"]):
+            note += " Le plan n'a pas pu être gardé sur cet ordinateur : il faudra le retrouver à la prochaine ouverture."
+        self._empreinteAffichee = meta["empreinte"]
+        self.vue.definirModele(self.modele)  # nouvelle taille de plan : scène et cadrage
+        self.vue.definirImage(image)
+        self.boutonRetrouver.hide()
+        self._message(f"Plan « {meta['nom']} » importé ({meta['largeur']} × {meta['hauteur']} px)." + (" " + note.strip() if note else ""))
+        self._apresGeste()
+        return True
+
+    def retirerImage(self) -> None:
+        if self.modele is None or not self.modele.plan.get("image"):
+            return
+        self.modele.retirerImage()
+        self._empreinteAffichee = None
+        self.vue.definirModele(self.modele)
+        self.vue.definirImage(None)
+        self.boutonRetrouver.hide()
+        self._message("Image retirée : la grille la remplace.")
+        self._apresGeste()
+
+    def retrouverPlan(self) -> None:
+        chemin, _ = QFileDialog.getOpenFileName(self, "Retrouver l'image du plan", "", planimage.filtreFichiers())
+        if chemin:
+            self.retrouverFichier(chemin)
+
+    def retrouverFichier(self, chemin) -> bool:
+        meta = self.modele.plan.get("image") if self.modele else None
+        if not meta:
+            return False
+        try:
+            image = planimage.depuisFichier(chemin, meta)
+        except planimage.ErreurPlan as e:
+            self._message(str(e))
+            return False
+        self.vue.definirImage(image)
+        self.boutonRetrouver.hide()
+        self._message()
+        return True
 
     def maj(self) -> None:
         """Saisie modifiée (condition, tableau) : une cote retapée redessine la flèche (et n'est plus écrasée par le dessin) ; le zoom reste."""
