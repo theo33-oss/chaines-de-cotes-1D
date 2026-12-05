@@ -1,0 +1,498 @@
+"""Mode « Libre » : calcul pur du dessin de maillons sur un plan (copie fidèle de docs/js/librecalc.js).
+
+Points en PIXELS DE L'IMAGE, y vers le bas. En mm, y est retourné vers le haut : v = ((x2-x1)·s, -(y2-y1)·s).
+Mêmes noms de fonctions et mêmes clés de sortie que le JavaScript ; le site fait foi
+(tests de parité : tests/test_libre_parite.py).
+
+Pièges repris du JS : Math.round -> floor(x + 0.5), « % » avec le signe du dividende (math.fmod),
+pas de -0, pas de division par zéro.
+"""
+
+from __future__ import annotations
+
+import math
+
+RAD = math.pi / 180
+ECHELLE_MIN_PX = 10  # distance minimale entre les deux points d'étalonnage
+
+_ABSENT = object()  # « undefined » du JS (None = « null »)
+
+
+def _arrondirJs(x):
+    """Math.round : l'arrondi se fait vers +infini aux demi-valeurs ; NaN et infinis inchangés."""
+    if not math.isfinite(x):
+        return x
+    return math.floor(x + 0.5)
+
+
+def _modJs(a, b):
+    """Opérateur % de JavaScript (signe du dividende)."""
+    return math.fmod(a, b)
+
+
+def _signe(x):
+    return 1 if x > 0 else (-1 if x < 0 else 0)
+
+
+def arrondi1(x):
+    return _arrondirJs(x * 10) / 10
+
+
+def propre(x):
+    """Évite -0 et les poussières de calcul."""
+    return 0 if abs(x) < 1e-9 else x
+
+
+def fini(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def point(p):
+    return isinstance(p, (list, tuple)) and len(p) >= 2 and fini(p[0]) and fini(p[1])
+
+
+def _liste(x):
+    return isinstance(x, (list, tuple))
+
+
+def _dico(x):
+    return x if isinstance(x, dict) else {}
+
+
+# ---------- échelle et axe ----------
+
+def etalonner(p1, p2, mm):
+    """Échelle en mm par pixel d'après deux points du plan et la longueur réelle qui les sépare."""
+    if not point(p1) or not point(p2):
+        raise ValueError("Étalonnage impossible : points invalides.")
+    if not fini(mm) or mm <= 0:
+        raise ValueError("Étalonnage impossible : la longueur réelle doit être un nombre positif (mm).")
+    d = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+    if d < ECHELLE_MIN_PX:
+        raise ValueError("Étalonnage impossible : les deux points sont trop proches (moins de 10 px).")
+    return mm / d
+
+
+def orienterAxe(axe, p1Jeu, p2Jeu, s):
+    """Sens de la chaîne (vecteur unitaire, y vers le haut) : « h » (1,0), « v » (0,1) ; inversé si le jeu pointe à contre-sens."""
+    u = [0, 1] if axe == "v" else [1, 0]
+    if not point(p1Jeu) or not point(p2Jeu):
+        return u
+    k = s if fini(s) and s > 0 else 1
+    vx = (p2Jeu[0] - p1Jeu[0]) * k
+    vy = -(p2Jeu[1] - p1Jeu[1]) * k
+    return [propre(-u[0]), propre(-u[1])] if vx * u[0] + vy * u[1] < 0 else u
+
+
+# ---------- flèche -> maillon ----------
+
+def arrondirCote(x, pas=_ABSENT):
+    """Arrondi d'une cote en mm au pas donné (0,1 par défaut). Pas None, nul ou négatif : aucun arrondi."""
+    if not fini(x):
+        return x
+    if pas is _ABSENT:
+        pas = 0.1
+    if not fini(pas) or pas <= 0:
+        return propre(_arrondirJs(x * 1e6) / 1e6)
+    return propre(_arrondirJs(_arrondirJs(x / pas) * pas * 1e6) / 1e6)
+
+
+def maillonDeFleche(p1, p2, s, u, options=None):
+    """Un maillon d'après sa flèche (p1 -> p2 en pixels), l'échelle s (mm/px, ou None) et le sens u de l'axe.
+
+    options : {"arrondi"} pas d'arrondi (0,1 par défaut ; None : aucun) ; {"parallele"} vrai : la cote est la
+    projection de la flèche sur l'axe et l'angle vaut 0.
+    """
+    o = _dico(options)
+    pas = o["arrondi"] if "arrondi" in o else 0.1
+    sansEchelle = not (fini(s) and s > 0)
+    k = 1 if sansEchelle else s
+    axe = u if _liste(u) and len(u) >= 2 and fini(u[0]) and fini(u[1]) else [1, 0]
+    vx = (p2[0] - p1[0]) * k
+    vy = -(p2[1] - p1[1]) * k
+    longueur = math.hypot(vx, vy)
+    base = {"longueurMm": None if sansEchelle else longueur, "cote": None if sansEchelle else arrondirCote(longueur, pas)}
+    if longueur == 0:
+        return {**base, "sens": "+", "angle": 0, "compte": False, "avertissement": "ne compte pas : flèche de longueur nulle"}
+
+    delta = math.atan2(vx * axe[1] - vy * axe[0], vx * axe[0] + vy * axe[1]) / RAD
+    projection = longueur * math.cos(delta * RAD)
+    sens = "+" if projection > 0 else "-"
+    if abs(delta) > 90:
+        delta -= 180 * _signe(delta)  # angle ramené dans [-90 ; 90]
+    angle = arrondi1(delta)
+    if abs(angle) < 0.5:
+        angle = 0
+    angle = propre(angle)
+
+    # Perpendiculaire : la flèche ne compte pas et devient une « liaison » ; l'angle renvoyé est 0, jamais ±90.
+    if abs(angle) >= 89.5:
+        return {**base, "sens": sens, "angle": 0, "compte": False, "avertissement": "ne compte pas : perpendiculaire à l'axe (liaison)"}
+    avertissement = "presque perpendiculaire : peu d'influence" if abs(angle) >= 80 else ""
+    if o.get("parallele"):  # cote parallèle à l'axe : la projection devient la cote, aucun angle n'est écrit
+        proj = abs(projection)
+        return {**base, "longueurMm": None if sansEchelle else proj, "cote": None if sansEchelle else arrondirCote(proj, pas),
+                "sens": sens, "angle": 0, "angleDessin": angle, "compte": True, "avertissement": avertissement}
+    return {**base, "sens": sens, "angle": angle, "compte": True, "avertissement": avertissement}
+
+
+def maillonDeFlecheParallele(p1, p2, s, u, options=None):
+    """Même calcul, avec une cote parallèle à l'axe (projection de la flèche) et un angle nul."""
+    return maillonDeFleche(p1, p2, s, u, {**_dico(options), "parallele": True})
+
+
+def sensEffectif(sens, indice, resultatBoucle):
+    """Sens à écrire dans le tableau : signe de la projection de la flèche, inversé si la boucle la parcourt à l'envers."""
+    plus = sens != "-"
+    envers = bool(resultatBoucle and _liste(resultatBoucle.get("alEnvers")) and indice in resultatBoucle["alEnvers"])
+    return "+" if plus != envers else "-"
+
+
+# ---------- cote pilotante (édition d'une cote sur le plan) ----------
+
+def pointPourCote(depart, arrivee, s, u, valeurMm, parallele=False):
+    """Nouveau point d'arrivée (pixels image) pour que la flèche depart -> arrivee mesure valeurMm (mm), même direction.
+
+    None : échelle absente, valeur <= 0 ou non finie, points invalides.
+    """
+    if not point(depart) or not point(arrivee):
+        return None
+    if not (fini(s) and s > 0):
+        return None
+    if not fini(valeurMm) or valeurMm <= 0:
+        return None
+    axe = u if _liste(u) and len(u) >= 2 and fini(u[0]) and fini(u[1]) else [1, 0]
+    vx = (arrivee[0] - depart[0]) * s
+    vy = -(arrivee[1] - depart[1]) * s
+    if parallele:
+        proj = vx * axe[0] + vy * axe[1]
+        signe = -1 if proj < 0 else 1
+        nx = vx - proj * axe[0] + signe * valeurMm * axe[0]
+        ny = vy - proj * axe[1] + signe * valeurMm * axe[1]
+    else:
+        longueur = math.hypot(vx, vy)
+        d = [vx / longueur, vy / longueur] if longueur > 0 else axe
+        nx = d[0] * valeurMm
+        ny = d[1] * valeurMm
+    return [propre(depart[0] + nx / s), propre(depart[1] - ny / s)]
+
+
+def geometrieCote(p1, p2, decalage, options=None):
+    """Dessin d'une cote de dessin technique pour la flèche p1 -> p2 (pixels image, y vers le bas).
+
+    options : {"ecart", "depassement", "boite": [largeur, hauteur], "espace"}. None si points confondus ou invalides.
+    """
+    if not point(p1) or not point(p2):
+        return None
+    o = _dico(options)
+    dx = p2[0] - p1[0]
+    dy = p2[1] - p1[1]
+    longueur = math.hypot(dx, dy)
+    if longueur < 1e-9:
+        return None
+    ux = dx / longueur
+    uy = dy / longueur
+    nx, ny = -uy, ux  # normale ; orientée vers le haut de l'écran (à gauche si la flèche est verticale)
+    if ny > 1e-9 or (abs(ny) <= 1e-9 and nx > 0):
+        nx, ny = -nx, -ny
+    nx = propre(nx)
+    ny = propre(ny)
+    d = decalage if fini(decalage) else 0
+    sg = -1 if d < 0 else 1
+    ecart = o["ecart"] if fini(o.get("ecart")) else 0
+    depassement = o["depassement"] if fini(o.get("depassement")) else 0
+
+    def au(p, t):
+        return [p[0] + nx * t, p[1] + ny * t]
+
+    a = au(p1, d)
+    b = au(p2, d)
+    m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+
+    def rappel(p):
+        de = au(p, sg * ecart)
+        vers = au(p, d + sg * depassement)
+        return [de[0], de[1], vers[0], vers[1]]
+
+    texte = None
+    boite = o.get("boite")
+    if _liste(boite) and len(boite) >= 2 and fini(boite[0]) and fini(boite[1]):
+        espace = o["espace"] if fini(o.get("espace")) else 2
+        decal = abs(nx) * boite[0] / 2 + abs(ny) * boite[1] / 2 + espace
+        texte = [m[0] + nx * decal, m[1] + ny * decal]
+    return {"longueur": longueur, "u": [ux, uy], "n": [nx, ny], "ligne": [a[0], a[1], b[0], b[1]],
+            "rappels": [rappel(p1), rappel(p2)], "milieu": m, "texte": texte}
+
+
+# ---------- cote d'angle (arc entre l'axe de la chaîne et la flèche) ----------
+
+def directionAngle(dep, fin, axe):
+    """Direction de la flèche dep -> fin par rapport à l'axe : longueur en pixels, sens (+1 / -1), angle dans ]-90 ; 90[."""
+    if not point(dep) or not point(fin):
+        return None
+    u = axe if _liste(axe) and len(axe) >= 2 and fini(axe[0]) and fini(axe[1]) and math.hypot(axe[0], axe[1]) > 0 else [1, 0]
+    n = math.hypot(u[0], u[1])
+    ux = u[0] / n
+    uy = u[1] / n
+    vx = fin[0] - dep[0]
+    vy = -(fin[1] - dep[1])
+    longueur = math.hypot(vx, vy)
+    if longueur < 1e-9:
+        return None
+    delta = math.atan2(vx * uy - vy * ux, vx * ux + vy * uy) / RAD
+    sens = -1 if vx * ux + vy * uy < 0 else 1
+    return {"ux": ux, "uy": uy, "vx": vx, "vy": vy, "longueur": longueur, "sens": sens,
+            "angle": delta - (180 * _signe(delta) if abs(delta) > 90 else 0)}
+
+
+def pointApresAngle(dep, fin, angleDeg, axe):
+    """Nouveau point d'arrivée pour que la flèche dep -> fin fasse angleDeg avec l'axe (pivot autour de dep).
+
+    La longueur en pixels et le sens sont conservés. None si angle hors ]-90 ; 90[, flèche nulle ou points invalides.
+    """
+    if not fini(angleDeg) or abs(angleDeg) >= 90:
+        return None
+    d = directionAngle(dep, fin, axe)
+    if not d:
+        return None
+    t = -angleDeg * RAD
+    c = math.cos(t)
+    s = math.sin(t)
+    dx = d["sens"] * (d["ux"] * c - d["uy"] * s)
+    dy = d["sens"] * (d["ux"] * s + d["uy"] * c)
+    return [propre(dep[0] + dx * d["longueur"]), propre(dep[1] - dy * d["longueur"])]
+
+
+def geometrieAngle(dep, fin, axe, rayon, options=None):
+    """Dessin de la cote d'angle (pixels image, y vers le bas) : demi-droite parallèle à l'axe et arc de rayon `rayon`.
+
+    options : {"ecartTexte", "prolongement"}. None si l'angle arrondi est nul (< 0,5°), flèche nulle ou rayon invalide.
+    """
+    o = _dico(options)
+    d = directionAngle(dep, fin, axe)
+    if not d or not fini(rayon) or rayon <= 0 or abs(d["angle"]) < 0.5:
+        return None
+    ax = d["sens"] * d["ux"]
+    ay = -d["sens"] * d["uy"]  # direction de la demi-droite, en repère image
+    bx = d["vx"] / d["longueur"]
+    by = -d["vy"] / d["longueur"]  # direction de la flèche, en repère image
+
+    def au(x, y, t):
+        return [dep[0] + x * t, dep[1] + y * t]
+
+    bn = math.hypot(ax + bx, ay + by) or 1
+    mx = (ax + bx) / bn
+    my = (ay + by) / bn
+    prol = o["prolongement"] if fini(o.get("prolongement")) else rayon * 0.15
+    ecart = o["ecartTexte"] if fini(o.get("ecartTexte")) else rayon * 0.4
+    fin2 = au(ax, ay, rayon + prol)
+    return {
+        "angle": d["angle"], "rayon": rayon, "sweep": 1 if ax * by - ay * bx > 0 else 0,
+        "debut": au(ax, ay, rayon), "fin": au(bx, by, rayon),
+        "demiDroite": [dep[0], dep[1], fin2[0], fin2[1]], "texte": au(mx, my, rayon + ecart),
+    }
+
+
+# ---------- aimantation ----------
+
+def aimanter(curseur, depart, points, options=None):
+    """Position du curseur après aimantation. Seuils en pixels ÉCRAN (divisés par le zoom pour passer en pixels image)."""
+    o = _dico(options)
+    cx = curseur[0]
+    cy = curseur[1]
+    axeO = o.get("axe")
+    # Contrainte à l'axe (Maj) : le curseur est projeté sur la droite de direction o.axe passant par le point de départ.
+    if _liste(axeO) and len(axeO) >= 2 and fini(axeO[0]) and fini(axeO[1]) and _liste(depart) and point(depart):
+        n = math.hypot(axeO[0], axeO[1])
+        if n > 0:
+            ux = axeO[0] / n
+            uy = axeO[1] / n
+            t = (cx - depart[0]) * ux + (cy - depart[1]) * uy
+            x = depart[0] + propre(t * ux)
+            y = depart[1] + propre(t * uy)
+            angle = _modJs(_modJs(math.atan2(-(y - depart[1]), x - depart[0]) / RAD, 360) + 360, 360)
+            return {"x": x, "y": y, "cible": None if t == 0 else {"type": "angle", "angle": propre(angle)}}
+    if o.get("desactive"):
+        return {"x": cx, "y": cy, "cible": None}
+    zoom = o["zoom"] if fini(o.get("zoom")) and o["zoom"] > 0 else 1
+    sPoint = (o["seuilPoint"] if fini(o.get("seuilPoint")) else 10) / zoom
+    sAlign = (o["seuilAlignement"] if fini(o.get("seuilAlignement")) else 6) / zoom
+    sAngle = o["seuilAngle"] if fini(o.get("seuilAngle")) else 5
+    liste = [p for p in points if isinstance(p, dict) and fini(p.get("x")) and fini(p.get("y"))] if _liste(points) else []
+
+    # 1) point existant
+    meilleur = None
+    dMin = math.inf
+    for p in liste:
+        d = math.hypot(p["x"] - cx, p["y"] - cy)
+        if d <= sPoint and d < dMin:
+            dMin = d
+            meilleur = p
+    if meilleur is not None:
+        return {"x": meilleur["x"], "y": meilleur["y"], "cible": {"type": "point", "id": meilleur.get("id")}}
+
+    # 2) alignement horizontal ou vertical avec un point existant
+    align = None
+    dMin = math.inf
+    for p in liste:
+        dx = abs(p["x"] - cx)
+        dy = abs(p["y"] - cy)
+        if dx <= sAlign and dx < dMin:
+            dMin = dx
+            align = {"x": p["x"], "y": cy, "cible": {"type": "alignement", "axe": "x", "id": p.get("id")}}
+        if dy <= sAlign and dy < dMin:
+            dMin = dy
+            align = {"x": cx, "y": p["y"], "cible": {"type": "alignement", "axe": "y", "id": p.get("id")}}
+    if align is not None:
+        return align
+
+    # 3) angle par rapport au point de départ (longueur conservée) ; angle mesuré y vers le haut, de 0 à 360
+    if _liste(depart) and point(depart):
+        dx = cx - depart[0]
+        dy = -(cy - depart[1])
+        longueur = math.hypot(dx, dy)
+        if longueur > 0:
+            brut = _modJs(_modJs(math.atan2(dy, dx) / RAD, 360) + 360, 360)
+            droit = _arrondirJs(brut / 90) * 90
+            angle = None
+            if abs(brut - droit) <= sAngle:
+                angle = droit
+            elif o.get("pas15"):
+                angle = _arrondirJs(brut / 15) * 15
+            if angle is not None:
+                angle = _modJs(_modJs(angle, 360) + 360, 360)
+                return {
+                    "x": depart[0] + propre(longueur * math.cos(angle * RAD)),
+                    "y": depart[1] - propre(longueur * math.sin(angle * RAD)),
+                    "cible": {"type": "angle", "angle": angle},
+                }
+    return {"x": cx, "y": cy, "cible": None}
+
+
+# ---------- boucle de cotes ----------
+
+def boucle(points, fleches, jeu):
+    """Les flèches (de -> vers, ids de points) forment-elles un chemin du début du jeu à sa fin ?
+
+    Chemin le plus court en largeur sur le graphe non orienté. Si la boucle est ouverte, « ouvertAu » est le point
+    atteignable le plus éloigné du début du jeu.
+    """
+    liste = list(fleches) if _liste(fleches) else []
+    tous = list(range(len(liste)))
+    if not jeu or jeu.get("de") is None:
+        return {"ferme": False, "ouvertAu": None, "horsBoucle": list(tous), "alEnvers": []}
+
+    jeuDe = jeu["de"]
+    jeuVers = jeu.get("vers")
+    adjacence = {}
+
+    def ajouter(a, b, i):
+        adjacence.setdefault(a, []).append((b, i))
+
+    for i, f in enumerate(liste):
+        if not f or f.get("de") == f.get("vers"):
+            continue
+        ajouter(f.get("de"), f.get("vers"), i)
+        ajouter(f.get("vers"), f.get("de"), i)
+
+    # largeur d'abord depuis jeu.de
+    parent = {jeuDe: None}  # id -> (point précédent, flèche empruntée)
+    distance = {jeuDe: 0}
+    file = [jeuDe]
+    t = 0
+    while t < len(file):
+        a = file[t]
+        t += 1
+        for voisin, i in adjacence.get(a, []):
+            if voisin in distance:
+                continue
+            distance[voisin] = distance[a] + 1
+            parent[voisin] = (a, i)
+            file.append(voisin)
+
+    ferme = jeuVers != jeuDe and jeuVers in distance
+    bout = jeuDe
+    if ferme:
+        bout = jeuVers
+    else:
+        pos = {p.get("id"): p for p in (points if _liste(points) else []) if isinstance(p, dict) and fini(p.get("x")) and fini(p.get("y"))}
+        cible = pos.get(jeuVers)
+
+        def proche(ident):
+            p = pos.get(ident)
+            return math.hypot(p["x"] - cible["x"], p["y"] - cible["y"]) if cible and p else 0
+
+        dMax = -1
+        for ident, d in distance.items():
+            if d > dMax or (d == dMax and proche(ident) < proche(bout)):
+                dMax = d
+                bout = ident
+
+    surChemin = set()
+    alEnvers = []
+    ident = bout
+    while parent.get(ident) is not None:
+        avant, i = parent[ident]
+        surChemin.add(i)
+        f = liste[i]  # parcours avant -> id : à l'envers si la flèche part de id et arrive à avant
+        if f.get("de") == ident and f.get("vers") == avant:
+            alEnvers.append(i)
+        ident = avant
+    alEnvers.sort()
+    horsBoucle = [i for i in tous if i not in surChemin]
+    return {"ferme": ferme, "ouvertAu": None if ferme else bout, "horsBoucle": horsBoucle, "alEnvers": alEnvers}
+
+
+# ---------- images gardées ----------
+
+def clesAPurger(entrees, protegees, maxi):
+    """Clés des images à supprimer : on garde les `maxi` plus récentes (sans date = la plus ancienne) et les `protegees`."""
+    liste = [e for e in (entrees if _liste(entrees) else []) if isinstance(e, dict) and e.get("cle") is not None]
+    gardees = {c for c in (protegees if _liste(protegees) else []) if c is not None}
+    recentes = [{"cle": e["cle"], "date": e["date"] if fini(e.get("date")) else 0, "i": i} for i, e in enumerate(liste)]
+    recentes.sort(key=lambda e: (-e["date"], e["i"]))
+    nb = 0 if not (isinstance(maxi, (int, float)) and not isinstance(maxi, bool)) or maxi != maxi else (
+        len(recentes) if maxi == math.inf else max(0, int(maxi)))
+    for e in recentes[:nb]:
+        gardees.add(e["cle"])
+    return [e["cle"] for e in recentes if e["cle"] not in gardees]
+
+
+# ---------- noms et identifiants ----------
+
+def nomSuivant(points):
+    """« A » ... « Z », « AA », « AB »... : premier nom non utilisé."""
+    pris = {(p.get("nom") if isinstance(p, dict) else p) for p in (points if _liste(points) else [])}
+    n = 0
+    while True:
+        nom = ""
+        k = n
+        while True:
+            nom = chr(65 + (k % 26)) + nom
+            k = k // 26 - 1
+            if k < 0:
+                break
+        if nom not in pris:
+            return nom
+        n += 1
+
+
+def idSuivant(points):
+    """« P1 », « P2 »... : premier identifiant libre."""
+    pris = {(p.get("id") if isinstance(p, dict) else p) for p in (points if _liste(points) else [])}
+    n = 1
+    while ("P" + str(n)) in pris:
+        n += 1
+    return "P" + str(n)
+
+
+def coteEtiquette(m, n, voisins):
+    """Côté (+1 ou -1 le long de la normale n) où poser une étiquette au point m, à l'opposé des centres voisins."""
+    somme = 0
+    for c in (voisins if _liste(voisins) else []):
+        dx = c[0] - m[0]
+        dy = c[1] - m[1]
+        d = math.hypot(dx, dy)
+        if d > 0:
+            somme += (dx * n[0] + dy * n[1]) / (d * d)
+    return -1 if somme > 1e-12 else 1

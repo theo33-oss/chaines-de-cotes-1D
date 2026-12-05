@@ -7,7 +7,7 @@
 // Le numéro change avec construire_web.py (empreinte du zip, de app.js, de moteur.js et de style.css) : les anciennes copies sont effacées.
 // Le moteur de calcul (moteur.js, fil à part) passe aussi par ce service worker : ses demandes suivent les mêmes règles.
 
-const VERSION = "chainecotes-1.1.0-0e7cb333";
+const VERSION = "chainecotes-1.1.0-0737042a";
 const CDN_CACHE = "chainecotes-cdn"; // adresses à version figée : gardées d'une version du site à l'autre
 const CDN = ["https://cdn.jsdelivr.net/", "https://cdnjs.cloudflare.com/", "https://files.pythonhosted.org/", "https://pypi.org/"];
 
