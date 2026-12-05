@@ -150,6 +150,7 @@ def _ajouter() -> None:
         n += 1
     i = _selection(len(maillons)) + 1
     tref = p.get("reglages", {}).get("tref", 20.0)
+    state.recalerPlan(lambda k: k + 1 if k >= i else k)
     maillons.insert(
         i,
         {
@@ -168,40 +169,74 @@ def _ajouter() -> None:
     _apresModification(i)
 
 
+def maillonDefautPiece(
+    maillons: list[dict], rang: int, identifiant: str, tolerance: float, sens: str, bonus: float = 0.0
+) -> dict:
+    """Maillon d'un défaut géométrique de la pièce `rang` : ligne liée « <pièce> : <défaut> », ± t/2, loi uniforme.
+
+    Entrées : maillons (la chaîne), rang (indice de la pièce), identifiant (clé de TYPES), tolerance (zone t, mm),
+    sens (« + » ou « - »), bonus (mm, maximum de matière). Sortie : dict maillon (facteur 1, sans longueur ni diamètre ;
+    en chaîne de diamètres, réglez la colonne Facteur à 2 pour circularité, cylindricité, coaxialité et battement radial).
+    Le nom est rendu unique parmi ceux de la chaîne. Erreur : ErreurChaine, voir core/geometrie.maillonGeometrique.
+    """
+    piece = str(maillons[rang].get("nom") or "").strip() if 0 <= rang < len(maillons) else ""
+    libelle = geometrie.TYPES[identifiant][0].lower() if identifiant in TYPES_GEOMETRIE else identifiant
+    nom = f"{piece} : {libelle}" if piece else None
+    if nom:
+        pris, base, k = {m.get("nom") for m in maillons}, nom, 2
+        while nom in pris:
+            nom, k = f"{base} ({k})", k + 1
+    return maillonGeometrique(identifiant, tolerance, sens, nom=nom, bonus=bonus)
+
+
 def _ajouterGeometrie(cle: str) -> None:
-    """Insère après le maillon sélectionné la tolérance géométrique choisie (voir core/geometrie)."""
+    """Insère juste sous la pièce choisie son défaut géométrique (voir maillonDefautPiece)."""
     maillons = state.probleme()["maillons"]
     bonus = state.v.get(cle + "bonus", 0.0) if state.v.get(cle + "mmc") else 0.0
+    rang = min(max(int(state.v.get(cle + "piece", 0)), 0), len(maillons) - 1)
     try:
-        m = maillonGeometrique(
-            state.v[cle + "type"],
-            float(state.v[cle + "valeur"]),
-            "-" if state.v[cle + "sens"] == MOINS else "+",
-            bonus=float(bonus),
-        )
+        m = maillonDefautPiece(
+            maillons, rang, state.v[cle + "type"], float(state.v[cle + "valeur"]),
+            "-" if state.v[cle + "sens"] == MOINS else "+", float(bonus),
+        )  # fmt: skip
     except ErreurChaine as e:
         state.v[CLE_MESSAGE] = e.message
         return
-    i = _selection(len(maillons)) + 1
-    maillons.insert(i, m)
-    _apresModification(i)
+    maillons.insert(rang + 1, m)
+    state.recalerPlan(lambda k: k + 1 if k > rang else k)
+    _apresModification(rang + 1)
 
 
 def ajouterToleranceGeometrique(z: Zone, relance: Rappel) -> None:
-    """Formulaire d'ajout d'une tolérance géométrique ISO 1101 comme maillon de la chaîne."""
+    """Formulaire d'ajout d'un défaut géométrique (ISO 1101) à une pièce de la chaîne, en ligne liée juste dessous."""
     cle = P + "geo."
 
     def rendu(s: Zone) -> None:
+        maillons = state.probleme()["maillons"]
+        noms = [(m.get("nom") or "").strip() or f"Ligne {i + 1} (sans nom)" for i, m in enumerate(maillons)]
         s.legende(
-            "Une zone de tolérance de largeur t déplace la surface de ± t/2 au plus dans le sens de la chaîne : elle "
-            "devient un maillon de cote nulle et d'IT = t. Au maximum de matière (Ⓜ), le bonus s'ajoute à t au pire "
-            "des cas. Modèle 1D : une zone inclinée se règle avec les colonnes Facteur et Angle."
+            "Le défaut s'ajoute à une pièce existante : une ligne « <pièce> : <défaut> » est insérée juste dessous, "
+            "de ± t/2 (IT = t), loi uniforme, facteur 1, dans le sens de la pièce (changez-le si le défaut agit dans "
+            "l'autre sens). Au maximum de matière (Ⓜ), le bonus s'ajoute à t au pire des cas. Chaîne écrite en "
+            "diamètres : pour circularité, cylindricité, coaxialité ou battement radial (t est un écart de rayons), "
+            "réglez la colonne « Facteur » à 2."
         )
         c = s.colonnes(2)
-        c[0].liste("Type", list(TYPES_GEOMETRIE), cle + "type", format=geometrie.libelle)
-        c[1].nombre("Zone t (mm)", cle + "valeur", 0.05, mini=0.0)
-        c[0].radio("Sens dans la chaîne", ["+", MOINS], cle + "sens")
-        mmc = c[1].case(f"Maximum de matière {geometrie.MAXIMUM_MATIERE}", cle + "mmc", apres=lambda: section.rafraichir())
+        defaut = _selection(len(maillons))
+        if cle + "sens" not in state.v:  # premier affichage : le sens de la pièce proposée
+            state.v[cle + "sens"] = MOINS if maillons[defaut].get("sens") == "-" else "+"
+
+        def pieceChange() -> None:
+            rang = min(int(state.v.get(cle + "piece", 0)), len(maillons) - 1)
+            state.v[cle + "sens"] = MOINS if maillons[rang].get("sens") == "-" else "+"  # le sens suit la pièce
+            section.rafraichir()
+
+        c[0].liste("Pièce concernée", range(len(maillons)), cle + "piece", format=lambda i: noms[i], defaut=defaut,
+                   apres=pieceChange, aide="La pièce dont on regarde le défaut : il est ajouté juste sous sa ligne.")  # fmt: skip
+        c[1].liste("Type", list(TYPES_GEOMETRIE), cle + "type", format=geometrie.libelle)
+        s.nombre("Zone t (mm)", cle + "valeur", 0.05, mini=0.0)
+        s.radio("Sens dans la chaîne", ["+", MOINS], cle + "sens")
+        mmc = s.case(f"Maximum de matière {geometrie.MAXIMUM_MATIERE}", cle + "mmc", apres=lambda: section.rafraichir())
         if mmc:
             s.nombre(
                 "Bonus maximal (mm)", cle + "bonus", 0.0, mini=0.0,
@@ -212,7 +247,7 @@ def ajouterToleranceGeometrique(z: Zone, relance: Rappel) -> None:
             _ajouterGeometrie(cle)
             relance()
 
-        s.bouton("Ajouter à la chaîne", ajouter)
+        s.bouton("Ajouter sous la pièce", ajouter)
 
     section = z.section(rendu)
 
@@ -229,6 +264,7 @@ def _dupliquer() -> None:
         nom, n = f"{base} {n}", n + 1
     copie["nom"] = nom
     maillons.insert(i + 1, copie)
+    state.recalerPlan(lambda k: k + 1 if k > i else k)
     _apresModification(i + 1)
 
 
@@ -240,6 +276,7 @@ def _supprimer() -> None:
         return
     i = _selection(len(maillons))
     del maillons[i]
+    state.recalerPlan(lambda k: None if k == i else (k - 1 if k > i else k))
     _apresModification(min(i, len(maillons) - 1))
 
 
@@ -250,6 +287,7 @@ def _deplacer(pas: int) -> None:
     j = i + pas
     if 0 <= j < len(maillons):
         maillons[i], maillons[j] = maillons[j], maillons[i]
+        state.recalerPlan(lambda k: j if k == i else (i if k == j else k))
         _apresModification(j)
 
 
