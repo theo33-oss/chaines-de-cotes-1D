@@ -139,7 +139,7 @@ def test_copie_de_secours_illisible_ignoree(fenetre, tmp_path):
 
 
 def test_menu_du_haut_comme_le_site():
-    """Accueil, Étude, Mécanisme, Aides et les pages d'Aides ont, sur le bureau, les noms et l'ordre du site."""
+    """Accueil, Étude, Mécanisme, Aides et les pages d'Aides ont, sur le bureau, les noms et l'ordre du site (Tolérances : pas encore sur le bureau)."""
     import re
     from pathlib import Path
 
@@ -147,8 +147,8 @@ def test_menu_du_haut_comme_le_site():
     app_js = (docs / "app.js").read_text(encoding="utf-8")
     entrees = re.search(r"const entrees = \[(.*?)\];\n", app_js, re.S)[1]
     noms_site = re.findall(r'\["[a-z]+", "([^"]+)"', entrees)
-    assert noms_site == ["Accueil", "Étude", "Mécanisme", "Aides"]
-    assert [nom for nom, _ in application.FAMILLES] == noms_site[1:]
+    assert noms_site == ["Accueil", "Étude", "Mécanisme", "Tolérances", "Aides"]  # « Tolérances » est propre au site
+    assert [nom for nom, _ in application.FAMILLES] == [n for n in noms_site[1:] if n != "Tolérances"]
     ids = re.search(r"const AIDES = \[(.*?)\];", app_js)[1]
     ids_site = re.findall(r'"([a-z0-9]+)"', ids)
     titres = {}
@@ -156,7 +156,8 @@ def test_menu_du_haut_comme_le_site():
         for ident, titre in re.findall(r'enregistrerPage\(\{ id: "([a-z0-9]+)"(?:, dans: "[a-z]+")?, titre: "([^"]+)"', js.read_text(encoding="utf-8")):
             titres[ident] = titre
     aides = dict(application.FAMILLES)["Aides"]
-    assert [libelle for _, libelle in aides if libelle != "À propos"] == [titres[i] for i in ids_site]
+    # le site a déplacé Ajustements et Tables ISO 286 vers « Tolérances » et garde Validation et Sources, absentes du bureau
+    assert [libelle for _, libelle in aides if libelle not in ("À propos", "Ajustements", "Tables ISO 286")] == [titres[i] for i in ids_site if i not in ("validation", "sources")]
     assert [libelle for _, libelle in dict(application.FAMILLES)["Étude"] if libelle != "Nouvelle étude (guidé)"] == ["Étude", titres["repartir"], titres["comparer"]]
 
 
@@ -182,8 +183,9 @@ def test_taille_d_affichage_appliquee_et_gardee(fenetre, qtbot, tmp_path):
 
 
 def test_etude_cote_a_cote_sur_fenetre_large(fenetre, qtbot, monkeypatch):
-    monkeypatch.setattr(volets, "SEUIL_LARGE", 900)  # fenêtres plus petites que le petit écran d'une machine de test
-    fenetre.resize(1000, 700)
+    mini = fenetre.minimumSizeHint().width()  # le bandeau impose une largeur mini (~1360 px), parfois plus que l'écran de test
+    monkeypatch.setattr(volets, "SEUIL_LARGE", mini + 50)  # seuil relatif : indépendant de la taille d'écran
+    fenetre.resize(mini + 100, 700)
     fenetre.aller("calcul")
     vues = fenetre.pages["calcul"][1].volets
     qtbot.waitUntil(lambda: vues.disposition == "cote", timeout=3000)
@@ -196,10 +198,10 @@ def test_etude_cote_a_cote_sur_fenetre_large(fenetre, qtbot, monkeypatch):
     assert abs(gauche - droite) <= 1
     vues.bouton.click()
     assert vues.disposition == "empile" and vues.bouton.text() == "Côte à côte" and state.v["etude.disposition"] == "empile"
-    fenetre.resize(850, 700)
+    fenetre.resize(mini, 700)
     qtbot.waitUntil(lambda: vues.disposition == "etroit", timeout=3000)
     assert not vues.barre.isVisible()
-    fenetre.resize(1000, 700)
+    fenetre.resize(mini + 100, 700)
     qtbot.waitUntil(lambda: vues.disposition == "empile", timeout=3000)  # le choix revient avec la largeur
     vues.bouton.click()
     assert vues.disposition == "cote"
