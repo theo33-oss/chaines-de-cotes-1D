@@ -32,3 +32,11 @@ Cette page dit ce que l'outil ne traite pas, et ce qui a été vérifié.
 Un fichier d'étude enregistré dans l'une des versions s'ouvre dans l'autre. Les champs que le site ne modifie pas
 (dérive, mesures d'atelier, levier, angle, géométrie) sont conservés et réenregistrés tels quels.
 Les pièces saisies sur le site sont écrites dans le fichier seulement s'il y en a (le bureau les garde sans les utiliser, un bureau installé avant cette version refuse un tel fichier).
+
+## Mode Libre (site)
+
+- **Une seule condition par plan** : un plan porte un seul jeu (une cote condition).
+- **Pas d'import PDF ou DXF** : le fond du plan est une image PNG ou JPEG.
+- **Bureau sans le mode Libre** : l'application bureau n'affiche pas le plan ; elle conserve le bloc plan d'un fichier sans l'utiliser.
+- **Ancien bureau** : un bureau installé avant cette version refuse un fichier d'étude qui contient un plan.
+- **Cotes d'angle seulement en mode Angle** : en mode parallèle (bouton Angle inactif), une flèche oblique donne sa projection sur l'axe, sans angle.
