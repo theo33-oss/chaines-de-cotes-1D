@@ -579,6 +579,9 @@ class ChampNombre(QLineEdit):
             self.surValide(v)
 
 
+CLE_ECHELLE = "schema.echelle"  # True : schéma à l'échelle (défaut), False : schéma lisible
+
+
 class Zone:
     """Emplacement où écrire : mêmes gestes partout (titre, texte, tableau, figure, champs, boutons)."""
 
@@ -687,6 +690,23 @@ class Zone:
         self._ajouter(vue)
         if legende:
             self.legende(legende)
+
+    def schema(self, probleme: dict, apercu: dict | None = None) -> None:
+        """Schéma de la chaîne avec le bouton « à l'échelle / pas à l'échelle » (choix gardé pour tous les schémas)."""
+        from chainecotes.plots.schema import figureSchema
+
+        def rendu(s: "Zone") -> None:
+            echelle = bool(state.v.get(CLE_ECHELLE, True))
+            s.bouton("Schéma : à l'échelle" if echelle else "Schéma : pas à l'échelle", bascule,
+                     aide="À l'échelle : flèches proportionnelles aux cotes. Pas à l'échelle : « schéma lisible », "
+                     "longueurs en racine carrée de la cote quand les cotes sont très différentes.")  # fmt: skip
+            s.figure(*figureSchema(probleme, apercu, echelle))
+
+        def bascule() -> None:
+            state.v[CLE_ECHELLE] = not state.v.get(CLE_ECHELLE, True)
+            section.rafraichir()
+
+        section = self.section(rendu)
 
     def formule(self, tex: str) -> None:
         """Formule en vrais caractères (indices, exposants, fractions en petit tableau) : texte, sans image."""

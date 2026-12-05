@@ -1,0 +1,96 @@
+"""Bureau : nouveautés reprises du site (réglages multiples, défaut géométrique lié, échelle du schéma, bloc plan)."""
+
+import copy
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401 : à importer avant QApplication
+
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import main as application  # noqa: E402
+from chainecotes.bureau import editeur, state, widgets  # noqa: E402
+from chainecotes.services import projet_io  # noqa: E402
+from chainecotes.services.exemples import chargerExemple  # noqa: E402
+from test_projet_plan import PLAN, _texte  # noqa: E402
+
+
+@pytest.fixture
+def fenetre(qtbot):
+    state.v.clear()
+    state.init()
+    f = application.Fenetre()
+    qtbot.addWidget(f)
+    f.show()
+    return f
+
+
+def test_defaut_geometrique_ligne_liee():
+    maillons = [{"nom": "Pièce A", "sens": "-", "cote": 10.0}, {"nom": "B", "sens": "+", "cote": 5.0}]
+    m = editeur.maillonDefautPiece(maillons, 0, "cylindricite", 0.04, "-")
+    assert m["nom"] == "Pièce A : cylindricité"
+    assert (m["es"], m["ei"], m["loi"], m["sens"], m["cote"]) == (0.02, -0.02, "uniforme", "-", 0.0)
+    assert "facteur" not in m and "levier" not in m
+    maillons.insert(1, m)
+    assert editeur.maillonDefautPiece(maillons, 0, "cylindricite", 0.04, "-")["nom"] == "Pièce A : cylindricité (2)"
+    for t in ("circularite", "profil_ligne", "profil_surface"):
+        assert editeur.maillonDefautPiece(maillons, 2, t, 0.1, "+")["geometrie"] == t
+
+
+def test_ajout_sous_la_piece_choisie_et_liens_du_plan(fenetre):
+    p = copy.deepcopy(chargerExemple("tableau_depart"))
+    p["plan"] = {**copy.deepcopy(PLAN), "fleches": [{"de": "a", "vers": "b", "lien": 2, "coteEcrite": None}]}
+    state.definirProbleme(p)
+    cle = editeur.P + "geo."
+    state.v.update({cle + "piece": 0, cle + "type": "planeite", cle + "valeur": 0.05, cle + "sens": "+"})
+    n = len(state.probleme()["maillons"])
+    editeur._ajouterGeometrie(cle)
+    maillons = state.probleme()["maillons"]
+    assert len(maillons) == n + 1 and maillons[1]["geometrie"] == "planeite"
+    assert maillons[1]["nom"].endswith(" : planéité")
+    assert state.probleme()["plan"]["fleches"][0]["lien"] == 3  # le lien suit son maillon
+
+
+def test_suppression_ne_laisse_pas_de_lien_invalide(fenetre):
+    p = copy.deepcopy(chargerExemple("tableau_depart"))
+    p["plan"] = {**copy.deepcopy(PLAN), "fleches": [{"de": "a", "vers": "b", "lien": len(p["maillons"]), "coteEcrite": None}]}
+    state.definirProbleme(p)
+    state.v[editeur.CLE_SELECTION] = len(p["maillons"]) - 1
+    editeur._supprimer()
+    assert state.probleme()["plan"]["fleches"][0]["lien"] is None
+    projet_io.importerProjet(projet_io.exporterProjet(state.probleme()))  # le fichier reste relisible
+
+
+def test_plan_conserve_par_le_bureau():
+    lu = projet_io.importerProjet(_texte(PLAN))
+    assert json.loads(projet_io.exporterProjet(lu["probleme"], lu["revisions"]))["probleme"]["plan"] == PLAN
+
+
+def test_repartition_plusieurs_reglages_et_pieces_modifiables(fenetre, qtbot):
+    p = fenetre.pages["inverse"][1]
+    fenetre.aller("inverse")
+    c = state.probleme()["condition"]
+    c["jmin"], c["jmax"] = 0.1, 0.4
+    p.tout()
+    libres = [i for i in range(len(state.probleme()["maillons"]))]
+    state.v[p.cleReglages], state.v[p.cleModifiables] = libres[:1], libres[1:2]
+    p._calculer()
+    qtbot.wait(20)
+    sortie = state.v["inv.resultat"]["sortie"]
+    assert set(sortie["absorbeurs"]) == set(libres[:2])
+    p._appliquer()
+    assert state.probleme()["maillons"][libres[1]]["cote"] == sortie["maillons"][libres[1]]["cote"]
+
+
+def test_echelle_du_schema(fenetre, qtbot):
+    fenetre.aller("calcul")
+    qtbot.wait(20)
+    page = fenetre.pages["calcul"][1]
+    bouton = next(b for b in page.findChildren(widgets.QPushButton) if b.text().startswith("Schéma : "))
+    assert bouton.text() == "Schéma : à l'échelle"
+    bouton.click()
+    qtbot.waitUntil(lambda: state.v.get(widgets.CLE_ECHELLE) is False, timeout=3000)

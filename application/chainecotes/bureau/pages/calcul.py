@@ -23,7 +23,6 @@ from chainecotes.core.sensibilite import gainSiResserre, indicesSensibilite
 from chainecotes.plots import graphiques
 from chainecotes.core.nombres import ppmLisible, ppmSimule
 from chainecotes.plots._common import fr, intervalle
-from chainecotes.plots.schema import figureSchema
 from chainecotes.services import import_maillons, projet_io
 from chainecotes.services.calcul import apercuChaine, calculerChaine
 from chainecotes.services.cartouche import etatValidation
@@ -420,7 +419,7 @@ class PageCalcul(Page):
         probleme = state.probleme()
         apercu = apercuChaine(probleme)
         self._verdictEnTete(z, probleme, apercu, state.resultat())
-        z.figure(*figureSchema(probleme, apercu))
+        z.schema(probleme, apercu)
         if state.v.get(CLE_CURSEURS_DROITE, False):
             self._moduleCurseurs(z)
         bundle = state.resultat()

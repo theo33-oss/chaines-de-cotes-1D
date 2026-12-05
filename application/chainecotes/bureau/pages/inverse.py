@@ -14,11 +14,11 @@ from chainecotes.core import cout as cout_mod
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.plots._common import fr
 from chainecotes.plots.optimisation import figureCoutsMaillons, figureITAvantApres
-from chainecotes.plots.schema import figureSchema
 from chainecotes.services import procedes_atelier
 from chainecotes.services.calcul import apercuChaine
 from chainecotes.services.repartition import (
     colonnesRepartition,
+    coteLisible,
     coutsAvantApres,
     explicationRepartition,
     problemeRepartition,
@@ -26,6 +26,7 @@ from chainecotes.services.repartition import (
     repartir,
     specsProcedes,
     tableProcedes,
+    verdictRepartition,
 )
 
 CRITERES = {"pire_cas": "Pire des cas (100 % garanti)", "statistique": "Statistique (± k σ)"}
@@ -142,10 +143,17 @@ class PageInverse(Page):
                 z.liste(noms[i], list(procedes), self.clesProcedes[i], format=procedes.get, actif=i not in figes,
                         apres=lambda: self.parametres.rafraichir())  # fmt: skip
             self._valeursAtelier(z)
-        self.cleReglage = f"inv.reglage.{'-'.join(map(str, libres))}"
-        z.liste("Maillon de réglage", libres, self.cleReglage, format=lambda i: noms[i],
-                aide="Maillon non figé dont la cote moyenne est décalée pour amener le jeu au milieu de "
-                "[Jmin ; Jmax].")  # fmt: skip
+        suffixe = "-".join(map(str, libres))
+        self.cleReglages, self.cleModifiables = f"inv.reglages.{suffixe}", f"inv.modifiables.{suffixe}"
+        z.multi("Maillons de réglage (écarts décalés, cote nominale gardée)", libres, self.cleReglages,
+                format=lambda i: noms[i], apres=lambda: self.parametres.rafraichir(),
+                aide="Pour centrer le jeu entre Jmin et Jmax, le décalage est partagé à parts égales entre les maillons "
+                "cochés ici et ceux de la liste suivante. Ici seuls ES et EI sont décalés. Sans aucune case cochée, le "
+                "premier maillon non figé sert de réglage.")  # fmt: skip
+        z.multi("Pièces dont la cote nominale peut changer", libres, self.cleModifiables, format=lambda i: noms[i],
+                apres=lambda: self.parametres.rafraichir(),
+                aide="Pour ces pièces, le décalage change la cote nominale (la valeur du plan) et les écarts restent "
+                "centrés. Un maillon coché dans les deux listes est traité comme pièce modifiable.")  # fmt: skip
 
     def _valeursAtelier(self, z: Zone) -> None:
         """Saisie facultative des valeurs de l'atelier ; une valeur changée remplace celle fournie."""
@@ -233,8 +241,9 @@ class PageInverse(Page):
         methode = state.v["inv.methode"]
         try:
             state.v[CLE_RESULTAT] = repartir(
-                p, methode, state.v["inv.critere"], state.v[self.cleFiges], state.v[self.cleReglage],
-                [state.v.get(cle) for cle in self.clesProcedes], valeursAtelier(), bool(state.v.get("opt.cout.arrondi")),
+                p, methode, state.v["inv.critere"], state.v[self.cleFiges],
+                state.v[self.cleReglages] or None, [state.v.get(cle) for cle in self.clesProcedes], valeursAtelier(),
+                bool(state.v.get("opt.cout.arrondi")), state.v[self.cleModifiables] or None,
             )  # fmt: skip
         except ErreurChaine as e:
             state.v[CLE_ERREUR] = e.message
@@ -243,9 +252,7 @@ class PageInverse(Page):
     def _appliquer(self) -> None:
         """Écrit les ES / EI calculés (ISO vidée) dans le problème courant, qui reste le problème calculé."""
         garde = state.v[CLE_RESULTAT]
-        nouveau = copy.deepcopy(garde["probleme"])
-        for m, ligne in zip(nouveau["maillons"], garde["sortie"]["maillons"], strict=True):
-            m.update({"iso": None, "es": ligne["es"], "ei": ligne["ei"]})
+        nouveau = problemeRepartition(garde)  # écarts calculés et, pour les pièces modifiables, nouvelle cote
         state.definirProbleme(nouveau)
         state.effacerResultat()
         garde["probleme"] = copy.deepcopy(nouveau)
@@ -270,7 +277,7 @@ class PageInverse(Page):
                 if garde is None
                 else "Le problème a changé depuis le dernier calcul : cliquez sur « Calculer » pour mettre à jour."
             )
-            z.figure(*figureSchema(p, apercuChaine(p)))
+            z.schema(p, apercuChaine(p))
             return
         self._resultats(z, garde)
 
@@ -282,24 +289,31 @@ class PageInverse(Page):
                 "Tolérances appliquées à l'étude : le mode « Étude » utilise maintenant ces écarts. "
                 "Édition > Annuler (Ctrl+Z) revient en arrière."
             )
-        (z.succes if sortie["tenue"] else z.erreur)(sortie["message"])
+        verdict = verdictRepartition(sortie)  # orange quand la conformité ne tient qu'avec un gros décalage
+        z.message(verdict["niveau"], verdict["message"] + (f" {verdict['avertissement']}" if verdict["avertissement"] else ""))
         # schéma de la chaîne telle qu'elle sera après « Appliquer » (et non l'état d'avant à côté d'un message vert)
         apres = problemeRepartition(garde)
         z.legende("Schéma de la chaîne avec les tolérances réparties :")
-        z.figure(*figureSchema(apres, apercuChaine(apres)))
-        nomReglage = sortie["maillons"][sortie["reglage"]]["nom"]
+        z.schema(apres, apercuChaine(apres))
+        lignes, itAvant = sortie["maillons"], garde["itAvant"]
         valeurs = [("Budget Jmax − Jmin", f"{fr(sortie['budget'])} mm")]
         if sortie["qualite"] is not None:
             valeurs.append(("Qualité ISO retenue", f"IT{sortie['qualite']}"))
-        valeurs.append(
-            (f"Décalage de « {nomReglage} »", f"{fr(sortie['decalage'] * 1000, '+.1f')} µm",
-             "Déplacement de la cote moyenne du maillon de réglage pour centrer le jeu.")
-        )  # fmt: skip
+        valeurs.append(("Jeu nominal (avant réglage)", f"{fr(sortie['jeuNominal'], '.3f')} mm"))
+        for i in sortie["absorbeurs"]:  # une valeur par maillon qui absorbe le décalage du jeu
+            ligne = lignes[i]
+            if i in sortie["modifiables"]:
+                avant, apresCote = coteLisible(ligne["coteAvant"]), coteLisible(ligne["cote"])
+                valeurs.append((f"Cote de « {ligne['nom']} »",
+                                f"{avant} mm (inchangée)" if avant == apresCote else f"{avant} → {apresCote} mm"))
+            else:
+                valeurs.append((f"Décalage de « {ligne['nom']} »", f"{fr(ligne['decalage'] * 1000, '+.1f')} µm",
+                                "Déplacement de la cote moyenne du maillon de réglage pour centrer le jeu."))
         z.metriques(valeurs, 3)
-        lignes, itAvant = sortie["maillons"], garde["itAvant"]
         colonnes = colonnesRepartition(garde)
         formats = {"Cote (mm)": "%.3f", "IT avant (mm)": "%.4f", "IT après (mm)": "%.4f", "ES (mm)": "%+.4f",
-                   "EI (mm)": "%+.4f"}  # fmt: skip
+                   "EI (mm)": "%+.4f",
+                   "Cote après (mm)": "%.4f", "Décalage (mm)": "%+.4f"}  # fmt: skip
         info, specs = sortie.get("cout"), garde.get("specs")
         if info:
             z.metriques(
