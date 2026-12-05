@@ -1180,6 +1180,7 @@ circle.libre-prise { pointer-events: all; }
 .libre-jeu.libre-select .libre-pointe { fill: var(--ok-texte); }
 .libre-etiquette { fill: var(--encre); stroke: var(--figure-fond); stroke-linejoin: round; paint-order: stroke; font-family: inherit; pointer-events: all; cursor: pointer; }
 .libre-etiquette-jeu { fill: var(--ok-texte); font-weight: 600; }
+.libre-etiquette-fond-jeu { fill: var(--figure-fond); fill-opacity: .92; pointer-events: none; }
 .libre-etiquette-etalon, .libre-etiquette-apercu { pointer-events: none; fill: var(--discret); }
 .libre-nom-point { font-weight: 600; pointer-events: none; }
 .libre-theorique rect { fill: var(--figure-fond); stroke: var(--encre); }

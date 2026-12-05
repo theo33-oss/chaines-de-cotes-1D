@@ -114,7 +114,7 @@
     ".libre-fleche.libre-liaison .libre-trait{stroke:#5E5577}", ".libre-fleche.libre-liaison .libre-pointe{fill:#5E5577}",
     ".libre-jeu .libre-trait{stroke:#0B3D1A}", ".libre-jeu .libre-pointe{fill:#0B3D1A}",
     ".libre-etiquette{fill:#000;stroke:#fff;stroke-linejoin:round;paint-order:stroke;font-family:Arial,Helvetica,sans-serif}",
-    ".libre-liaison .libre-etiquette{font-style:italic}", ".libre-etiquette-jeu{font-weight:600}", ".libre-nom-point{font-weight:600}",
+    ".libre-liaison .libre-etiquette{font-style:italic}", ".libre-etiquette-jeu{font-weight:600}", ".libre-etiquette-fond-jeu{fill:#fff;fill-opacity:.92}", ".libre-nom-point{font-weight:600}",
     ".libre-rond{fill:#fff;stroke:#000}", ".libre-etalon line,.libre-etalon circle{stroke:#5E5577;fill:#5E5577}",
     ".libre-theorique rect{fill:#fff;stroke:#000}", ".libre-theorique text{fill:#000;font-family:Arial,Helvetica,sans-serif}",
     ".libre-cote-trait{stroke:#5C4B99;fill:none}", ".libre-cote-pointe{fill:#5C4B99}", ".libre-cote.libre-hors .libre-cote-trait{stroke:#D9730D}",
@@ -704,6 +704,24 @@
       g.append(s("text", { class: "libre-etiquette " + classe, x, y, "font-size": taille * k, "stroke-width": 3.5 * k, "text-anchor": "middle", texte: t }));
     }
 
+    // Étiquette du jeu : décalée perpendiculairement au trait, du côté opposé aux cotes de longueur voisines, sur un fond opaque.
+    function etiquetteJeu(g, a, b, ux, uy, k, t) {
+      let nx = -uy, ny = ux;
+      if (ny > 0) { nx = -nx; ny = -ny; }
+      const m = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      const voisins = [];
+      for (const f of etat.fleches) {
+        if (f.liaison) continue;
+        const geo = geoCote(f, k, "00");
+        if (geo) voisins.push(geo.texte);
+      }
+      const cote = C.coteEtiquette(m, [nx, ny], voisins);
+      const d = 20 * k, x = m[0] + nx * cote * d, y = m[1] + ny * cote * d;
+      const larg = (t.length * 7.5 + 10) * k, haut = 17 * k;
+      g.append(s("rect", { class: "libre-etiquette-fond-jeu", x: x - larg / 2, y: y - haut / 2 - 1.5 * k, width: larg, height: haut, rx: 3 * k }),
+        s("text", { class: "libre-etiquette libre-etiquette-jeu", x, y: y + 3.5 * k, "font-size": 13 * k, "stroke-width": 3.5 * k, "text-anchor": "middle", texte: t }));
+    }
+
     // Cote théorique d'une liaison : valeur dans un cadre rectangulaire, du côté opposé à l'étiquette, le long de la liaison.
     function cadreTheorique(g, a, b, ux, uy, k, t) {
       let nx = -uy, ny = ux;
@@ -801,7 +819,7 @@
         const t = fleche(g, a, b, k, sel ? 4 : 2.75);
         if (t) {
           t.trait.setAttribute("stroke-dasharray", `${2 * k} ${3 * k}`);
-          etiquette(g, a, b, t.ux, t.uy, k, texte(cache.condition && cache.condition.nom) || "Jeu", "libre-etiquette-jeu");
+          etiquetteJeu(g, a, b, t.ux, t.uy, k, texte(cache.condition && cache.condition.nom) || "Jeu");
         }
         couches.fleches.append(g);
       }

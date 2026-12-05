@@ -334,7 +334,18 @@
     for (let n = 1; ; n++) if (!pris.has("P" + n)) return "P" + n;
   }
 
-  const api = { etalonner, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
+  // Côté (+1 ou -1 le long de la normale n) où poser une étiquette au point m, à l'opposé des centres voisins (cotes de longueur) ;
+  // égalité ou aucun voisin : +1. Poids 1/distance : seuls les voisins proches comptent.
+  function coteEtiquette(m, n, voisins) {
+    let somme = 0;
+    for (const c of Array.isArray(voisins) ? voisins : []) {
+      const dx = c[0] - m[0], dy = c[1] - m[1], d = Math.hypot(dx, dy);
+      if (d > 0) somme += (dx * n[0] + dy * n[1]) / (d * d);
+    }
+    return somme > 1e-12 ? -1 : 1;
+  }
+
+  const api = { coteEtiquette, etalonner, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
   if (typeof App !== "undefined") App.libreCalc = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

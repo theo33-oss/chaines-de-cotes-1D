@@ -663,3 +663,12 @@ def test_geometrie_angle_sans_angle_ou_invalide():
     assert node("return l.geometrieAngle([0, 0], [200, -1], [1, 0], 20);") is None  # moins de 0,5°
     assert node("return l.geometrieAngle([0, 0], [0, 0], [1, 0], 20);") is None
     assert node("return l.geometrieAngle([0, 0], [100, 50], [1, 0], 0);") is None
+
+
+# ---------- côté de l'étiquette du jeu ----------
+
+def test_etiquette_du_jeu_va_du_cote_oppose_aux_cotes_voisines():
+    # normale vers le haut (y vers le bas : n = [0, -1]) ; une cote voisine au-dessus pousse l'étiquette en dessous
+    assert node("return l.coteEtiquette([0, 0], [0, -1], [[0, -20]]);") == -1
+    assert node("return l.coteEtiquette([0, 0], [0, -1], [[0, 20]]);") == 1
+    assert node("return l.coteEtiquette([0, 0], [0, -1], []);") == 1
