@@ -44,7 +44,7 @@ AIDE_OUTILS = {
                "Maj : suivre l'axe. Échap, clic droit ou double-clic : terminer la chaîne.",
     "jeu": "Jeu : cliquez le départ puis l'arrivée de la flèche du jeu (ou glissez d'un point à l'autre). Échap : annuler.",
     "etalonner": "Étalonner : cliquez deux points dont vous connaissez la distance réelle. Échap : annuler.",
-    "selection": "Sélection : cliquez un point ou une flèche ; glissez un point pour le déplacer ; Suppr : le supprimer ; "
+    "selection": "Sélection : cliquez un point ou une flèche ; glissez un point pour le déplacer ; Ctrl + clic : en ajouter ou en retirer ; Suppr : supprimer la sélection ; "
                  "double-clic sur une cote ou un angle : le modifier.",
 }
 CLAIR = {"page": "#F6F4FA", "feuille": "#FFFFFF", "grille": "#E2DDF1", "encre": "#2A1B4A", "point": "#3D246C", "plus": "#17692F",
@@ -94,6 +94,7 @@ class VuePlan(QGraphicsView):
     modifie = Signal()  # le plan ou le tableau a changé (la page remet les éditeurs à jour)
     statut = Signal(str)  # texte d'aide ou de compte rendu
     changement = Signal()  # outil ou bannière d'étalonnage changés
+    selectionChangee = Signal()  # la sélection (ou le plan dessiné) a changé : le bouton « Supprimer » se met à jour
     flecheChoisie = Signal(int)  # rang du maillon de la flèche choisie (ligne du tableau)
 
     def __init__(self, modele: ModeleLibre | None = None, parent=None):
@@ -103,7 +104,7 @@ class VuePlan(QGraphicsView):
         self.image: QImage | None = None
         self.outil = "maillon"
         self.chaine: str | None = None  # id du point de départ de la flèche en cours (clic-clic)
-        self.selection: tuple | None = None  # ("point", id) | ("fleche", flèche) | ("jeu", None)
+        self.elements: list[tuple] = []  # sélection : ("point", id) | ("fleche", flèche) | ("jeu", None), un ou plusieurs
         self.proposeEtalon = False  # plan non étalonné après un maillon tracé : la page montre la bannière « Étalonner »
         self._etalon1: list | None = None
         self._geste: dict | None = None
@@ -131,6 +132,15 @@ class VuePlan(QGraphicsView):
         self.viewport().setMouseTracking(True)
         self._definirScene()
         self.recharger()
+
+    @property
+    def selection(self) -> tuple | None:
+        """L'élément sélectionné quand il n'y en a qu'un (None sans sélection ou avec une sélection multiple)."""
+        return self.elements[0] if len(self.elements) == 1 else None
+
+    @selection.setter
+    def selection(self, valeur: tuple | None) -> None:
+        self.elements = [valeur] if valeur else []
 
     # ----- modèle, image, scène -----
 
@@ -230,8 +240,8 @@ class VuePlan(QGraphicsView):
         self._zoomCotes = 0.0
         self._definirScene()
         m = self.modele
-        if self.selection and m is not None and not self._selectionValide(m):
-            self.selection = None
+        if self.elements:
+            self.elements = [e for e in self.elements if m is not None and self._elementValide(m, e)]
         if m is not None:
             self._dessinerLiaisonsEtFleches(m)
             self._dessinerJeu(m)
@@ -239,9 +249,11 @@ class VuePlan(QGraphicsView):
         self._dessinerCotes()
         self._majApercu()
         self.viewport().update()
+        self.selectionChangee.emit()
 
-    def _selectionValide(self, m: ModeleLibre) -> bool:
-        t, x = self.selection
+    @staticmethod
+    def _elementValide(m: ModeleLibre, e: tuple) -> bool:
+        t, x = e
         if t == "point":
             return m.pointPar(x) is not None
         if t == "fleche":
@@ -249,14 +261,14 @@ class VuePlan(QGraphicsView):
         return bool(m.jeu)
 
     def _estSel(self, f: dict) -> bool:
-        return bool(self.selection and self.selection[0] == "fleche" and self.selection[1] is f)
+        return any(t == "fleche" and x is f for t, x in self.elements)
 
     def _dessinerPoints(self, m: ModeleLibre) -> None:
         c = couleurs()
         for p in m.points:
             pastille = QGraphicsEllipseItem(-RAYON_POINT, -RAYON_POINT, 2 * RAYON_POINT, 2 * RAYON_POINT)
             pastille.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
-            choisi = bool(self.selection and self.selection == ("point", p["id"])) or p["id"] == self.chaine
+            choisi = ("point", p["id"]) in self.elements or p["id"] == self.chaine
             pastille.setBrush(QBrush(QColor(c["jeu"] if choisi else c["feuille"])))
             pastille.setPen(QPen(QColor(c["point"]), 3.5 if choisi else 2))
             pastille.setPos(p["x"], p["y"])
@@ -303,7 +315,7 @@ class VuePlan(QGraphicsView):
             return
         c = couleurs()
         p, q = [a["x"], a["y"]], [b["x"], b["y"]]
-        epais = 4.5 if self.selection and self.selection[0] == "jeu" else 3.0
+        epais = 4.5 if any(t == "jeu" for t, _ in self.elements) else 3.0
         self._ligne(p, q, self._plume(c["jeu"], epais, Qt.PenStyle.DotLine), 11)
         self._pointe(q, math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])), c["jeu"], 13)
         nom = (m.probleme.get("condition") or {}).get("nom") or "Jeu"
@@ -573,7 +585,7 @@ class VuePlan(QGraphicsView):
             self._effacerApercu()
             self.viewport().unsetCursor()
             self.statut.emit("Annulé.")
-        elif self.selection:
+        elif self.elements:
             self._choisir(None)
 
     def terminerChaine(self) -> None:
@@ -584,23 +596,38 @@ class VuePlan(QGraphicsView):
         self.statut.emit("Chaîne terminée.")
 
     def supprimerSelection(self) -> None:
-        if not self.selection or self.modele is None:
+        """Supprime tout ce qui est sélectionné en un seul geste (un seul recalcul)."""
+        if not self.elements or self.modele is None:
             return
-        genre, x = self.selection
-        nom = ""
-        if genre == "point":
-            nom = f"Point {self.nom(x)} supprimé, avec ses flèches."
-            if self.chaine == x:
-                self.chaine = None
-            self.modele.supprimerPoint(x)
-        elif genre == "fleche":
-            nom = f"Flèche {self.nom(x['de'])} vers {self.nom(x['vers'])} supprimée."
-            self.modele.supprimerFleche(x)
+        elements = list(self.elements)
+        if len(elements) == 1:
+            genre, x = elements[0]
+            if genre == "point":
+                nom = f"Point {self.nom(x)} supprimé, avec ses flèches."
+            elif genre == "fleche":
+                nom = f"Flèche {self.nom(x['de'])} vers {self.nom(x['vers'])} supprimée."
+            else:
+                nom = "Jeu supprimé."
         else:
-            nom = "Jeu supprimé."
-            self.modele.supprimerJeu()
-        self.selection = None
+            nom = f"{len(elements)} éléments supprimés."
+        if any(g == "point" and x == self.chaine for g, x in elements):
+            self.chaine = None
+        self.modele.supprimerSelection(elements)
+        self.elements = []
         self._modifie(nom)
+
+    def _basculer(self, element: tuple) -> None:
+        """Ctrl (Cmd, Maj) + clic : ajoute l'élément à la sélection, ou l'en retire."""
+        def meme(a, b):
+            return a[0] == b[0] and (a[1] is b[1] if a[0] == "fleche" else a[1] == b[1])
+        reste = [e for e in self.elements if not meme(e, element)]
+        self.elements = reste if len(reste) < len(self.elements) else self.elements + [element]
+        self.recharger()
+        n = len(self.elements)
+        if n > 1:
+            self.statut.emit(f"{n} éléments sélectionnés (Suppr : les supprimer).")
+        elif n == 1 and self.elements[0][0] == "fleche" and self.modele.aLigne(self.elements[0][1]):
+            self.flecheChoisie.emit(self.elements[0][1]["lien"])
 
     # ----- souris -----
 
@@ -706,6 +733,11 @@ class VuePlan(QGraphicsView):
 
     def _clic(self, g: dict, mods) -> None:
         c, p = g["cible"], g["p0"]
+        multiple = bool(mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier | Qt.KeyboardModifier.ShiftModifier))
+        if self.outil == "selection" and multiple:
+            if c:
+                self._basculer(("point", c[1]) if c[0] == "point" else ("jeu", None) if c[0] == "jeu" else ("fleche", c[1]))
+            return
         if self.outil == "etalonner":
             self._clicEtalonnage(p, mods)
         elif c and c[0] in ("cote", "angle"):

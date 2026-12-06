@@ -419,3 +419,69 @@ def test_page_tableau_mis_a_jour_et_annulation(fenetre):
     fenetre.annuler()
     assert len(state.probleme()["maillons"]) == n
     assert page.vue.modele.probleme is state.probleme()
+
+
+def _trois_points(qtbot):
+    vue = _vierge(qtbot, echelle=0.25)
+    _clic(vue, 100, 300)
+    _clic(vue, 400, 300)
+    _clic(vue, 700, 300)
+    QTest.keyClick(vue, Qt.Key.Key_Escape)
+    vue.setOutil("selection")
+    return vue
+
+
+def test_ctrl_clic_selection_multiple_et_suppression_en_un_geste(qtbot):
+    vue = _trois_points(qtbot)
+    m = vue.modele
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    _clic(vue, 100, 300)
+    _clic(vue, 700, 300, ctrl)
+    ids = [p["id"] for p in m.points]
+    assert vue.elements == [("point", ids[0]), ("point", ids[2])] and vue.selection is None
+    _clic(vue, 250, 300, ctrl)  # une flèche s'ajoute
+    assert len(vue.elements) == 3
+    _clic(vue, 700, 300, ctrl)  # retire le point
+    assert vue.elements == [("point", ids[0]), ("fleche", m.fleches[0])]
+    with mock.patch.object(m, "recalculerTout", wraps=m.recalculerTout) as calc:
+        QTest.keyClick(vue, Qt.Key.Key_Delete)
+    assert calc.call_count == 1
+    assert [p["id"] for p in m.points] == [ids[1], ids[2]] and not any(f["de"] == ids[0] for f in m.fleches)
+    assert not vue.elements
+    _relu(vue)
+
+
+def test_clic_fleche_selectionne_sa_ligne_mais_pas_en_multiple(qtbot):
+    vue = _trois_points(qtbot)
+    vus = []
+    vue.flecheChoisie.connect(vus.append)
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    _clic(vue, 250, 300)
+    assert vus == [0]
+    _clic(vue, 550, 300, ctrl)
+    assert len(vue.elements) == 2 and vus == [0]  # plusieurs flèches : aucune ligne choisie
+    _clic(vue, 250, 300, ctrl)
+    assert len(vue.elements) == 1 and vus == [0, 1]
+
+
+def test_bouton_supprimer_de_la_page_libre(fenetre):
+    page = _page_libre(fenetre)
+    b = page.boutonSupprimer
+    assert b.toolTip() == "Supprimer la sélection (Suppr)" and not b.isEnabled()
+    page.modele.creerPoint(100, 100)
+    page.modele.creerPoint(300, 100)
+    page.vue.recharger()
+    page.vue.elements = [("point", "P1"), ("point", "P2")]
+    page.vue.recharger()
+    assert b.isEnabled()
+    b.click()
+    assert not page.modele.points and not b.isEnabled()
+    page.modele.controler()
+
+
+def _page_libre(fenetre):
+    p = copy.deepcopy(BASE)
+    p["plan"] = {"axe": "h", "points": [], "fleches": []}
+    state.definirProbleme(p)
+    fenetre.aller("libre")
+    return fenetre.pages["libre"][1]

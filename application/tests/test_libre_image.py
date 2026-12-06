@@ -6,6 +6,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401 : à importer avant QApplication
@@ -58,7 +59,7 @@ def _page(fenetre, plan=PLAN):
 def test_import_empreinte_et_cache(fenetre, tmp_path):
     page = _page(fenetre, {**PLAN, "image": None})
     f = _image(tmp_path / "a.png")
-    assert page.importerFichier(f)
+    assert page.importerFichier(f, choix="garder")
     meta = state.probleme()["plan"]["image"]
     assert meta == {"nom": "a.png", "largeur": 40, "hauteur": 30,
                     "empreinte": hashlib.sha256(f.read_bytes()).hexdigest()}
@@ -95,12 +96,12 @@ def test_purge_a_5_et_protege_l_etude(tmp_path):
 def test_remplacement_par_une_autre_image_efface_l_echelle(fenetre, tmp_path):
     page = _page(fenetre, {**PLAN, "image": None})
     assert state.probleme()["plan"]["echelle"]
-    page.importerFichier(_image(tmp_path / "a.png", 40, 30))
+    page.importerFichier(_image(tmp_path / "a.png", 40, 30), choix="garder")
     assert state.probleme()["plan"]["echelle"] is None  # première image : l'échelle (de la grille) ne vaut plus
     page.modele.etalonner([0, 0], [10, 0], 5)
-    page.importerFichier(_image(tmp_path / "a.png", 40, 30))  # même image : l'échelle reste
+    page.importerFichier(_image(tmp_path / "a.png", 40, 30), choix="garder")  # même image : l'échelle reste
     assert state.probleme()["plan"]["echelle"]
-    page.importerFichier(_image(tmp_path / "b.png", 40, 30, "blue"))
+    page.importerFichier(_image(tmp_path / "b.png", 40, 30, "blue"), choix="garder")
     plan = state.probleme()["plan"]
     assert plan["echelle"] is None and plan["etalon"] is None
     assert "réétalonnez" in page.messageImage.text()
@@ -145,7 +146,49 @@ def test_aller_retour_fichier_du_site(fenetre, tmp_path):
     relu = projet_io.importerProjet(projet_io.exporterProjet(state.probleme()))["probleme"]
     assert relu["plan"] == PLAN
     # après import d'une image, le fichier réenregistré se relit
-    page.importerFichier(_image(tmp_path / "a.png"))
+    page.importerFichier(_image(tmp_path / "a.png"), choix="garder")
     relu = projet_io.importerProjet(projet_io.exporterProjet(state.probleme()))["probleme"]
     assert relu["plan"]["image"]["nom"] == "a.png" and len(relu["plan"]["points"]) == len(PLAN["points"])
     json.loads(projet_io.exporterProjet(state.probleme()))
+
+
+def _page_dessinee(fenetre):
+    page = _page(fenetre, {**PLAN, "image": None})
+    assert page.modele.points and page.modele.fleches
+    return page
+
+
+def test_import_sans_maillon_dessine_ne_demande_rien(fenetre, tmp_path):
+    page = _page(fenetre, {"axe": "h", "points": [], "fleches": []})
+    with mock.patch.object(page, "demanderChoixImage", side_effect=AssertionError) as q:
+        assert page.importerFichier(_image(tmp_path / "a.png"))
+    assert q.call_count == 0
+
+
+def test_import_choix_garder(fenetre, tmp_path):
+    page = _page_dessinee(fenetre)
+    n = (len(page.modele.points), len(page.modele.fleches))
+    assert page.importerFichier(_image(tmp_path / "a.png"), choix="garder")
+    plan = state.probleme()["plan"]
+    assert (len(plan["points"]), len(plan["fleches"])) == n and plan["image"] and plan["echelle"] is None
+    page.modele.controler()
+
+
+def test_import_choix_supprimer(fenetre, tmp_path):
+    page = _page_dessinee(fenetre)
+    lignes = len(state.probleme()["maillons"])
+    with mock.patch.object(page, "demanderChoixImage", return_value="supprimer") as q:
+        assert page.importerFichier(_image(tmp_path / "a.png"))
+    assert q.call_count == 1
+    plan = state.probleme()["plan"]
+    assert not plan["points"] and not plan["fleches"] and not plan.get("jeu") and not plan["echelle"] and plan["image"]
+    assert len(state.probleme()["maillons"]) == lignes
+    page.modele.controler()
+
+
+def test_import_choix_annuler(fenetre, tmp_path):
+    page = _page_dessinee(fenetre)
+    avant = copy.deepcopy(state.probleme())
+    with mock.patch.object(page, "demanderChoixImage", return_value="annuler"):
+        assert page.importerFichier(_image(tmp_path / "a.png")) is False
+    assert state.probleme() == avant and page.vue.image is None

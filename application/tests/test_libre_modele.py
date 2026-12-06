@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -314,3 +315,28 @@ def test_reglages_axe_arrondi_et_etalonnage():
     mod.definirAxe("v")
     assert mod.plan["axe"] == "v"
     _verifier(mod)
+
+
+def test_supprimer_selection_un_seul_recalcul():
+    mod = _chaine()
+    n = len(mod.fleches)
+    f0, f1 = mod.fleches[0], mod.fleches[1]
+    with mock.patch.object(mod, "recalculerTout", wraps=mod.recalculerTout) as calc:
+        mod.supprimerSelection([("fleche", f0), ("point", "P4"), ("fleche", f1)])
+    assert calc.call_count == 1
+    assert all(p["id"] != "P4" for p in mod.points) and not any(f is f0 or f is f1 for f in mod.fleches)
+    assert not any("P4" in (f["de"], f["vers"]) for f in mod.fleches) and len(mod.fleches) < n - 2
+    assert mod.jeu  # le jeu P5-P6 reste
+    _verifier(mod)
+    mod.supprimerSelection([("jeu", None), ("point", "P6")])
+    assert not mod.jeu and mod.pointPar("P6") is None
+    _verifier(mod)
+
+
+def test_effacer_plan_garde_les_lignes():
+    mod = _chaine()
+    lignes = len(mod.maillons)
+    mod.effacerPlan()
+    assert not mod.points and not mod.fleches and not mod.jeu and not mod.echelle
+    assert len(mod.maillons) == lignes
+    mod.controler()

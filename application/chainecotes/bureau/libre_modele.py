@@ -423,6 +423,33 @@ class ModeleLibre:
         self._ecrire().pop("jeu", None)
         self.recalculerTout()
 
+    def supprimerSelection(self, elements) -> None:
+        """Supprime d'un coup des éléments ("point", id) | ("fleche", flèche) | ("jeu", None) : un seul recalcul.
+        Un point supprimé emporte ses flèches (et le jeu qui s'y attache)."""
+        elements = list(elements)
+        ids = {x for g, x in elements if g == "point"}
+        choisies = [x for g, x in elements if g == "fleche"]
+        plan = self._ecrire()
+        touchees = [f for f in self.fleches if any(f is x for x in choisies) or f["de"] in ids or f["vers"] in ids]
+        j = plan.get("jeu")
+        if j and (any(g == "jeu" for g, _ in elements) or j["de"] in ids or j["vers"] in ids):
+            plan.pop("jeu")
+        plan["points"] = [p for p in plan["points"] if p["id"] not in ids]
+        self._retirerFleches(touchees)
+        self.recalculerTout()
+
+    def effacerPlan(self) -> None:
+        """Efface points, flèches, jeu et échelle (les lignes du tableau restent, sans flèche)."""
+        plan = self._ecrire()
+        plan["points"] = []
+        plan["fleches"] = []
+        plan.pop("jeu", None)
+        plan["echelle"] = None
+        plan["etalon"] = None
+        self._interne.clear()
+        self._vu.clear()
+        self.recalculerTout()
+
     def poserJeu(self, deId: str, versId: str) -> None:
         """Pose le jeu (de -> vers) : le sens des flèches et les liaisons sont recalculés."""
         if deId == versId or not self.pointPar(deId) or not self.pointPar(versId):

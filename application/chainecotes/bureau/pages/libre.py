@@ -9,7 +9,7 @@ chaque geste de dessin passe par le modèle puis remet le tableau des maillons �
 import copy
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout,
+from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSplitter, QVBoxLayout,
                                QWidget)
 
 from chainecotes.bureau import editeur, planimage, state
@@ -45,6 +45,13 @@ class PageLibre(Page):
             groupe.addButton(b)
             barre.addWidget(b)
             self.boutons[nom] = b
+        self.boutonSupprimer = QPushButton("Supprimer")
+        self.boutonSupprimer.setObjectName("bouton")
+        self.boutonSupprimer.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.boutonSupprimer.setToolTip("Supprimer la sélection (Suppr)")
+        self.boutonSupprimer.setEnabled(False)
+        self.boutonSupprimer.clicked.connect(lambda _=False: self.vue.supprimerSelection())
+        barre.addWidget(self.boutonSupprimer)
         barre.addStretch(1)
         self.boutonImporter = self._bouton("Importer un plan…", self.importerPlan)
         self.boutonRetirer = self._bouton("Retirer l'image", self.retirerImage)
@@ -74,6 +81,7 @@ class PageLibre(Page):
         colonne.addWidget(self.aide)
         self.vue.statut.connect(self.aide.setText)
         self.vue.changement.connect(self._majOutils)
+        self.vue.selectionChangee.connect(lambda: self.boutonSupprimer.setEnabled(bool(self.vue.elements)))
         self.vue.modifie.connect(self._apresGeste)
         self.vue.flecheChoisie.connect(self._choisirLigne)
         self._majOutils()
@@ -141,8 +149,24 @@ class PageLibre(Page):
         if chemin:
             self.importerFichier(chemin)
 
-    def importerFichier(self, chemin) -> bool:
-        """Importe l'image : empreinte, cache, bloc plan.image ; une autre image efface l'échelle (avertissement)."""
+    def demanderChoixImage(self) -> str:
+        """Le plan contient déjà des maillons dessinés : « garder », « supprimer » ou « annuler » (à patcher dans les tests)."""
+        q = QMessageBox(self)
+        q.setIcon(QMessageBox.Icon.Question)
+        q.setWindowTitle("Importer un plan")
+        q.setText("Le plan contient déjà des points et des flèches.")
+        garder = q.addButton("Garder les maillons dessinés", QMessageBox.ButtonRole.AcceptRole)
+        supprimer = q.addButton("Supprimer les maillons dessinés", QMessageBox.ButtonRole.DestructiveRole)
+        annuler = q.addButton("Annuler", QMessageBox.ButtonRole.RejectRole)
+        q.setDefaultButton(garder)
+        q.setEscapeButton(annuler)
+        q.exec()
+        return {garder: "garder", supprimer: "supprimer"}.get(q.clickedButton(), "annuler")
+
+    def importerFichier(self, chemin, choix: str | None = None) -> bool:
+        """Importe l'image : empreinte, cache, bloc plan.image ; une autre image efface l'échelle (avertissement).
+
+        Plan déjà dessiné : `choix` ("garder", "supprimer", "annuler") ou, sans lui, la question posée à l'utilisateur."""
         if self.modele is None:
             return False
         try:
@@ -150,6 +174,14 @@ class PageLibre(Page):
         except planimage.ErreurPlan as e:
             self._message(str(e))
             return False
+        efface = False
+        if self.modele.points or self.modele.fleches or self.modele.jeu:
+            choix = choix or self.demanderChoixImage()
+            if choix == "annuler":
+                return False
+            efface = choix == "supprimer"
+        if efface:
+            self.modele.effacerPlan()
         note = self.modele.definirImage(meta)
         if not planimage.garder(chemin, meta["empreinte"]):
             note += " Le plan n'a pas pu être gardé sur cet ordinateur : il faudra le retrouver à la prochaine ouverture."
