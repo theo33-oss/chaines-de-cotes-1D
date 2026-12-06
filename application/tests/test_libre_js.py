@@ -672,3 +672,36 @@ def test_etiquette_du_jeu_va_du_cote_oppose_aux_cotes_voisines():
     assert node("return l.coteEtiquette([0, 0], [0, -1], [[0, -20]]);") == -1
     assert node("return l.coteEtiquette([0, 0], [0, -1], [[0, 20]]);") == 1
     assert node("return l.coteEtiquette([0, 0], [0, -1], []);") == 1
+
+
+# ---------- suppression groupée ----------
+
+def retirer(choix, jeu="{de: 'P1', vers: 'P4'}"):
+    return node(
+        "const pts = ['P1','P2','P3','P4'].map((id) => ({id})); "
+        "const fl = [{de:'P1',vers:'P2'},{de:'P2',vers:'P3'},{de:'P3',vers:'P4'}]; "
+        f"const r = l.retirerElements(pts, fl, {jeu}, {json.dumps(choix)}); "
+        "return {pts: r.points.map((p) => p.id), jeu: r.jeu, retirees: r.retirees};"
+    )
+
+
+def test_retirer_fleches_choisies_seulement():
+    r = retirer({"points": [], "fleches": [0, 2], "jeu": False})
+    assert r["retirees"] == [0, 2] and len(r["pts"]) == 4 and r["jeu"] is not None
+
+
+def test_retirer_un_point_emporte_ses_fleches_et_le_jeu():
+    r = retirer({"points": ["P2"], "fleches": [], "jeu": False})
+    assert r["pts"] == ["P1", "P3", "P4"] and r["retirees"] == [0, 1] and r["jeu"] is not None
+    r = retirer({"points": ["P4"], "fleches": [], "jeu": False})
+    assert r["retirees"] == [2] and r["jeu"] is None
+
+
+def test_retirer_selection_mixte_et_jeu():
+    r = retirer({"points": ["P3"], "fleches": [0], "jeu": True})
+    assert r["pts"] == ["P1", "P2", "P4"] and r["retirees"] == [0, 1, 2] and r["jeu"] is None
+
+
+def test_retirer_sans_jeu_ni_choix():
+    r = retirer({}, jeu="null")
+    assert r["retirees"] == [] and len(r["pts"]) == 4 and r["jeu"] is None

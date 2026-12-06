@@ -1306,3 +1306,8 @@ button.libre-danger { border-color: var(--err-texte); color: var(--err-texte); }
 .libre-cote-saisie { position: absolute; z-index: 6; transform: translate(-50%, -50%); width: 6.5rem; min-height: 0; padding: .1875rem .375rem; border: 2px solid var(--accent); border-radius: 4px; background: var(--carte); color: var(--encre); font: inherit; font-size: .9375rem; text-align: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
 .libre-cote-saisie[aria-invalid="true"] { border-color: var(--err-texte); }
 @media (any-pointer: coarse) { .libre-cote-saisie { min-height: 2.75rem; width: 7.5rem; font-size: 1.125rem; } }
+
+.libre-dialogue { max-width: min(30rem, calc(100% - 2rem)); padding: 1rem; border: 1px solid var(--bord-fort); border-radius: 8px; background: var(--carte); color: var(--encre); }
+.libre-dialogue::backdrop { background: rgba(0, 0, 0, .4); }
+.libre-dialogue .libre-dialogue-titre { margin: 0 0 .5rem; font-weight: 600; }
+.libre-dialogue .libre-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }

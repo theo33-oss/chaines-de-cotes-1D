@@ -345,7 +345,20 @@
     return somme > 1e-12 ? -1 : 1;
   }
 
-  const api = { coteEtiquette, etalonner, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
+  // Suppression groupée : choix = { points: [id], fleches: [indice], jeu: booléen }. Les flèches attachées à un point retiré partent avec lui,
+  // et le jeu aussi s'il touche un point retiré. Rend les points et le jeu restants et les indices (croissants) des flèches retirées ; rien n'est modifié.
+  function retirerElements(points, fleches, jeu, choix) {
+    const ch = choix || {};
+    const ids = new Set(Array.isArray(ch.points) ? ch.points : []);
+    const idx = new Set(Array.isArray(ch.fleches) ? ch.fleches : []);
+    const liste = Array.isArray(fleches) ? fleches : [];
+    const retirees = [];
+    liste.forEach((f, i) => { if (idx.has(i) || (f && (ids.has(f.de) || ids.has(f.vers)))) retirees.push(i); });
+    const jeuRetire = !!jeu && (!!ch.jeu || ids.has(jeu.de) || ids.has(jeu.vers));
+    return { points: (Array.isArray(points) ? points : []).filter((p) => !(p && ids.has(p.id))), jeu: jeuRetire ? null : (jeu || null), retirees };
+  }
+
+  const api = { retirerElements, coteEtiquette, etalonner, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
   if (typeof App !== "undefined") App.libreCalc = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

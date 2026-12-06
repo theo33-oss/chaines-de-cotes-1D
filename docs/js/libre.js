@@ -314,7 +314,17 @@
     }
 
     // Points choisis par Maj ou Ctrl + clic, tant que le dernier d'entre eux est la sélection courante.
-    const multiCourant = () => (selection && selection.type === "point" && multi.includes(selection.id) ? multi.filter((id) => pointPar(id)) : []);
+    // multi mêle des identifiants de points (texte), des flèches (objets) et JEU_CHOIX pour le jeu.
+    const JEU_CHOIX = "#jeu";
+    const estPointChoix = (x) => typeof x === "string" && x !== JEU_CHOIX;
+    const elementDeSelection = (sel) => (!sel ? undefined : sel.type === "point" ? sel.id : sel.type === "fleche" ? sel.f : JEU_CHOIX);
+    const selectionDe = (x) => (x === JEU_CHOIX ? { type: "jeu" } : typeof x === "string" ? { type: "point", id: x } : { type: "fleche", f: x });
+    const choixCourant = () => {
+      const cur = elementDeSelection(selection);
+      if (cur === undefined || !multi.includes(cur)) return [];
+      return multi.filter((x) => (x === JEU_CHOIX ? !!etat.jeu : typeof x === "string" ? !!pointPar(x) : etat.fleches.includes(x)));
+    };
+    const multiCourant = () => choixCourant().filter(estPointChoix); // les points seuls : touche F
 
     // ----- création et suppression -----
 
@@ -366,18 +376,25 @@
       etat.points = etat.points.filter((p) => p.id !== id);
       retirerFleches(touchees);
     }
+    // Supprime la sélection, simple ou multiple, en une seule étape (un recalcul, une entrée d'historique).
     function supprimerSelection() {
       if (!selection) return;
-      const sel = selection;
+      let items = choixCourant();
+      if (!items.length) items = [elementDeSelection(selection)];
       selection = null; multi = [];
       fermerFiche();
-      if (sel.type === "point") supprimerPoint(sel.id);
-      else if (sel.type === "fleche") supprimerFleche(sel.f);
-      else etat.jeu = null;
+      const r = C.retirerElements(etat.points, etat.fleches, etat.jeu, {
+        points: items.filter(estPointChoix),
+        fleches: items.filter((x) => typeof x === "object").map((f) => etat.fleches.indexOf(f)).filter((i) => i >= 0),
+        jeu: items.includes(JEU_CHOIX),
+      });
+      const aRetirer = r.retirees.map((i) => etat.fleches[i]);
+      etat.points = r.points; etat.jeu = r.jeu;
+      retirerFleches(aRetirer);
       recalculerTout();
       dessiner(); majOrphelins();
       memoriser();
-      statut("Supprimé.");
+      statut(items.length > 1 ? `${items.length} éléments supprimés.` : "Supprimé.");
     }
 
     // Flèche hors boucle : elle compte dans le calcul tant qu'elle a une ligne ; « Retirer du tableau » en fait une liaison.
@@ -751,6 +768,7 @@
       }
       majEtat(bc);
       placerSaisie();
+      ui.boutonSupprimer.disabled = !selection;
     }
 
     // Peint le plan dans les couches (fond, étalon, flèches, points) avec le facteur k (unités du plan par pixel écran).
@@ -758,7 +776,8 @@
     function peindre(couches, k, exp) {
       const { L, H } = dimensions();
       for (const nom of ["fond", "etalon", "fleches", "points"]) couches[nom].replaceChildren();
-      const choisis = exp ? [] : multiCourant();
+      const tousChoisis = exp ? [] : choixCourant();
+      const choisis = tousChoisis.filter(estPointChoix);
 
       // fond : image du plan, ou grille
       const href = exp ? exp.href : urlImage;
@@ -785,7 +804,7 @@
       etat.fleches.forEach((f, i) => {
         const a = pointPar(f.de), b = pointPar(f.vers);
         if (!a || !b) return;
-        const sel = !exp && selection && selection.type === "fleche" && selection.f === f;
+        const sel = !exp && ((selection && selection.type === "fleche" && selection.f === f) || tousChoisis.includes(f));
         const lt = ligneTexte(f);
         const g = s("g", {
           class: "libre-fleche" + (f.liaison ? " libre-liaison" : hors.has(i) ? " libre-hors" : "") + (envers.has(i) ? " libre-envers" : "") + (sel ? " libre-select" : ""),
@@ -813,7 +832,7 @@
       // jeu (cote condition)
       if (jeuOk) {
         const a = pointPar(etat.jeu.de), b = pointPar(etat.jeu.vers);
-        const sel = !exp && selection && selection.type === "jeu";
+        const sel = !exp && ((selection && selection.type === "jeu") || tousChoisis.includes(JEU_CHOIX));
         const g = s("g", { class: "libre-fleche libre-jeu" + (sel ? " libre-select" : ""), "data-k": exp ? null : "j", tabindex: exp ? null : "0", role: exp ? null : "button",
           "aria-label": exp ? null : `Jeu, de ${nomPoint(etat.jeu.de)} vers ${nomPoint(etat.jeu.vers)}. Entrée : ouvrir la fiche.` });
         if (!exp) g.append(s("line", { class: "libre-prise", x1: a.x, y1: a.y, x2: b.x, y2: b.y, "stroke-width": 16 * k }));
@@ -1157,21 +1176,23 @@
       if (!c && modePoint) { poserOuSelectionner(g.p0, e); return; } // bouton Point : le clic gauche sur le vide pose un point
       const enChaine = (outil === "dessiner" || outil === "jeu") && chaine && pointPar(chaine);
       if ((outil === "dessiner" || outil === "jeu") && (!c || c.type === "point") && (enChaine || !(c && (e.ctrlKey || e.metaKey || e.shiftKey)))) { clicLigne(g.p0, e, c); return; } // clic-clic
-      if (c && c.type === "point" && (e.shiftKey || e.ctrlKey || e.metaKey)) { basculerMulti(c.id); return; } // Maj ou Ctrl + clic : choisir plusieurs points
+      if (c && (c.type === "point" || c.type === "fleche" || c.type === "jeu") && (e.shiftKey || e.ctrlKey || e.metaKey)) { basculerMulti(c.type === "point" ? c.id : c.type === "fleche" ? c.f : JEU_CHOIX); return; } // Maj ou Ctrl + clic : choisir plusieurs éléments
       if (c && c.type === "point") { selectionner({ type: "point", id: c.id }, ancre); return; }
       if (c && c.type === "fleche") { selectionner({ type: "fleche", f: c.f }, ancre); return; }
       if (c && c.type === "jeu") { selectionner({ type: "jeu" }, ancre); return; }
       deselectionner();
     }
 
-    function basculerMulti(id) {
-      if (!multiCourant().length && selection && selection.type === "point" && selection.id !== id) multi = [selection.id];
-      else multi = multiCourant();
-      multi = multi.includes(id) ? multi.filter((x) => x !== id) : [...multi, id];
-      selection = multi.length ? { type: "point", id: multi[multi.length - 1] } : null;
+    function basculerMulti(item) {
+      let cur = choixCourant();
+      const base = elementDeSelection(selection);
+      if (!cur.length && base !== undefined && base !== item) cur = [base];
+      multi = cur.includes(item) ? cur.filter((x) => x !== item) : [...cur, item];
+      selection = multi.length ? selectionDe(multi[multi.length - 1]) : null;
       fermerFiche(); dessiner();
-      statut(multi.length === 2 ? `Points ${nomPoint(multi[0])} et ${nomPoint(multi[1])} choisis : touche F pour tirer la flèche du premier vers le second.`
-        : `${multi.length} point(s) choisi(s). Maj ou Ctrl + clic pour en ajouter ou en retirer ; avec deux points, F tire la flèche du premier vers le second.`);
+      const pts = multi.filter(estPointChoix);
+      statut(multi.length === 2 && pts.length === 2 ? `Points ${nomPoint(multi[0])} et ${nomPoint(multi[1])} choisis : touche F pour tirer la flèche du premier vers le second, ou Suppr pour les supprimer.`
+        : `${multi.length} élément(s) choisi(s). Maj ou Ctrl + clic pour en ajouter ou en retirer ; Suppr supprime la sélection ; avec deux points, F tire la flèche du premier vers le second.`);
     }
 
     // Touche F : flèche (maillon) du premier vers le second des deux points choisis.
@@ -1681,11 +1702,38 @@
         }
         if (blob.size > MAX_OCTETS) { refuser("Plan refusé : encore plus de 2 Mo après réduction à 2000 px."); return; }
       } catch (err) { refuser("Plan illisible : " + (err && err.message ? err.message : "image invalide") + ""); return; }
+      if (etat.points.length || etat.fleches.length || etat.jeu) { // le plan a déjà des maillons dessinés : choix de l'utilisateur
+        const choix = await demanderChoixImage();
+        if (choix === "annuler") { statut("Import annulé : l'image du plan n'a pas changé."); return; }
+        if (choix === "supprimer") viderMaillonsDessines();
+      }
       const empreinte = await empreinteDe(blob);
       let gardee = true;
       try { await garderPlan(empreinte, blob); } catch (e) { gardee = false; }
       if (gardee) purgerPlans([empreinte, etat.image && etat.image.empreinte]).catch(() => { /* purge impossible : les images restent */ });
       appliquerImage(blob, { nom: texte(fichier.name).slice(0, 80) || "plan", largeur: larg, hauteur: haut, empreinte }, gardee);
+    }
+
+    // Petit dialogue modal (Échap = annuler) : « garder », « supprimer » ou « annuler ».
+    function demanderChoixImage() {
+      const d = ui && ui.dialogueImage;
+      if (!d || typeof d.showModal !== "function") return Promise.resolve("garder");
+      return new Promise((fin) => {
+        d.returnValue = "";
+        d.addEventListener("close", () => fin(d.returnValue || "annuler"), { once: true });
+        d.showModal();
+        const b = d.querySelector("button");
+        if (b) b.focus();
+      });
+    }
+
+    // Efface points, flèches, jeu et échelle ; les lignes du tableau restent (elles reviennent dans « À dessiner »).
+    function viderMaillonsDessines() {
+      const reglages = { parallele: etat.parallele, arrondi: etat.arrondi };
+      etat = { ...planVide(etat.axe), ...reglages };
+      selection = null; multi = []; ligneADessiner = null;
+      annulerEtalonnage(); annulerGeste(); fermerFiche(); fermerEdition(false);
+      lireTableau();
     }
 
     function appliquerImage(blob, meta, gardee) {
@@ -2018,6 +2066,9 @@
       }
       const boutonPoint = bouton("Point", "Poser un point au prochain clic gauche (utile au doigt)", () => { modePoint = !modePoint; majUI(); statut(modePoint ? "Touchez le plan pour poser un point." : "Pose de points par clic gauche désactivée."); }, { "aria-pressed": "false" });
 
+      const boutonSupprimer = bouton("Supprimer", "Supprimer la sélection (Suppr)", () => { if (selection) supprimerSelection(); }, { "aria-keyshortcuts": "Delete", id: "libre-supprimer", disabled: true });
+      boutonSupprimer.classList.add("libre-danger");
+
       const fichier = h("input", { type: "file", accept: "image/png,image/jpeg", hidden: true, tabindex: "-1" });
       fichier.addEventListener("change", () => { const f = fichier.files && fichier.files[0]; fichier.value = ""; importer(f); });
       const boutonImport = bouton("Importer un plan", "Importer une vue en coupe (PNG ou JPEG, 20 Mo au plus ; réduite à 2000 px, 2 Mo gardés)", () => fichier.click());
@@ -2054,7 +2105,7 @@
       const boutonDisposition = bouton("Tableau à côté", "Tableau des maillons à côté du plan (écran large) ou dessous", () => poserDisposition(dispositionCourante() === "dessous" ? "cote" : "dessous", true),
         { "aria-pressed": "true", class: "secondaire petit libre-bascule-disposition" });
 
-      const barre = h("div", { class: "libre-barre" }, groupeOutils, boutonPoint, boutonImport, fichier,
+      const barre = h("div", { class: "libre-barre" }, groupeOutils, boutonPoint, boutonSupprimer, boutonImport, fichier,
         h("label", { class: "libre-champ", for: "libre-axe" }, h("span", { texte: "Axe de la chaîne" }), axe), groupeZoom,
         h("label", { class: "libre-case", for: "libre-aimant" }, aimant, h("span", { texte: "Aimanter à 15°" })),
         parallele,
@@ -2100,9 +2151,16 @@
       const aide = h("details", { class: "libre-aide-details" }, h("summary", { texte: "Aide" }),
         h("p", { class: "libre-aide", texte: "Bouton Point, clic droit, appui long ou touche P : poser un point. Outil Dessiner : clic sur un point ou sur le vide pour le départ, second clic pour l'arrivée (la flèche suivante part de là) ; Échap, clic droit ou double clic terminent la chaîne ; Maj suit l'axe. Glisser d'un point à un autre marche aussi. Seuls le pincement (écran ou pavé tactile) et Ctrl + molette zooment ; la molette seule et deux doigts glissés sur le pavé font défiler la page. Glisser sur le fond (ou outil Déplacer) : déplacer la vue ; double appui sur le fond (outil Déplacer) ou 0 : tout voir ; + et − : zoom au clavier. Échap : annuler. Suppr : supprimer la sélection. Flèches du clavier : déplacer le point sélectionné (Maj : 10 px). P : poser un point à la position du pointeur (ou au centre de la vue). Maj ou Ctrl + clic sur deux points, puis F : tirer la flèche du premier vers le second. Fiche d'une liaison : cote théorique facultative, dessinée dans un cadre, hors calcul. « Cotes parallèles à l'axe » : une flèche oblique donne sa projection sur l'axe, sans angle. « À dessiner » : choisir une ligne du tableau sans flèche, puis tirer sa flèche sur le plan. Double-clic sur une cote : la modifier (la flèche se déplace) ; outil Cotation (C) : coter deux points." }));
 
-      zone.append(barre, orphelins, etalonnage, proposeEtalonnage, absent, aideOutil, scene, etatBoucle, echelle, statutVif, aide);
+      const dialogueImage = h("dialog", { class: "libre-dialogue", "aria-labelledby": "libre-dialogue-titre" },
+        h("p", { id: "libre-dialogue-titre", class: "libre-dialogue-titre", texte: "Ce plan contient déjà des maillons dessinés. Que faire avec la nouvelle image ?" }),
+        h("p", { class: "libre-info", texte: "Les lignes du tableau sont conservées dans tous les cas." }),
+        h("div", { class: "libre-actions" },
+          bouton("Garder les maillons dessinés", "Les points et flèches restent à leur place ; l'échelle n'est gardée que si la taille de l'image est la même", () => dialogueImage.close("garder")),
+          bouton("Supprimer les maillons dessinés", "Efface points, flèches, jeu et échelle ; les lignes du tableau reviennent dans « À dessiner »", () => dialogueImage.close("supprimer"), { class: "secondaire petit libre-danger" }),
+          bouton("Annuler", "Ne pas changer l'image", () => dialogueImage.close("annuler"))));
+      zone.append(barre, dialogueImage, orphelins, etalonnage, proposeEtalonnage, absent, aideOutil, scene, etatBoucle, echelle, statutVif, aide);
 
-      ui = { zone, aideOutil, svg, couches, fiche, ficheRefs: null, scene, statut: statutVif, etat: etatBoucle, echelle, absent, orphelins, listeOrphelins, listeReste, resteOrphelins, resumeReste, etalonnage, proposeEtalon: proposeEtalonnage, distance, boutonsOutils, boutonPoint, boutonDisposition, axe, aimant, parallele, arrondi };
+      ui = { zone, aideOutil, svg, couches, fiche, ficheRefs: null, scene, statut: statutVif, etat: etatBoucle, echelle, absent, orphelins, listeOrphelins, listeReste, resteOrphelins, resumeReste, etalonnage, proposeEtalon: proposeEtalonnage, distance, boutonsOutils, boutonPoint, boutonSupprimer, dialogueImage, boutonDisposition, axe, aimant, parallele, arrondi };
       poserDisposition(dispositionCourante(), false);
 
       svg.addEventListener("contextmenu", (e) => e.preventDefault());
