@@ -11,6 +11,7 @@ import json
 import math
 from typing import TYPE_CHECKING
 
+from chainecotes.core.chaine import ppmRetenu, sansLimite
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.nombres import fr, ppmLisible, ppmSimule
 from chainecotes.core.montecarlo import GRAINE_DEFAUT, N_DEFAUT
@@ -111,8 +112,10 @@ def _fini(x):
     return float(x) if x is not None and math.isfinite(float(x)) else None
 
 
-def _verdict(v: dict) -> str:
-    """Verdict global d'une chaîne : pire cas, sinon statistique ± kσ, sinon non conforme."""
+def _verdict(v: dict, condition: dict) -> str:
+    """Verdict global d'une chaîne : indicatif sans limite, sinon pire cas, statistique ± kσ, non conforme."""
+    if sansLimite(condition):
+        return "indicatif"
     if v["pireCas"]["ok"]:
         return "conforme au pire des cas"
     if v["rssK"]["ok"] and v["rssProc"]["ok"]:
@@ -124,7 +127,8 @@ def lignePourBundle(nom: str, bundle: dict) -> dict:
     """Ligne récapitulative d'un calcul (utilisée par le mécanisme et par la comparaison de fichiers).
 
     Entrées : nom (texte), bundle (sortie de calculerChaine).
-    Sortie : dict nom, jeuMini, jeuMaxi (pire des cas, mm), verdict, horsTolerance (bool), cp, cpk, ppmFormule,
+    Sortie : dict nom, jeuMini, jeuMaxi (pire des cas, mm), verdict, horsTolerance (bool), cp, cpk, ppm (selon la
+    loi de chaque maillon), ppmFormule (loi normale),
     ppmMonteCarlo (None si pas de simulation), ppmMonteCarloTexte (ppmSimule, « — » sans simulation),
     dominant (maillon de plus grande part de variance, ou du pire
     des cas si σ = 0), erreur (None).
@@ -134,7 +138,7 @@ def lignePourBundle(nom: str, bundle: dict) -> dict:
     cle = "partVariance" if bundle["res"]["CF_sigma"] > 0 else "partPireCas"
     dominant = max(contribs, key=lambda c: c[cle])["nom"] if contribs else None
     mc = bundle["mc"]
-    verdict = _verdict(v)
+    verdict = _verdict(v, bundle["res"]["condition"])
     return {
         "nom": nom,
         "jeuMini": float(v["pireCas"]["min"]),
@@ -143,6 +147,7 @@ def lignePourBundle(nom: str, bundle: dict) -> dict:
         "horsTolerance": verdict == "non conforme",
         "cp": _fini(v["cp"]),
         "cpk": _fini(v["cpk"]),
+        "ppm": _fini(ppmRetenu(bundle["res"])),
         "ppmFormule": _fini(v["ppm"]),
         "ppmMonteCarlo": _fini(mc["ppm"]) if mc is not None else None,
         "ppmMonteCarloTexte": ppmSimule(mc, False) if mc is not None else "—",
@@ -161,6 +166,7 @@ def ligneErreur(nom: str, message: str) -> dict:
         "horsTolerance": False,
         "cp": None,
         "cpk": None,
+        "ppm": None,
         "ppmFormule": None,
         "ppmMonteCarlo": None,
         "ppmMonteCarloTexte": "—",
@@ -178,7 +184,7 @@ def calculerMecanisme(
     None : aucun seuil).
     Sortie : dict nom, lignes (une par chaîne, voir lignePourBundle ; erreur renseignée si le calcul échoue),
     bundles (bundle ou None par chaîne), global {pireCpk (None si aucun Cpk défini), chainePireCpk,
-    horsTolerance (noms des chaînes non conformes), enErreur (noms des chaînes en erreur), nChaines, ok},
+    horsTolerance (noms des chaînes non conformes), enErreur (noms des chaînes en erreur), indicatives (noms des chaînes sans limite), nChaines, ok},
     nTirages (tirages Monte-Carlo réellement utilisés par chaîne, réduits si le mécanisme a beaucoup de chaînes).
     ok vaut True si aucune chaîne n'est hors tolérance ni en erreur ; sousSeuil liste les chaînes dont le Cpk est
     inférieur à seuilCpk, et okSeuil vaut True si ok et aucune chaîne sous le seuil.
@@ -203,6 +209,7 @@ def calculerMecanisme(
     pire = min(avecCpk, key=lambda x: x["cpk"]) if avecCpk else None
     hors = [x["nom"] for x in lignes if x["horsTolerance"]]
     erreurs = [x["nom"] for x in lignes if x["erreur"]]
+    indicatives = [x["nom"] for x in lignes if x["verdict"] == "indicatif"]
     sous = [x["nom"] for x in avecCpk if seuilCpk is not None and x["cpk"] < seuilCpk]
     return {
         "nom": mecanisme.get("nom", ""),
@@ -214,6 +221,7 @@ def calculerMecanisme(
             "chainePireCpk": pire["nom"] if pire else None,
             "horsTolerance": hors,
             "enErreur": erreurs,
+            "indicatives": indicatives,
             "nChaines": len(lignes),
             "ok": not hors and not erreurs,
             "seuilCpk": seuilCpk,
@@ -227,8 +235,8 @@ def colonnesTableauDeBord(lignes: list[dict], seuilCpk: float | None = None) -> 
     """Colonnes du tableau de bord du mécanisme, une ligne par chaîne (sans pandas).
 
     Entrées : lignes (sortie « lignes » de calculerMecanisme), seuilCpk (ajoute la colonne « Cpk ≥ seuil »).
-    Sortie : dict {titre: textes} Chaîne, Verdict, Jeu mini (mm), Jeu maxi (mm), Cp, Cpk, [Cpk ≥ seuil,] ppm (formule),
-    ppm (Monte-Carlo), Maillon dominant, Erreur ; nombres à la française.
+    Sortie : dict {titre: textes} Chaîne, Verdict, Jeu mini (mm), Jeu maxi (mm), Cp, Cpk, [Cpk ≥ seuil,] ppm hors tolérance,
+    ppm (loi normale), ppm (Monte-Carlo), Maillon dominant, Erreur ; nombres à la française.
     """
     t = {
         "Chaîne": [x["nom"] for x in lignes],
@@ -240,7 +248,8 @@ def colonnesTableauDeBord(lignes: list[dict], seuilCpk: float | None = None) -> 
     }
     if seuilCpk is not None:
         t["Cpk ≥ seuil"] = ["—" if x["cpk"] is None else ("oui" if x["cpk"] >= seuilCpk else "NON") for x in lignes]
-    t["ppm (formule)"] = [ppmLisible(x["ppmFormule"], False) for x in lignes]
+    t["ppm hors tolérance"] = [ppmLisible(x["ppm"], False) for x in lignes]
+    t["ppm (loi normale)"] = [ppmLisible(x["ppmFormule"], False) for x in lignes]
     t["ppm (Monte-Carlo)"] = [x["ppmMonteCarloTexte"] for x in lignes]
     t["Maillon dominant"] = [x["dominant"] or "—" for x in lignes]
     t["Erreur"] = [x["erreur"] or "" for x in lignes]
@@ -255,18 +264,29 @@ def tableauDeBord(lignes: list[dict], seuilCpk: float | None = None) -> "pd.Data
 
 
 def verdictGlobal(resultat: dict) -> tuple[str, str]:
-    """Bandeau du mécanisme : (niveau « erreur », « avertissement » ou « succes », phrase).
+    """Bandeau du mécanisme : (niveau « erreur », « avertissement », « info » ou « succes », phrase).
 
-    Rouge : une chaîne est hors tolérance ; orange : toutes tiennent mais une a un Cpk sous le seuil choisi ;
-    vert sinon.
+    Rouge : une chaîne est en erreur ou hors tolérance (les erreurs d'abord) ; orange : toutes tiennent mais une a un
+    Cpk sous le seuil choisi ; « info » : une chaîne sans limite reste indicative ; vert sinon.
     """
     g = resultat["global"]
-    if g["horsTolerance"]:
-        return "erreur", "Hors tolérance : " + ", ".join(g["horsTolerance"]) + "."
+    rouges = [
+        f"{titre} : {', '.join(g[cle])}."
+        for titre, cle in (("En erreur", "enErreur"), ("Hors tolérance", "horsTolerance"))
+        if g[cle]
+    ]
+    if rouges:
+        return "erreur", " ".join(rouges)
     if g["sousSeuil"]:
         return "avertissement", f"Cpk sous le seuil de {fr(g['seuilCpk'], 'g')} : " + ", ".join(g["sousSeuil"]) + "."
     suite = f" et leur Cpk atteint {fr(g['seuilCpk'], 'g')}" if g["seuilCpk"] is not None else ""
-    return "succes", f"Les {g['nChaines']} chaînes tiennent leurs limites au pire des cas ou en statistique{suite}."
+    tient = "tiennent leurs limites au pire des cas ou en statistique"
+    if g["indicatives"]:
+        sans = f"Sans limite, résultat indicatif : {', '.join(g['indicatives'])}."
+        if len(g["indicatives"]) == g["nChaines"]:
+            return "info", sans
+        return "info", f"Les chaînes avec limites {tient}{suite}. {sans}"
+    return "succes", f"Les {g['nChaines']} chaînes {tient}{suite}."
 
 
 def _synthese(resultat: dict) -> list[tuple[str, str]]:
@@ -280,6 +300,7 @@ def _synthese(resultat: dict) -> list[tuple[str, str]]:
         ("Chaînes hors tolérance", ", ".join(g["horsTolerance"]) or "aucune"),
         ("Chaînes sous le seuil de Cpk", ", ".join(g["sousSeuil"]) or "aucune"),
         ("Chaînes en erreur", ", ".join(g["enErreur"]) or "aucune"),
+        ("Chaînes sans limite (indicatif)", ", ".join(g["indicatives"]) or "aucune"),
         ("Tirages Monte-Carlo par chaîne", str(resultat["nTirages"])),
     ]
 

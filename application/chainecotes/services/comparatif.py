@@ -10,7 +10,7 @@ import csv
 import io
 import math
 
-from chainecotes.core.chaine import sansLimite
+from chainecotes.core.chaine import ppmRetenu, sansLimite
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.montecarlo import GRAINE_DEFAUT
 from chainecotes.core.nombres import fr, ppmLisible, ppmSimule, versTableur
@@ -38,7 +38,8 @@ _LIGNES = [
     ("Statistique", "σ du jeu (mm)", "sigma", -1, "abs", ".4f"),
     ("Capabilité et risque", "Cp", "cp", 1, "abs", ".3g"),
     ("Capabilité et risque", "Cpk", "cpk", 1, "abs", ".3g"),
-    ("Capabilité et risque", "Hors tolérance, formule (ppm)", "ppmFormule", -1, "rel", ".4g"),
+    ("Capabilité et risque", "Hors tolérance (ppm)", "ppm", -1, "rel", ".4g"),
+    ("Capabilité et risque", "Hors tolérance, loi normale (ppm)", "ppmFormule", 0, "rel", ".4g"),
     ("Capabilité et risque", "Hors tolérance, Monte-Carlo (ppm)", "ppmMonteCarlo", -1, "rel", ".4g"),
     ("Chaîne", "Nombre de maillons", "nMaillons", 0, "abs", ".0f"),
     ("Chaîne", "Maillon dominant", "dominant", 0, None, ""),
@@ -120,7 +121,7 @@ def _cases(bundle: dict) -> dict[str, tuple[str, float | None]]:
         ppmMc = (_VIDE, None)
     else:
         ppmMc = (ppmSimule(mc, False), _fini(mc["ppm"]))
-    ppm = _fini(v["ppm"])
+    ppm, ppmNormal = _fini(ppmRetenu(res)), _fini(v["ppm"])
     return {
         "jminExige": _nombre(c["jmin"], ".4f"),
         "jmaxExige": _nombre(c["jmax"], ".4f"),
@@ -135,7 +136,8 @@ def _cases(bundle: dict) -> dict[str, tuple[str, float | None]]:
         "sigma": _nombre(sigma, ".4f"),
         "cp": _nombre(v["cp"], ".3g"),
         "cpk": _nombre(v["cpk"], ".3g"),
-        "ppmFormule": (ppmLisible(ppm, False), ppm),
+        "ppm": (ppmLisible(ppm, False), ppm),
+        "ppmFormule": (ppmLisible(ppmNormal, False), ppmNormal),
         "ppmMonteCarlo": ppmMc,
         "nMaillons": (str(len(res["Nom"])), float(len(res["Nom"]))),
         "dominant": (dominant if dominant else _VIDE, None),

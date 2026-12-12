@@ -5,6 +5,7 @@ Ce module n'importe ni Qt ni pandas : la page web l'utilise sans charger les cal
 
 import math
 
+from chainecotes.core.chaine import ppmRetenu
 from chainecotes.core.nombres import fr
 
 _EPS = 1e-12
@@ -34,7 +35,8 @@ def comparerScenarios(bundleA: dict, bundleB: dict) -> dict:
     """Compare deux calculs (A = référence, B = variante) : tous les deltas sont B − A.
 
     Entrées : bundleA, bundleB (sorties de calculerChaine).
-    Sortie : dict jeuMini, jeuMaxi (pire des cas, mm), cpk, ppm (formule), chacun {a, b, delta} (delta None si
+    Sortie : dict jeuMini, jeuMaxi (pire des cas, mm), cpk, ppm (selon la loi de chaque maillon), ppmNormal (formule
+    normale, à titre indicatif), chacun {a, b, delta} (delta None si
     une valeur n'existe pas, par exemple Cpk non défini) ; maillons = liste de {nom, statut « commun » | « ajouté »
     | « supprimé », itA, itB, delta (mm)} ; phrases = liste de phrases de synthèse en français ; identiques
     (bool, aucun écart sur les grandeurs ni les tolérances).
@@ -45,7 +47,8 @@ def comparerScenarios(bundleA: dict, bundleB: dict) -> dict:
         "jeuMini": (vA["pireCas"]["min"], vB["pireCas"]["min"]),
         "jeuMaxi": (vA["pireCas"]["max"], vB["pireCas"]["max"]),
         "cpk": (_fini(vA["cpk"]), _fini(vB["cpk"])),
-        "ppm": (_fini(vA["ppm"]), _fini(vB["ppm"])),
+        "ppm": (_fini(ppmRetenu(bundleA["res"])), _fini(ppmRetenu(bundleB["res"]))),
+        "ppmNormal": (_fini(vA["ppm"]), _fini(vB["ppm"])),
     }
     sortie = {k: {"a": a, "b": b, "delta": _delta(a, b)} for k, (a, b) in grandeurs.items()}
 

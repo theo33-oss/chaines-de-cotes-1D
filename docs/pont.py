@@ -2025,7 +2025,7 @@ def _tablesComparaison(cmp: dict, nomA: str, nomB: str) -> dict:
     def f(v):
         return "—" if v is None else fr(v, ".4f")
 
-    libelles = {"jeuMini": "Jeu mini (mm)", "jeuMaxi": "Jeu maxi (mm)", "cpk": "Cpk", "ppm": "ppm"}
+    libelles = {"jeuMini": "Jeu mini (mm)", "jeuMaxi": "Jeu maxi (mm)", "cpk": "Cpk", "ppm": "ppm hors tolérance", "ppmNormal": "ppm (loi normale)"}
     fig, legende = figureScenarios(cmp["maillons"], nomA, nomB)
     return {
         "phrases": cmp["phrases"], "identiques": cmp["identiques"],
@@ -2055,7 +2055,7 @@ def revisionsComparer(texteA: str, texteB: str, nomA: str = "A", nomB: str = "B"
 # ---------- mécanisme (plusieurs chaînes) ----------
 
 CLASSE_VERDICT = {"conforme au pire des cas": "succes", "conforme en statistique seulement": "avertissement",
-                  "non conforme": "erreur", "erreur de calcul": "info"}
+                  "non conforme": "erreur", "erreur de calcul": "info", "indicatif": "info"}
 
 
 @_traduireArithmetique

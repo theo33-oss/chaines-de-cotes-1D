@@ -71,7 +71,8 @@ def _comparaison(z: Zone, revs: list[dict]) -> None:
                     ligne("Jeu mini (mm)", "jeuMini", ".4f"),
                     ligne("Jeu maxi (mm)", "jeuMaxi", ".4f"),
                     ligne("Cpk", "cpk", ".2f"),
-                    ligne("ppm (formule)", "ppm", ".1f"),
+                    ligne("ppm hors tolérance", "ppm", ".1f"),
+                    ligne("ppm (loi normale)", "ppmNormal", ".1f"),
                 ]
             )
         )

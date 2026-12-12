@@ -90,6 +90,7 @@ _NIVEAU_VERDICT = {
     "non conforme": "erreur",
     "Sans limite": "info",
     "erreur de calcul": "info",
+    "indicatif": "info",
 }
 COULEURS_VERDICT: dict[str, tuple[str, str]] = {}  # rempli par _poserCouleurs
 

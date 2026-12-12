@@ -152,7 +152,7 @@ def test_reference_change_les_ecarts():
     if n[1] - n[0] > 5e-5:
         assert e0[1].startswith("+")
     # un écart relatif en %
-    assert any(e is None or e.endswith("%") or e == "0 %" for e in _ligne(r0, "Hors tolérance, formule (ppm)")["ecarts"])
+    assert any(e is None or e.endswith("%") or e == "0 %" for e in _ligne(r0, "Hors tolérance (ppm)")["ecarts"])
 
 
 def test_identique_et_meilleur():

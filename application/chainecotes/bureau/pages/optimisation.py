@@ -138,7 +138,8 @@ class PageOptimisation(Page):
     def _resultatsScenarios(self, z: Zone, cmp: dict) -> None:
         """Phrases de synthèse, tableau d'écarts, barres jumelées."""
         z.info("\n\n".join(cmp["phrases"]))
-        unites = {"jeuMini": "Jeu mini (mm)", "jeuMaxi": "Jeu maxi (mm)", "cpk": "Cpk", "ppm": "ppm"}
+        unites = {"jeuMini": "Jeu mini (mm)", "jeuMaxi": "Jeu maxi (mm)", "cpk": "Cpk", "ppm": "ppm hors tolérance",
+                  "ppmNormal": "ppm (loi normale)"}
         z.tableau(
             pd.DataFrame(
                 [
@@ -228,7 +229,8 @@ class PageOptimisation(Page):
                         "Verdict": [x["verdict"] for x in r["lignes"]],
                         "Cp": [x["cp"] for x in r["lignes"]],
                         "Cpk": [x["cpk"] for x in r["lignes"]],
-                        "ppm (formule)": [x["ppmFormule"] for x in r["lignes"]],
+                        "ppm hors tolérance": [x["ppm"] for x in r["lignes"]],
+                        "ppm (loi normale)": [x["ppmFormule"] for x in r["lignes"]],
                         "ppm (Monte-Carlo)": [x["ppmMonteCarlo"] for x in r["lignes"]],
                         "Maillon dominant": [x["dominant"] for x in r["lignes"]],
                         "Erreur": [x["erreur"] or "" for x in r["lignes"]],

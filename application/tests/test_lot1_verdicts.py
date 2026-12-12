@@ -53,7 +53,7 @@ def test_decentrage_fort_plus_de_verdict_conforme_en_statistique():
     b = calculerChaine(_decentree(1.5), monteCarlo=False)
     v = b["verdicts"]
     assert not v["pireCas"]["ok"] and v["rssK"]["ok"] and not v["rssProc"]["ok"]
-    assert _verdict(v) == "non conforme"
+    assert _verdict(v, b["res"]["condition"]) == "non conforme"
     assert conclusionEtude(b)["niveau"] == "erreur"
 
 
