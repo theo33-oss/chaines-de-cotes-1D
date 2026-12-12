@@ -36,6 +36,8 @@ def fr(v: float, fmt: str = ".4f") -> str:
     """Nombre écrit à la française (virgule décimale), « +∞ » / « −∞ » pour l'infini, « — » pour nan ou vide.
 
     Entrées : v (nombre ou None), fmt (format Python, ex. « .4f », « .3g »). Sortie : texte.
+    Un nombre non nul que le format à virgule fixe écrirait « 0,0000 » (ou « -0,0000 ») est écrit avec 3 chiffres
+    significatifs (« -2·10⁻⁵ ») : un jeu de −0,00002 mm hors limites ne doit pas s'afficher comme un zéro.
     """
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return "—"
@@ -43,7 +45,10 @@ def fr(v: float, fmt: str = ".4f") -> str:
         return "+∞" if v > 0 else "−∞"
     if abs(v) < 1e-12:
         v = 0.0
-    return exposants(format(v, fmt)).replace(".", ",")
+    texte = format(v, fmt)
+    if v != 0 and fmt.endswith("f") and not any(ch in "123456789" for ch in texte):
+        texte = format(v, ("+" if "+" in fmt else "") + ".3g")
+    return exposants(texte).replace(".", ",")
 
 
 def ppmLisible(x: float | None, unite: bool = True) -> str:
@@ -57,13 +62,18 @@ def ppmLisible(x: float | None, unite: bool = True) -> str:
 
 
 def ppmSimule(mc: dict, unite: bool = True) -> str:
-    """Taux simulé ; sans aucun rebut, sa borne à 95 % : « < 30 ppm (0 rebut sur 100 000, confiance 95 %) ».
+    """Taux simulé avec son intervalle de confiance : « 119 ppm (95 % : 80 à 150) » (Wilson) ; sans aucun rebut, sa
+    borne à 95 % : « < 30 ppm (0 rebut sur 100 000, confiance 95 %) ».
 
     Entrées : mc (sortie de simulerMonteCarlo), unite (False : sans « ppm », pour une colonne). Sortie : texte,
     « — » sans tirage ou sans limite à dépasser.
     """
     if mc["nHors"] or not mc["n"]:
-        return ppmLisible(mc["ppm"], unite)
+        texte = ppmLisible(mc["ppm"], unite)
+        bas, haut = mc.get("ppmBas95", math.nan), mc.get("ppmHaut95", math.nan)
+        if mc["nHors"] and math.isfinite(bas) and math.isfinite(haut):
+            texte += f" (95 % : {ppmLisible(bas, False)} à {ppmLisible(haut, False)})"
+        return texte
     if math.isnan(mc["bornePpm95"]):
         return "—"
     tirages = f"{mc['n']:,}".replace(",", " ")  # insécable : « 100 000 » ne se coupe pas

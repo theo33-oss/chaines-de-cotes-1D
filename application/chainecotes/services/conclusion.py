@@ -38,10 +38,31 @@ def conclusionEtude(bundle: dict) -> dict:
             "conseils": ["Renseignez Jmin et/ou Jmax à l'étape « Cote condition » pour obtenir un verdict."],
             "principaux": principaux,
         }
-    if pc["ok"]:
+    proc_ok = v["rssProc"]["ok"]
+    decale_ok = v.get("pireCasDecale", pc)["ok"]
+    if pc["ok"] and decale_ok and proc_ok:
         niveau = "succes"
         titre = f"{nom} tient les limites dans tous les cas (pire des cas)."
-    elif rss["ok"] and v["rssProc"]["ok"]:  # plage décalée par le décentrage ou les moyennes mesurées
+    elif pc["ok"] and decale_ok:  # le décentrage ou les écarts types mesurés sortent le procédé des limites
+        niveau = "avertissement"
+        titre = (
+            f"{nom} tient au pire des cas, mais pas en statistique avec la moyenne et la dispersion du procédé "
+            f"(± {fr(k, 'g')} σ)."
+        )
+        conseils.append(
+            "Le pire des cas suppose chaque cote dans sa tolérance ; le décentrage ou les écarts types mesurés "
+            "montrent que ce n'est pas garanti : recentrez le procédé ou améliorez sa capabilité."
+        )
+    elif pc["ok"]:  # les moyennes mesurées décalent la plage du pire des cas hors des limites
+        niveau = "avertissement" if proc_ok else "erreur"
+        titre = f"{nom} tient au pire des cas avec les cotes moyennes, mais pas avec les moyennes mesurées" + (
+            f" ; il tient en statistique (± {fr(k, 'g')} σ)." if proc_ok else "."
+        )
+        conseils.append(
+            "Recentrez les cotes dont la moyenne mesurée s'écarte de la cote moyenne (réglage de la machine) : "
+            "c'est le levier le moins coûteux."
+        )
+    elif rss["ok"] and proc_ok:  # plage décalée par le décentrage ou les moyennes mesurées
         niveau = "avertissement"
         titre = f"{nom} ne tient pas au pire des cas, mais tient en statistique (± {fr(k, 'g')} σ)."
         conseils.append(
@@ -74,10 +95,25 @@ def conclusionEtude(bundle: dict) -> dict:
         details.append(f"Cpk du jeu : {fr(cpk, '.2f')}.")
         if cpk < CPK_CIBLE and niveau == "succes":
             niveau = "avertissement"
-            conseils.append(
-                f"Le jeu tient au pire des cas mais le Cpk ({fr(cpk, '.2f')}) est sous {fr(CPK_CIBLE, '.2f')} : "
-                "la moyenne est proche d'une limite, centrez le jeu (cote de réglage)."
-            )
+            cp = v["cp"]
+            debut = f"Le jeu tient au pire des cas mais le Cpk ({fr(cpk, '.2f')}) est sous {fr(CPK_CIBLE, '.2f')}"
+            if math.isfinite(cp) and cp < CPK_CIBLE:  # même centré, le jeu resterait sous la cible
+                conseils.append(
+                    f"{debut} et le Cp aussi ({fr(cp, '.2f')}) : la dispersion est trop grande, centrer ne suffit pas ; "
+                    "resserrez les tolérances des cotes qui pèsent le plus ou demandez des procédés plus capables."
+                )
+            elif math.isfinite(cp):
+                conseils.append(
+                    f"{debut} alors que le Cp ({fr(cp, '.2f')}) l'atteint : la moyenne est proche d'une limite, "
+                    "centrez le jeu (cote de réglage)."
+                )
+            else:  # une seule limite : Cp n'existe pas
+                conseils.append(
+                    f"{debut} : la moyenne est trop proche de la limite ; éloignez-la (cote de réglage) "
+                    "ou resserrez les tolérances."
+                )
+            if exact is not None:
+                conseils[-1] += f" (Cp et Cpk par la formule normale ; selon la loi de chaque maillon : {ppmLisible(exact)}.)"
     for a in bundle["avertissements"]:
         conseils.append(a)
     return {"niveau": niveau, "titre": titre, "details": details, "conseils": conseils, "principaux": principaux}

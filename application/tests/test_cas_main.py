@@ -111,3 +111,73 @@ def test_contributions_somment_a_100():
     assert sum(x["partVariance"] for x in c) == pytest.approx(100, rel=REL)
     # aide 06 : IT 35, 16, 25 µm → parts pire cas 35/76, 16/76, 25/76
     assert [x["partPireCas"] for x in c] == pytest.approx([100 * 35 / 76, 100 * 16 / 76, 100 * 25 / 76], rel=REL)
+
+
+# Lot 2 : verdicts et conclusion sans contradiction. Références écrites à la main.
+
+
+def _deux(loi, tA, tB, jmin, jmax, **mesureA):
+    """J = A − B = 10 − 5 = 5 mm ; A ± tA, B ± tB."""
+    a = _maillon("A", "+", 10.0, tA, -tA, loi)
+    a.update(mesureA)
+    return _probleme([a, _maillon("B", "-", 5.0, tB, -tB, loi)], jmin=jmin, jmax=jmax)
+
+
+def test_moyenne_mesuree_au_bord_pas_de_titre_de_succes():
+    """Preuve de l'audit : pire des cas [4,8 ; 5,2] conforme, mais A mesurée à 10,2 (sa cote maxi) : la moyenne du
+    procédé vaut 10,2 − 5 = 5,2 = Jmax, donc la moitié des jeux sort (500 000 ppm). Avant : « tient dans tous les cas »."""
+    from chainecotes.services.calcul import calculerChaine
+    from chainecotes.services.conclusion import conclusionEtude
+
+    b = calculerChaine(_deux("normale", 0.1, 0.1, 4.8, 5.2, moyenne_reelle=10.2), monteCarlo=False)
+    v = b["verdicts"]
+    assert v["pireCas"]["ok"] and v["ppm"] == pytest.approx(500_000, rel=1e-9)  # Φ(0) = 1/2
+    assert (v["pireCasDecale"]["min"], v["pireCasDecale"]["max"]) == pytest.approx((5.0, 5.4)) and not v["pireCasDecale"]["ok"]
+    concl = conclusionEtude(b)
+    assert concl["niveau"] == "erreur" and "dans tous les cas" not in concl["titre"]
+    assert "moyennes mesurées" in concl["titre"]
+
+
+def test_rss_lois_uniformes_borne_par_le_pire_des_cas():
+    """Preuve de l'audit : deux uniformes ± 0,1 ; σ_J = √2 · 0,2/√12 = 0,08165 ; 3σ_J = 0,2449 > 0,2 (pire des cas).
+    Le jeu ne quitte jamais [4,8 ; 5,2] (ppm exact 0) ; avant, RSS ± 3σ = [4,755 ; 5,245] « Non conforme »."""
+    res = solveurChaine(_deux("uniforme", 0.1, 0.1, 4.8, 5.2))
+    from chainecotes.core.chaine import verdicts
+
+    v = verdicts(res)
+    sigma = math.sqrt(2) * 0.2 / math.sqrt(12)
+    assert res["CF_sigma"] == pytest.approx(sigma, rel=REL) and 3 * sigma > 0.2
+    for cle in ("rssK", "rss6", "rssProc"):
+        assert (v[cle]["min"], v[cle]["max"]) == pytest.approx((4.8, 5.2), rel=REL) and v[cle]["ok"] and v[cle]["bornee"]
+    # loi normale : k σ_J ≤ Σ |a| IT/2 toujours, la plage ± kσ n'est jamais bornée
+    vn = verdicts(solveurChaine(_deux("normale", 0.1, 0.1, 4.8, 5.2)))
+    assert not vn["rssK"]["bornee"] and vn["rssK"]["max"] == pytest.approx(5 + 3 * math.sqrt(2) * 0.2 / 6, rel=REL)
+
+
+def test_conseil_selon_cp_et_cpk():
+    """Jeu centré, Cp = Cpk = √6/3 = 0,82 (deux uniformes ± 0,1, limites ± 0,2) : pas de « centrez » (avant : oui).
+    Jeu décentré : A ± 0,03 normale (σ = 0,01), B exacte, limites [4,97 ; 5,10] : Cp = 0,13/0,06 = 2,17 ≥ 1,33,
+    Cpk = 0,03/0,03 = 1 : là, centrer est le bon conseil."""
+    from chainecotes.services.calcul import calculerChaine
+    from chainecotes.services.conclusion import conclusionEtude
+
+    b = calculerChaine(_deux("uniforme", 0.1, 0.1, 4.8, 5.2), monteCarlo=False)
+    assert b["verdicts"]["cp"] == pytest.approx(math.sqrt(6) / 3, rel=REL) == b["verdicts"]["cpk"]
+    concl = conclusionEtude(b)
+    assert concl["niveau"] == "avertissement" and concl["titre"].endswith("dans tous les cas (pire des cas).")
+    texte = " ".join(concl["conseils"])
+    assert "centrez" not in texte and "Cp aussi (0,82)" in texte and "dispersion est trop grande" in texte
+    b = calculerChaine(_deux("normale", 0.03, 0.0, 4.97, 5.10), monteCarlo=False)
+    assert b["verdicts"]["cp"] == pytest.approx(0.13 / 0.06, rel=REL) and b["verdicts"]["cpk"] == pytest.approx(1.0, rel=REL)
+    assert "centrez le jeu" in " ".join(conclusionEtude(b)["conseils"])
+
+
+def test_jeu_presque_nul_hors_limite_ne_s_affiche_pas_zero():
+    """Preuve de l'audit : J mini = 0,2 − (0,1 + 0,10002) = −0,00002 mm < Jmin = 0, non conforme, affiché « -0,0000 »."""
+    from chainecotes.core.chaine import verdicts
+    from chainecotes.core.nombres import fr
+
+    p = _probleme([_maillon("A", "+", 10.0, 0.1, -0.1), _maillon("B", "-", 9.8, 0.10002, -0.10002)], jmin=0.0, jmax=1.0)
+    pc = verdicts(solveurChaine(p))["pireCas"]
+    assert pc["min"] == pytest.approx(-0.00002, abs=1e-12) and not pc["ok"]
+    assert fr(pc["min"]) == "-2·10⁻⁵"

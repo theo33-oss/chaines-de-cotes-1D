@@ -8,6 +8,7 @@ jeu nominal et moyen, pire des cas, statistique, capabilité, Monte-Carlo, effet
 import math
 
 from chainecotes.core import iso286
+from chainecotes.core.chaine import demiPlageBornee
 from chainecotes.core.inertiel import analyseInertielle, verdictBender
 from chainecotes.core.nombres import ppmSimule
 
@@ -212,10 +213,16 @@ def explicationsCalcul(bundle: dict) -> list[dict]:
         + _tex(sJ, 6)
     )
     rk = v["rssK"]
-    f5.append(
-        rf"J_{{moy}} \pm k\,\sigma_J = {_tex(mu)} \pm {_tex(k, 3)} \times {_tex(sJ, 6)}"
-        rf" = [{_tex(rk['min'])} \;;\; {_tex(rk['max'])}]"
-    )
+    if rk.get("bornee"):  # lois bornées : k σ_J dépasse la demi-dispersion que le jeu ne franchit jamais
+        f5.append(
+            rf"J_{{moy}} \pm \min(k\,\sigma_J\,;\,\Delta) = {_tex(mu)} \pm \min({_tex(k, 3)} \times {_tex(sJ, 6)}"
+            rf"\,;\,{_tex(demiPlageBornee(res, k), 6)}) = [{_tex(rk['min'])} \;;\; {_tex(rk['max'])}]"
+        )
+    else:
+        f5.append(
+            rf"J_{{moy}} \pm k\,\sigma_J = {_tex(mu)} \pm {_tex(k, 3)} \times {_tex(sJ, 6)}"
+            rf" = [{_tex(rk['min'])} \;;\; {_tex(rk['max'])}]"
+        )
     if sJ > 0:
         texte5 = (
             "Les maillons ne sont pas tous à leur limite en même temps : on additionne les variances. "
@@ -224,6 +231,11 @@ def explicationsCalcul(bundle: dict) -> list[dict]:
             f"L'écart-type du jeu vaut σ_J = {_fr(sJ, 6)} mm ; à ± {_fr(k, 3)} σ, le jeu va de {_fr(rk['min'])} à "
             f"{_fr(rk['max'])} mm ({exige}). Verdict : **{'conforme' if rk['ok'] else 'non conforme'}**."
         )
+        if rk.get("bornee"):
+            texte5 += (
+                " Avec des lois uniformes ou triangulaires, ± k σ_J dépasserait la plage du pire des cas, que le jeu "
+                "ne franchit jamais : la plage statistique est bornée par elle."
+            )
     else:
         texte5 = (
             "Toutes les tolérances sont nulles : σ_J = 0, le jeu ne varie pas et il n'y a pas de calcul statistique."

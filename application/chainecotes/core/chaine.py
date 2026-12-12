@@ -568,13 +568,29 @@ def libelleVerdict(ok: bool, condition: dict) -> str:
     return "Conforme" if ok else "Non conforme"
 
 
+def demiPlageBornee(res: dict, kk: float) -> float:
+    """Demi-plage que le jeu ne peut pas dépasser à ± kk σ : Σ |a_i|·IT_i/2 (le pire des cas) pour les cotes suivant leur
+    tolérance, kk·|a_i|·σ mesuré pour une cote à écart type mesuré (une loi normale mesurée n'est pas bornée par la
+    tolérance : si σ mesuré > IT/(2kk), la plage statistique peut alors dépasser le pire des cas, à juste titre).
+
+    Entrées : res (sortie de solveurChaine), kk (multiple de σ). Sortie : demi-plage (mm).
+    """
+    a, it = np.abs(np.asarray(res["coef"], dtype=float)), np.asarray(res["IT"], dtype=float)
+    mesure = np.asarray(res["sigma_reel"], dtype=float)
+    return float(np.sum(np.where(np.isnan(mesure), a * it / 2, kk * a * np.nan_to_num(mesure))))
+
+
 def verdicts(res: dict) -> dict:
     """Verdicts du jeu face à la cote condition (pire des cas, RSS ± kσ, RSS ± 6σ, comme graph_comparaison).
 
     Entrée : res (sortie de solveurChaine).
     Sortie : dict pireCas, rssK, rss6 : chacun dict min, max (mm), ok (bool) ; plus cp, cpk, ppm (loi normale,
-    moyenne décentrée si le réglage decentrage est > 0 ; rssK et rss6 restent centrés sur CF_moy) et rssProc
-    (± kσ autour de la moyenne du procédé : c'est elle qui décide du verdict « conforme en statistique »).
+    moyenne décentrée si le réglage decentrage est > 0 ; rssK et rss6 restent centrés sur CF_moy), rssProc
+    (± kσ autour de la moyenne du procédé : c'est elle qui décide du verdict « conforme en statistique ») et
+    pireCasDecale (plage du pire des cas décalée par les moyennes mesurées).
+    Les demi-plages statistiques valent min(k σ_J ; demiPlageBornee) (voir demiPlageBornee) : avec des lois uniformes ou
+    triangulaires, k σ_J peut dépasser la demi-dispersion du pire des cas, que le jeu ne franchit jamais. Les plages
+    statistiques portent alors bornee = True.
     """
     c = res["condition"]
     mu, sg, k = res["CF_moy"], res["CF_sigma"], res["k_sigma"]
@@ -583,12 +599,19 @@ def verdicts(res: dict) -> dict:
     def plage(lo, hi):
         return {"min": lo, "max": hi, "ok": bool(lo >= c["jmin"] - TOL_COMPARAISON and hi <= c["jmax"] + TOL_COMPARAISON)}
 
+    def stat(centre, kk):
+        borne = demiPlageBornee(res, kk)
+        d = min(kk * sg, borne)
+        return {**plage(centre - d, centre + d), "bornee": bool(kk * sg > borne)}
+
     cap = capabilites(muProc, sg, c["jmin"], c["jmax"])
+    dr = res.get("decalage_reel", 0.0)
     return {
         "pireCas": plage(res["CF_min"], res["CF_max"]),
-        "rssK": plage(mu - k * sg, mu + k * sg),
-        "rss6": plage(mu - 6 * sg, mu + 6 * sg),
-        "rssProc": plage(muProc - k * sg, muProc + k * sg),
+        "pireCasDecale": plage(res["CF_min"] + dr, res["CF_max"] + dr),
+        "rssK": stat(mu, k),
+        "rss6": stat(mu, 6),
+        "rssProc": stat(muProc, k),
         "cp": cap["cp"],
         "cpk": cap["cpk"],
         "ppm": ppmHorsTolerance(muProc, sg, c["jmin"], c["jmax"]),

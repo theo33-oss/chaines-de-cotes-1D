@@ -32,3 +32,10 @@ def test_versTableur_rend_un_nombre_lisible_par_excel():
     assert versTableur(fr(1.5e-5, ".2e")) == "1,50e-5"
     assert versTableur("Cote_1\t2,487·10⁷\t0,25") == "Cote_1\t2,487e7\t0,25"
     assert versTableur("sans exposant 10 mm") == "sans exposant 10 mm"
+
+
+def test_repli_trois_chiffres_quand_le_format_fixe_ecrirait_zero():
+    assert fr(-0.00002) == "-2·10⁻⁵"
+    assert fr(0.0000412, ".4f") == "4,12·10⁻⁵"
+    assert fr(0.00002, "+.4f") == "+2·10⁻⁵"
+    assert fr(1e-13) == "0,0000" and fr(0.0) == "0,0000" and fr(0.00005) == "0,0001"

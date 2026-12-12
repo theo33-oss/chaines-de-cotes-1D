@@ -41,8 +41,9 @@ TITRES = (
     "σ mesuré (mm)",
     "Moyenne mesurée (mm)",
     "Écart mesuré : a·(moy. mesurée − cote moy.) (mm)",
+    "Borne statistique : |a|·IT/2, ou k·σ si σ mesuré (mm)",
 )
-LARGEURS = (5, 22, 6, 12, 10, 10, 13, 9, 9, 10, 10, 13, 10, 11, 11, 15, 15, 15, 12, 12, 10, 12, 14, 18)
+LARGEURS = (5, 22, 6, 12, 10, 10, 13, 9, 9, 10, 10, 13, 10, 11, 11, 15, 15, 15, 12, 12, 10, 12, 14, 18, 18)
 BLEU = Font(color="0000FF")
 SAISIE = PatternFill("solid", fgColor="FFF8DC")
 ENTETE = PatternFill("solid", fgColor="305496")
@@ -168,6 +169,7 @@ def exporterFeuilleChaine(probleme: dict, bundle: dict | None = None) -> bytes:
             ),
             "T": (f"=S{x}^2", "0.00000000"),
             "X": (f"=IF(ISNUMBER(W{x}),O{x}*(W{x}-L{x}),0)", FORMAT_MM),
+            "Y": (f"=IF(ISNUMBER(V{x}),{k}*S{x},R{x})", FORMAT_MM),
         }
         for col, (formule, fmt) in formules.items():
             _case(ws, f"{col}{x}", formule, fmt=fmt)
@@ -178,9 +180,10 @@ def exporterFeuilleChaine(probleme: dict, bundle: dict | None = None) -> bytes:
 
     tot = derniere + 1
     ws.cell(tot, 2, "Totaux").font = Font(bold=True)
-    for col in "PQRTX":
+    for col in "PQRTXY":
         _case(ws, f"{col}{tot}", somme(col), fmt=FORMAT_MM if col != "T" else "0.00000000")
     nom, moy, demi, var, ecartMesure = f"P{tot}", f"Q{tot}", f"R{tot}", f"T{tot}", f"X{tot}"
+    borneStat = f"Y{tot}"  # la plage ± kσ ne dépasse pas cette demi-plage (pire des cas sans mesure)
 
     ligne = tot + 2
     cap = ligne
@@ -223,10 +226,10 @@ def exporterFeuilleChaine(probleme: dict, bundle: dict | None = None) -> bytes:
     resultat("verdictWc", "Verdict au pire des cas", verdict(cases["min"], cases["max"]), None, fmt="General")
     resultat("sigma", "σ du jeu", f"=SQRT({var})", res["CF_sigma"], "0.000000")
     resultat(
-        "rmin", "Jeu mini statistique (moyenne − kσ)", f"={cases['moy']}-{k}*{cases['sigma']}", v and v["rssK"]["min"]
+        "rmin", "Jeu mini statistique (moyenne − kσ, borné)", f"={cases['moy']}-MIN({k}*{cases['sigma']},{borneStat})", v and v["rssK"]["min"]
     )
     resultat(
-        "rmax", "Jeu maxi statistique (moyenne + kσ)", f"={cases['moy']}+{k}*{cases['sigma']}", v and v["rssK"]["max"]
+        "rmax", "Jeu maxi statistique (moyenne + kσ, borné)", f"={cases['moy']}+MIN({k}*{cases['sigma']},{borneStat})", v and v["rssK"]["max"]
     )
     resultat("verdictRss", "Verdict statistique ± kσ", verdict(cases["rmin"], cases["rmax"]), None, fmt="General")
     # le décentrage se calcule à partir de la moyenne déjà décalée par les moyennes mesurées (comme solveurChaine)

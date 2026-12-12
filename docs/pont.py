@@ -366,7 +366,7 @@ def _resultats(bundle: dict) -> dict:
         *([(f"RSS ± {fr(k, 'g')} σ (moyenne du procédé)", v["rssProc"])] if res["decalage"] != 0 else []),
         ("Statistique majorée (Bender, × 1,5)", verdictBender(res)),
     ]
-    lignes = [[nom, fr(p["min"]), fr(p["max"]), libelleVerdict(p["ok"], c)] for nom, p in plages]
+    lignes = [[nom + (" (borné au pire des cas)" if p.get("bornee") else ""), fr(p["min"]), fr(p["max"]), libelleVerdict(p["ok"], c)] for nom, p in plages]
     if mc is not None:
         bas, haut = mc["quantiles"]["bas"], mc["quantiles"]["haut"]
         ok = bas >= c["jmin"] - TOL and haut <= c["jmax"] + TOL

@@ -487,7 +487,7 @@ class PageCalcul(Page):
             ("Statistique majorée (Bender, × 1,5)", verdictBender(res)),
         ]
         lignes = [
-            {"Méthode": nom, "Jeu mini (mm)": p["min"], "Jeu maxi (mm)": p["max"],
+            {"Méthode": nom + (" (borné au pire des cas)" if p.get("bornee") else ""), "Jeu mini (mm)": p["min"], "Jeu maxi (mm)": p["max"],
              "Verdict": libelleVerdict(p["ok"], c)}
             for nom, p in plages
         ]
