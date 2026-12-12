@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="013dbb1c">
+<meta name="build" content="57a49629">
 <meta name="zip" content="5060d298">
 <meta name="pont" content="30198f84">
 <meta name="moteur" content="076f16ce">
@@ -26,7 +26,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=fc49f412">
+<link rel="stylesheet" href="style.css?v=c8529fb2">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -227,7 +227,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <p id="cf-choix" class="ligne expert-seul" hidden><strong>Résultats, optimisation, comparaison et dossier pour :</strong>
       <label class="case"><input type="radio" name="cf-actif" value="1" checked> <span id="cf-nom1">CF1</span></label>
       <label class="case"><input type="radio" name="cf-actif" value="2"> <span id="cf-nom2">CF2</span></label></p>
-    <p data-etape="4"><button data-aide="Lance les trois calculs : pire des cas, statistique et Monte-Carlo (touche Entrée)." id="calculer" type="button" class="primaire">Calculer</button> <span class="legende expert-seul">Le verdict s'affiche juste en dessous.</span></p>
+    <p data-etape="4"><button data-aide="Lance les trois calculs : pire des cas, statistique et Monte-Carlo (Ctrl+Entrée)." id="calculer" type="button" class="primaire">Calculer</button> <span class="legende expert-seul">Le verdict s'affiche juste en dessous.</span></p>
     <p id="erreur" class="message erreur" role="alert" hidden data-etape="4"></p>
 
     <details class="bandeau" id="resultats" open hidden data-etape="4">
@@ -1095,7 +1095,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/librecalc.js?v=5647ba98"></script>
 <script src="js/libremodeles.js?v=713ea59e"></script>
 <script src="js/libre.js?v=83917d12"></script>
-<script src="js/chaine.js?v=77b94a2c"></script>
+<script src="js/chaine.js?v=7a5d0dc5"></script>
 <script src="js/repartir.js?v=1d01a989"></script>
 <script src="js/comparer.js?v=9723aee3"></script>
 <script src="js/mecanisme.js?v=387a1edc"></script>

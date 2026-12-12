@@ -1209,6 +1209,7 @@
     return lancerApercu();
   }
   function suivre() { // tout ce qui suit l'étude, sans le dessin
+    marquerSaisie();
     memoriser();
     vue.suivre(); // la vue « Pièces » se raccorde à l'étude (exemple, fichier, « Annuler »)
     if (libre) libre.suivre(); // la vue « Libre » aussi : lignes ajoutées, retirées ou changées dans le tableau
@@ -1515,6 +1516,7 @@
       if (r.erreur) {
         $("resultats").hidden = true;
         App.message($("erreur"), "erreur", r.erreur);
+        voirErreur();
       } else {
         Object.assign(r, { texte, figures: {} });
         // onglet à figures resté ouvert : elles arrivent avec le verdict, sans panneau vide entre les deux
@@ -1530,7 +1532,7 @@
         }
       }
     } catch (e) {
-      if (mien === jetonCalcul) App.message($("erreur"), "erreur", "Erreur inattendue : " + e);
+      if (mien === jetonCalcul) { App.message($("erreur"), "erreur", "Erreur inattendue : " + e); voirErreur(); }
     } finally {
       if (mien === jetonCalcul) {
         enCalcul = null;
@@ -1545,6 +1547,50 @@
 
   function messageFichier(niveau, texte) {
     App.message($("message-fichier"), niveau, texte);
+    if (texte && niveau !== "succes") signalerCache($("message-fichier"), niveau);
+  }
+
+  // Vrai : l'élément est affiché (ni replié, ni dans une autre étape) et dans la fenêtre.
+  const aLEcran = (el) => { const r = el.getBoundingClientRect(); return el.checkVisibility() && r.bottom > 0 && r.top < window.innerHeight; };
+
+  // Message écrit dans un bloc replié, une autre étape ou hors écran : repris en message flottant, avec « Voir ».
+  function signalerCache(el, niveau) {
+    setTimeout(() => { // après la mise en page de ce qui accompagne le message (étude remplacée, page affichée)
+      if ($("page-analyser").hidden || el.hidden || aLEcran(el)) return;
+      App.messageFlottant(el.textContent, niveau, { libelle: "Voir", agir: () => {
+        const etape = el.closest("[data-etape]");
+        if (guide.actif && etape) allerEtape(Number(etape.dataset.etape) - 1);
+        const bloc = el.closest("details");
+        if (bloc) bloc.open = true;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      } });
+    }, 0);
+  }
+
+  // Erreur du calcul (sous « Calculer ») : amenée à l'écran, ou reprise en message flottant si son étape n'est pas affichée.
+  function voirErreur() {
+    const el = $("erreur");
+    if ($("page-analyser").hidden) return;
+    if (!el.checkVisibility()) signalerCache(el, "erreur");
+    else if (!aLEcran(el)) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  // Cote, Jmin et Jmax illisibles (ou Jmin au-dessus de Jmax) : le champ fautif est marqué.
+  function marquerSaisie() {
+    const lu = (el) => nombre(el.value);
+    const marquer = (el, faux) => {
+      el.classList.toggle("invalide", faux);
+      if (faux) el.setAttribute("aria-invalid", "true");
+      else el.removeAttribute("aria-invalid");
+    };
+    const illisible = (v) => v !== "" && typeof v !== "number";
+    for (const p of ["c", "c2"]) {
+      const bas = $(p + "-jmin"), haut = $(p + "-jmax"), a = lu(bas), b = lu(haut);
+      const inverses = typeof a === "number" && typeof b === "number" && a > b;
+      marquer(bas, illisible(a) || inverses);
+      marquer(haut, illisible(b) || inverses);
+    }
+    for (const el of document.querySelectorAll("#maillons .m-cote")) marquer(el, illisible(lu(el)));
   }
 
   // ---------- parcours guidé : les mêmes sections, montrées une étape à la fois ----------
@@ -1840,7 +1886,7 @@
       else if (ctrl && touche === "y") aller(1);
       else if (ctrl && touche === "s") { if (!e.repeat) enregistrer(); } // touches maintenues : un seul fichier
       else if (ctrl && touche === "o") $("fichier").click();
-      else if (touche === "enter" && !e.target.closest("form, #page-comparer, #page-dossier, #page-repartir, #recherche") && (ctrl || (e.target.tagName === "INPUT" && e.target.type === "text"))) {
+      else if (ctrl && touche === "enter" && !e.target.closest("form, #page-comparer, #page-dossier, #page-repartir, #recherche")) {
         if (!$("calculer").disabled) guide.actif ? allerEtape(3) : calculer();
       } else return;
       e.preventDefault();

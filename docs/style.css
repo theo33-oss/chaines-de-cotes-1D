@@ -709,7 +709,7 @@ body.glisse-haut, body.glisse-haut * { cursor: row-resize !important; user-selec
   #page-analyser:not(.guidee) #etude.cote-possible.cote #resultats { margin-top: .5rem; }
   /* avant le premier calcul : la colonne dit ce qu'elle va montrer (pas de vide) */
   #page-analyser:not(.guidee) #etude.cote-possible.cote > #etude-resultat:has(> #resultats[hidden])::after {
-    content: "Après « Calculer » (ou la touche Entrée), le verdict, les chiffres clés et les graphiques s'affichent ici et restent visibles pendant la saisie.";
+    content: "Après « Calculer » (ou Ctrl+Entrée), le verdict, les chiffres clés et les graphiques s'affichent ici et restent visibles pendant la saisie.";
     display: block; margin: .5rem 0 .875rem; padding: 1.5rem 1.25rem; border: 2px dashed var(--bord); border-radius: 10px; color: var(--discret); font-size: .95rem; }
 }
 @media print { #etude > .zone-barre, #etude-sep { display: none !important; } #etude { display: block !important; } #etude-resultat { position: static !important; max-height: none !important; overflow: visible !important; } }

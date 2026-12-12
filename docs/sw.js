@@ -9,7 +9,7 @@
 // Première visite : ce qui est chargé avant l'installation ne passe pas par ici ; la page envoie ensuite la liste des adresses.
 // Le moteur de calcul (moteur.js, fil à part) passe aussi par ce service worker : ses demandes suivent les mêmes règles.
 
-const VERSION = "chainecotes-1.1.0-013dbb1c";
+const VERSION = "chainecotes-1.1.0-57a49629";
 const CDN_CACHE = "chainecotes-cdn"; // adresses à version figée : gardées d'une version du site à l'autre
 const CDN = ["https://cdn.jsdelivr.net/", "https://cdnjs.cloudflare.com/", "https://files.pythonhosted.org/", "https://pypi.org/"];
 
