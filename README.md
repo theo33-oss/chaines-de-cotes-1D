@@ -58,10 +58,10 @@ et un dossier qui **refait le calcul à la main**. Tout est calculé sur votre o
 | Menu | Pages |
 |---|---|
 | **Accueil** | Actions pour démarrer ; **Mes études** (copies nommées, favoris, export et import JSON) ; méthodes, outils et limites sous « En savoir plus » |
-| **Étude** | **Étude** : saisie (ISO 286, matériaux, effet thermique, décentrage), schéma et contrôles en direct, verdicts, Pareto, Monte-Carlo, sensibilité, explications, mode guidé |
+| **Étude** | **Étude** : saisie (ISO 286, matériaux, effet thermique, décentrage), schéma et contrôles en direct, verdicts, Pareto, Monte-Carlo, sensibilité, explications, mode guidé ; mode **Libre** (chaîne dessinée sur l'image d'un plan) |
 | | **Optimiser** : tolérances qui tiennent [Jmin ; Jmax] (égale, proportionnelle, qualité ISO la plus proche ou coût minimal par procédé), maillons figés, maillon de réglage, valeurs d'atelier gardées dans le navigateur |
 | | **Comparer** : jusqu'à 12 chaînes ou cotes condition côte à côte (écart à la référence, plages de jeu, Cpk, distributions, copie vers Excel, CSV, enregistrement), et deux scénarios A/B |
-| | **Dossier** : dossier de validation, résumé court ou complet (Word, Excel, texte, HTML, image), chaque grandeur refaite à la main puis comparée au solveur (32 contrôles sur le réducteur, références MATLAB comprises) |
+| | **Dossier** : dossier de validation, résumé court ou complet (Word, Excel, texte, HTML, image), chaque grandeur refaite à la main puis comparée au solveur |
 | **Mécanisme** | Plusieurs chaînes d'un même assemblage : tableau de bord des Cpk, chaîne la plus fragile, export CSV |
 | **Tolérances** | **Arbre / alésage** (jeu et serrage), **Choisir selon la fonction** (ajustements ISO 286 classés, avec jeux et schéma), **Tables ISO 286** (écarts, IT, écarts fondamentaux), **Générales** (ISO 2768), **Géométriques** (ISO 1101), **Filetage** (M, MF, G), **Rugosité** (Ra, Rz, classes N), **Rotulage** et **Angles** (rotulage d'une liaison, convertisseur d'angles) |
 | **Aides** | **Assistant de chaîne** (des pièces et de leurs contacts à la chaîne minimale, avec le plan), **Exemples** (9, avec leur méthodologie), **Matériaux** (93 : α, domaine d'emploi, courbes de dilatation), **Sources** (bibliographie de toute l'application) |
@@ -87,6 +87,7 @@ Les tolérances viennent de l'ISO 286 (IT1 à IT18, positions a à zc et A à ZC
 
 Aucune cote n'est envoyée sur Internet. Une étude enregistrée dans une version s'ouvre dans l'autre ; les champs que
 le site ne modifie pas (dérive, mesures d'atelier, levier, angle, géométrie) sont conservés et réenregistrés tels quels.
+Le mode Libre existe dans les deux versions, avec moins de réglages sur le bureau (voir [LIMITES.md](LIMITES.md)).
 Le bureau n'a pas encore l'onglet Tolérances ; il a « À propos » en plus sous Aides.
 Le site écrit aussi dans le fichier les pièces et les contacts saisis dans la vue « Pièces » (le bureau les conserve sans les afficher ; un bureau installé avant cette version refuse un tel fichier).
 
@@ -104,8 +105,8 @@ Chaînes de cotes 1D est un **outil pédagogique et d'aide à la cotation**, fou
 résultats avant tout usage réel. Il traite **une seule dimension**, avec des lois **normale, uniforme ou triangulaire
 indépendantes**.
 
-Plus de 4 400 tests automatiques contrôlent le calcul, dont des comparaisons aux résultats de l'application MATLAB
-d'origine. Le dossier de validation montre que le calcul est cohérent avec ses formules, pas que ces formules
+Des tests automatisés contrôlent le calcul à partir de tableaux publiés des normes, de formules et de calculs refaits à
+la main. Le dossier de validation montre que le calcul est cohérent avec ses formules, pas que ces formules
 conviennent à votre cas. Ce que l'outil ne traite pas est écrit dans [LIMITES.md](LIMITES.md). Les changements de
 version sont dans [CHANGELOG.md](CHANGELOG.md).
 

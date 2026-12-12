@@ -5,6 +5,10 @@ l'installateur Windows de chaque version est dans les [Releases](https://github.
 
 ## Non publié
 
+Mode Libre (site et bureau)
+- Dessiner la chaîne et le jeu sur l'image d'un plan : étalonnage, cotes qui pilotent le dessin, tableau des maillons synchronisé. Une seule cote condition par plan.
+- Bureau : page « Libre » avec les outils Maillon, Jeu, Étalonner et Sélection, import de l'image et lecture du plan d'un fichier du site. Le mode Angle, l'axe et l'arrondi n'y ont pas de bouton.
+
 Site : navigation et agencement
 - Une adresse par page (`#/etude`, `#/exemples`, `#/etude/etape-3`…) : « Précédent » et « Suivant » du navigateur, actualisation, favoris et liens ouvrent la bonne page, à la hauteur quittée au retour ; adresse inconnue : accueil. Les liens d'étude `#etude=…` fonctionnent comme avant ; aucune donnée de l'étude dans les adresses de page.
 - Parcours guidé : barre d'étapes à numéros reliés, avec une coche sur une étape faite dont les données sont valides ; « Précédent », « Étape n sur 5 » et « Suivant » dans une seule barre fixée en bas ; un seul bouton mis en avant à la fois.
