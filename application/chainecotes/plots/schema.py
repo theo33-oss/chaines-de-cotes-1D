@@ -12,10 +12,12 @@ from chainecotes.plots._common import (
     TEXTE,
     VERMILLON,
     VERT,
+    axes,
     etatThermique,
     fr,
     intervalle,
     miseEnPage,
+    poser,
     teinte,
 )
 from chainecotes.services.calcul import apercuChaine
@@ -304,18 +306,18 @@ def figureSchema(probleme: dict, apercu: dict | None = None, echelle: bool = Tru
             "font": {"size": 12, "color": couleurCond},
         }
     )
-    fig.update_layout(shapes=formes, annotations=notes)
+    poser(fig.layout, shapes=formes, annotations=notes)
 
     hauteur = min(1400, max(320, 150 + 30 * pas * (n + 1)))
     if echelle:
         miseEnPage(fig, "Schéma de la chaîne (cotes nominales à l'échelle)", hauteur)
-        fig.update_xaxes(title="Position (mm)", range=[min(xs) - marge, max(xs) + marge], zeroline=False)
+        axes(fig, "x", title={"text": "Position (mm)"}, range=[min(xs) - marge, max(xs) + marge], zeroline=False)
     else:  # les positions ne sont plus des mm : ni graduations ni titre d'axe
         miseEnPage(fig, "Schéma de la chaîne (longueurs non proportionnelles, pour la lisibilité)", hauteur)
-        fig.update_xaxes(title="", range=[min(xs) - marge, max(xs) + marge], zeroline=False, showticklabels=False, ticks="", showgrid=False)
+        axes(fig, "x", title={"text": ""}, range=[min(xs) - marge, max(xs) + marge], zeroline=False, showticklabels=False, ticks="", showgrid=False)
     # place sous la flèche du jeu : assez de pixels pour que son texte ne touche pas l'axe, quel que soit n
     trace = hauteur - fig.layout.margin.t - fig.layout.margin.b
     bas = max(0.8, _SOUS_JEU * (0.8 - yCond) / (trace - _SOUS_JEU))
-    fig.update_yaxes(visible=False, range=[yCond - bas, 0.8 + (1.0 if incline else 0.0)])
-    fig.update_layout(showlegend=False)
+    axes(fig, "y", visible=False, range=[yCond - bas, 0.8 + (1.0 if incline else 0.0)])
+    poser(fig.layout, showlegend=False)
     return fig, legende

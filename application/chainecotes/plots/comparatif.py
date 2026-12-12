@@ -22,6 +22,7 @@ from chainecotes.plots._common import (
     intervalle,
     miseEnPage,
     teinte,
+    traitAxe,
 )
 
 CPK_CIBLE = chargerJson("controles.json")["cpk_cible"]
@@ -270,7 +271,7 @@ def _figureDistributions(valides: list[tuple[int, str, dict]]) -> tuple[go.Figur
         mu, sg = float(b["res"]["CF_moy"]), float(b["res"]["CF_sigma"])
         for limite in (b["res"]["condition"]["jmin"], b["res"]["condition"]["jmax"]):
             if math.isfinite(limite) and abs(limite - mu) <= 8 * max(sg, 1e-12):
-                fig.add_vline(x=limite, line={"color": TEXTE, "width": 2, "dash": "dash"}, row=rang, col=col)
+                traitAxe(fig, "v", limite, {"color": TEXTE, "width": 2, "dash": "dash"}, row=rang, col=col)
         fig.update_xaxes(title_text="Jeu (mm)", row=rang, col=col, title_font={"size": 11})
     for rang in range(1, rangs + 1):
         fig.update_yaxes(title_text="Densité (1/mm)", row=rang, col=1, title_font={"size": 11})

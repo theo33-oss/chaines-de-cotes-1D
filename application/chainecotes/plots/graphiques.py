@@ -20,12 +20,15 @@ from chainecotes.plots._common import (
     VERMILLON,
     VERT,
     VERT_OI,
+    axes,
     etatThermique,
     figureMessage,
     fr,
     intervalle,
     miseEnPage,
+    poser,
     teinte,
+    traitAxe,
 )
 
 _CP_REPERES = (1.0, 1.33, 1.67, 2.0)
@@ -38,12 +41,11 @@ def _titre(texte: str, res: dict, sousTitre: str) -> str:
     return f"{texte}{' – ' + etat if etat else ''}<br><sup>{sousTitre}</sup>"
 
 
-def _limites(fig: go.Figure, c: dict, verticale: bool = True, **kw) -> None:
+def _limites(fig: go.Figure, c: dict, verticale: bool = True, row: int | None = None, col: int | None = None) -> None:
     """Traits rouges des limites finies Jmin et Jmax (verticaux en abscisse, sinon horizontaux)."""
     for v, nom in ((c["jmin"], "Jmin"), (c["jmax"], "Jmax")):
         if math.isfinite(v):
-            ajout = fig.add_vline if verticale else fig.add_hline
-            ajout(v, line={"color": ROUGE, "width": 2.5}, annotation_text=nom, annotation_font_color=ROUGE, **kw)
+            traitAxe(fig, "v" if verticale else "h", v, {"color": ROUGE, "width": 2.5}, nom, ROUGE, row, col)
 
 
 def _ppm(v: float) -> str:
@@ -91,8 +93,8 @@ def figurePareto(bundle: dict) -> tuple[go.Figure, str]:
         420,
     )
     plafond = max(max(c["partVariance"], c["partPireCas"]) for c in lignes)
-    fig.update_layout(barmode="group")
-    fig.update_yaxes(title="Part (%)", range=[0, min(115, 1.2 * plafond)])
+    poser(fig.layout, barmode="group")
+    axes(fig, "y", title={"text": "Part (%)"}, range=[0, min(115, 1.2 * plafond)])
     legende = (
         f"Le maillon {haut['nom']} porte {fr(haut['partVariance'], '.0f')} % de la variance du jeu "
         f"et {fr(haut['partPireCas'], '.0f')} % de son pire cas."
@@ -137,9 +139,9 @@ def figureMonteCarlo(bundle: dict) -> tuple[go.Figure, str]:
     _limites(fig, {k: (v if J.min() <= v <= J.max() else math.inf) for k, v in c.items() if k != "nom"})
     sous = f"Hors tolérance : {ppmMc} (simulation) | {_ppm(ppmFormule)} ppm (formule)"
     miseEnPage(fig, _titre(f"Monte-Carlo (N = {mc['n']} tirages)", res, sous), 420)
-    fig.update_layout(bargap=0)
-    fig.update_xaxes(title="Jeu (mm)")
-    fig.update_yaxes(title="Densité (1/mm)")
+    poser(fig.layout, bargap=0)
+    axes(fig, "x", title={"text": "Jeu (mm)"})
+    axes(fig, "y", title={"text": "Densité (1/mm)"})
     limites = f"{intervalle(c['jmin'], c['jmax'])} mm"
     if math.isfinite(mc["bornePpm95"]):
         bilan = f"aucun ne sort de {limites} : {ppmMc}"
@@ -183,7 +185,7 @@ def figureComparaison(bundle: dict) -> tuple[go.Figure, str]:
                 showlegend=False,
             )
         )
-    fig.add_vline(res["CF_nom"], line={"color": GRIS, "dash": "dash"})
+    traitAxe(fig, "v", res["CF_nom"], {"color": GRIS, "dash": "dash"})
     _limites(fig, c)
     bornes = [b for _, lo, hi, _ in plages for b in (lo, hi)] + [x for x in (c["jmin"], c["jmax"]) if math.isfinite(x)]
     larg = (max(bornes) - min(bornes)) or 1e-3
@@ -194,8 +196,8 @@ def figureComparaison(bundle: dict) -> tuple[go.Figure, str]:
         ),
         380,
     )
-    fig.update_xaxes(title="Jeu (mm)", range=[min(bornes) - 0.15 * larg, max(bornes) + 0.6 * larg])
-    fig.update_layout(margin={"l": 175})
+    axes(fig, "x", title={"text": "Jeu (mm)"}, range=[min(bornes) - 0.15 * larg, max(bornes) + 0.6 * larg])
+    poser(fig.layout, margin={"l": 175})
     legende = (
         "Face à "
         + intervalle(c["jmin"], c["jmax"])
@@ -249,18 +251,18 @@ def figureDistribution(bundle: dict) -> tuple[go.Figure, str]:
                     showlegend=False,
                 )
             )
-    fig.add_vline(mu, line={"color": GRIS, "width": 2}, annotation_text="Moyenne")
+    traitAxe(fig, "v", mu, {"color": GRIS, "width": 2}, "Moyenne")
     for s in (-3, 3):
-        fig.add_vline(mu + s * sg, line={"color": ORANGE, "dash": "dash"})
+        traitAxe(fig, "v", mu + s * sg, {"color": ORANGE, "dash": "dash"})
     for xp in (res["CF_min"], res["CF_max"]):
-        fig.add_vline(xp, line={"color": ROUGE, "dash": "dot"})
+        traitAxe(fig, "v", xp, {"color": ROUGE, "dash": "dot"})
     _limites(fig, c)
     cp = f"Cp = {fr(v['cp'], '.2f')} | " if math.isfinite(v["cp"]) else ""
     sous = f"{cp}Cpk = {fr(v['cpk'], '.2f')} | hors tolérance : {_ppm(v['ppm'])} ppm"
     sous += " (orange : ± 3 σ, pointillé rouge : pire cas)"
     miseEnPage(fig, _titre(f"Distribution du jeu (RSS) – σ = {fr(sg)} mm", res, sous), 420)
-    fig.update_xaxes(title="Jeu (mm)")
-    fig.update_yaxes(title="Densité (1/mm)")
+    axes(fig, "x", title={"text": "Jeu (mm)"})
+    axes(fig, "y", title={"text": "Densité (1/mm)"})
     legende = (
         f"Le jeu suit une loi normale de moyenne {fr(mu)} mm et d'écart-type {fr(sg)} mm : "
         f"{cp.replace(' | ', ', ')}Cpk = {fr(v['cpk'], '.2f')}, soit {_ppm(v['ppm'])} ppm hors tolérance."
@@ -305,8 +307,8 @@ def figureRisqueCp(bundle: dict) -> tuple[go.Figure, str]:
             )
     sous = f"Jeu moyen {fr(res['CF_moy'])} mm, limites {intervalle(c['jmin'], c['jmax'], '.4g')}"
     miseEnPage(fig, _titre("Quel Cp d'usinage faut-il ?", res, sous), 420)
-    fig.update_xaxes(title="Cp du procédé")
-    fig.update_yaxes(title="Hors tolérance (ppm)", type="log", range=[-3, 6])
+    axes(fig, "x", title={"text": "Cp du procédé"})
+    axes(fig, "y", title={"text": "Hors tolérance (ppm)"}, type="log", range=[-3, 6])
     sous1 = cps[ppm < 1]
     if sous1.size and sous1[0] == cps[0]:
         legende = "Le risque reste sous 1 ppm dès un Cp de 0,5 : le jeu moyen est loin des limites."
@@ -382,9 +384,9 @@ def figureEffetThermique(bundle: dict) -> tuple[go.Figure, str]:
     _limites(fig, c, verticale=False, row=1, col=2)
     sous = f"Décalage du jeu moyen ΔJ = {fr(res['dJ_th'], '+.4f')} mm | trait rouge : limites exigées"
     miseEnPage(fig, _titre("Effet thermique", res, sous), 440)
-    fig.update_layout(showlegend=False)
-    fig.update_yaxes(title="ΔJ par maillon (µm)", row=1, col=1)
-    fig.update_yaxes(title="Jeu au pire des cas (mm)", row=1, col=2)
+    poser(fig.layout, showlegend=False)
+    axes(fig, "y", 1, 1, title={"text": "ΔJ par maillon (µm)"})
+    axes(fig, "y", 1, 2, title={"text": "Jeu au pire des cas (mm)"})
     legende = (
         f"La dilatation décale le jeu moyen de {fr(1000 * res['dJ_th'], '+.1f')} µm : au pire des cas, le jeu est "
         f"{'conforme' if oks[0] else 'non conforme'} à Tref et "
@@ -415,9 +417,9 @@ def figureJeuTemperature(bundle: dict) -> tuple[go.Figure, str]:
     )
     fig.add_trace(go.Scatter(x=T, y=jn, mode="lines", line={"color": VERT_OI, "width": 2.5}, name="Jeu nominal"))
     _limites(fig, c, verticale=False)
-    fig.add_vline(res["Tref"], line={"color": GRIS, "dash": "dash"}, annotation_text="Tref")
+    traitAxe(fig, "v", res["Tref"], {"color": GRIS, "dash": "dash"}, "Tref")
     if res["mode_thermique"] == "uniforme":
-        fig.add_vline(res["reglages"]["tservice"], line={"color": ORANGE, "dash": "dash"}, annotation_text="T service")
+        traitAxe(fig, "v", res["reglages"]["tservice"], {"color": ORANGE, "dash": "dash"}, "T service")
     ok = (jmn >= c["jmin"] - TOL_COMPARAISON) & (jmx <= c["jmax"] + TOL_COMPARAISON)
     if np.ptp(jn) < 1e-12 and np.ptp(jmn) < 1e-12:
         bilan = "Coefficients de dilatation nuls : le jeu ne dépend pas de la température"
@@ -431,8 +433,8 @@ def figureJeuTemperature(bundle: dict) -> tuple[go.Figure, str]:
     if res["mode_thermique"] == "par_cote":
         bilan += " (courbe calculée pour une température uniforme)"
     miseEnPage(fig, f"Jeu selon la température<br><sup>{bilan}</sup>", 420)
-    fig.update_xaxes(title="Température uniforme (°C)")
-    fig.update_yaxes(title="Jeu (mm)")
+    axes(fig, "x", title={"text": "Température uniforme (°C)"})
+    axes(fig, "y", title={"text": "Jeu (mm)"})
     return fig, bilan + "."
 
 
@@ -468,9 +470,9 @@ def figureSensibilite(bundle: dict) -> tuple[go.Figure, str]:
         ),
         max(300, 60 + 42 * len(lignes)),
     )
-    fig.update_layout(showlegend=False)
-    fig.update_yaxes(autorange="reversed")
-    fig.update_xaxes(title="Indice de Sobol du premier ordre (%)", range=[0, min(125, 100 * haut["indice"] * 1.25 + 5)])
+    poser(fig.layout, showlegend=False)
+    axes(fig, "y", autorange="reversed")
+    axes(fig, "x", title={"text": "Indice de Sobol du premier ordre (%)"}, range=[0, min(125, 100 * haut["indice"] * 1.25 + 5)])
     legende = (
         f"Le maillon {haut['nom']} explique {fr(100 * haut['indice'], '.1f')} % de la variance du jeu : "
         "c'est sa tolérance qu'il faut resserrer en premier."
@@ -492,27 +494,20 @@ def figureDerive(bundle: dict, serie: dict, seuilPpm: float | None = None) -> tu
     fig.add_trace(go.Scatter(x=n, y=mu, mode="lines", line={"color": BLEU, "width": 2.5}, name="Jeu moyen"), 1, 1)
     for v, nom in ((c["jmin"], "Jmin"), (c["jmax"], "Jmax")):
         if math.isfinite(v):
-            fig.add_hline(
-                v, line={"color": ROUGE, "width": 2.5}, annotation_text=nom, annotation_font_color=ROUGE, row=1, col=1
-            )
+            traitAxe(fig, "h", v, {"color": ROUGE, "width": 2.5}, nom, ROUGE, 1, 1)
     fig.add_trace(go.Scatter(x=n, y=ppm, mode="lines", line={"color": VERMILLON, "width": 2.5}, name="ppm"), 2, 1)
     if seuilPpm is not None and seuilPpm > 0:
-        fig.add_hline(
-            seuilPpm,
-            line={"color": ORANGE, "dash": "dash", "width": 2},
-            annotation_text="Seuil de ppm",
-            row=2,
-            col=1,
-        )
+        traitAxe(fig, "h", seuilPpm, {"color": ORANGE, "dash": "dash", "width": 2}, "Seuil de ppm", row=2, col=1)
     inter = serie["intervalleRecalage"]
     if inter is not None and inter <= n[-1]:
-        fig.add_vline(inter, line={"color": VERT_OI, "dash": "dash", "width": 2}, annotation_text="Re-réglage")
+        for rang in (1, 2):  # sur les deux graphiques superposés
+            traitAxe(fig, "v", inter, {"color": VERT_OI, "dash": "dash", "width": 2}, "Re-réglage", row=rang, col=1)
     if inter is None:
         bilan = "La dérive ne sort jamais le procédé des limites : aucun re-réglage nécessaire"
     else:
         bilan = f"Re-régler au plus tard toutes les {fr(inter, ',.0f').replace(',', ' ')} pièces"
     miseEnPage(fig, _titre("Dérive du procédé et re-réglage", res, bilan), 560)
-    fig.update_yaxes(title="Jeu moyen (mm)", row=1, col=1)
-    fig.update_yaxes(title="Hors tolérance (ppm)", type="log", row=2, col=1)
-    fig.update_xaxes(title="Pièces produites depuis le réglage", row=2, col=1)
+    axes(fig, "y", 1, 1, title={"text": "Jeu moyen (mm)"})
+    axes(fig, "y", 2, 1, title={"text": "Hors tolérance (ppm)"}, type="log")
+    axes(fig, "x", 2, 1, title={"text": "Pièces produites depuis le réglage"})
     return fig, bilan + "."

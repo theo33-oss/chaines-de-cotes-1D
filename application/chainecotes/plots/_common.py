@@ -52,13 +52,66 @@ def etatThermique(res: dict) -> str:
     return f"en service (T = {fr(res['reglages']['tservice'], 'g')} °C)"
 
 
+# update_layout, update_xaxes et add_vline de Plotly revalident et relisent toute la figure (plusieurs ms par appel) : les
+# trois fonctions suivantes posent les mêmes propriétés par affectation directe (API publique, même figure au final).
+def poser(objet, **valeurs) -> None:
+    """Comme objet.update(**valeurs) : un dict complète les propriétés déjà posées, le reste les remplace.
+
+    Entrées : objet (fig.layout ou un axe), valeurs (noms complets : title={"text": …}, pas title_text).
+    """
+    for cle, v in valeurs.items():
+        if isinstance(v, dict) and (actuel := objet[cle].to_plotly_json()):
+            v = {**actuel, **v}
+        objet[cle] = v
+
+
+def axes(fig: go.Figure, lettre: str, row: int | None = None, col: int | None = None, **valeurs) -> None:
+    """Comme fig.update_xaxes (lettre « x ») ou fig.update_yaxes (lettre « y »)."""
+    for axe in (fig.select_xaxes if lettre == "x" else fig.select_yaxes)(row=row, col=col):
+        poser(axe, **valeurs)
+
+
+def traitAxe(
+    fig: go.Figure,
+    sens: str,
+    valeur: float,
+    line: dict,
+    texte: str | None = None,
+    couleurTexte: str | None = None,
+    row: int | None = None,
+    col: int | None = None,
+) -> None:
+    """Comme fig.add_vline (sens « v ») ou fig.add_hline (sens « h »), texte à la position par défaut.
+
+    Entrées : fig, sens, valeur (abscisse ou ordonnée), line (style du trait), texte et couleurTexte (étiquette),
+    row et col (obligatoires sur une figure à plusieurs graphiques).
+    """
+    refs = {"x": "x", "y": "y"}
+    if row is not None:
+        cadre = fig.get_subplot(row, col)
+        refs = {"x": cadre.xaxis.plotly_name.replace("axis", ""), "y": cadre.yaxis.plotly_name.replace("axis", "")}
+    if sens == "v":
+        forme = {"x0": valeur, "x1": valeur, "y0": 0, "y1": 1, "xref": refs["x"], "yref": f"{refs['y']} domain"}
+        note = {"x": valeur, "y": 1, "xanchor": "left", "yanchor": "top"}
+    else:
+        forme = {"x0": 0, "x1": 1, "y0": valeur, "y1": valeur, "xref": f"{refs['x']} domain", "yref": refs["y"]}
+        note = {"x": 1, "y": valeur, "xanchor": "right", "yanchor": "bottom"}
+    fig.layout.shapes = [*fig.layout.shapes, {"type": "line", "line": line, **forme}]
+    if texte is not None:
+        note |= {"text": texte, "showarrow": False, "xref": forme["xref"], "yref": forme["yref"]}
+        if couleurTexte:
+            note["font"] = {"color": couleurTexte}
+        fig.layout.annotations = [*fig.layout.annotations, note]
+
+
 def miseEnPage(fig: go.Figure, titre: str, hauteur: int = 420) -> go.Figure:
     """Mise en page commune : fond blanc, police lisible, marges réduites, légende horizontale sous le titre.
 
     Entrées : fig (figure Plotly), titre (texte HTML), hauteur (pixels, adaptée au téléphone).
     Sortie : la même figure, modifiée en place.
     """
-    fig.update_layout(
+    poser(
+        fig.layout,
         title={"text": titre, "x": 0.01, "xanchor": "left", "font": {"size": 15}},
         height=hauteur,
         margin={"l": 55, "r": 20, "t": 70, "b": 50},
@@ -68,8 +121,8 @@ def miseEnPage(fig: go.Figure, titre: str, hauteur: int = 420) -> go.Figure:
         legend={"orientation": "h", "x": 0, "y": 1.0, "yanchor": "bottom", "bgcolor": "rgba(255,255,255,0.8)"},
         hoverlabel={"bgcolor": "white"},
     )
-    fig.update_xaxes(gridcolor=GRILLE, zerolinecolor=GRIS, linecolor=GRIS, showline=True)
-    fig.update_yaxes(gridcolor=GRILLE, zerolinecolor=GRIS, linecolor=GRIS, showline=True)
+    for lettre in "xy":
+        axes(fig, lettre, gridcolor=GRILLE, zerolinecolor=GRIS, linecolor=GRIS, showline=True)
     return fig
 
 
@@ -83,6 +136,6 @@ def figureMessage(titre: str, message: str) -> tuple[go.Figure, str]:
         x=0.5, y=0.5, xref="paper", yref="paper", text=message, showarrow=False, font={"size": 14, "color": GRIS}
     )
     miseEnPage(fig, titre, 260)
-    fig.update_xaxes(visible=False)
-    fig.update_yaxes(visible=False)
+    for lettre in "xy":
+        axes(fig, lettre, visible=False)
     return fig, message
