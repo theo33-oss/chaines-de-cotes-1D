@@ -655,3 +655,54 @@ def test_calcul_refuse_sans_cote_saisie(fenetre, nom):
         ligne.update(es=0.05, ei=-0.05)  # cote 0 ± t/2 voulue (défaut géométrique) : permise
         page._calculer()
         assert lancer.called
+
+
+def test_longueur_au_clavier_pendant_le_trace(qtbot):
+    vue = _vierge(qtbot, echelle=0.25)
+    m = vue.modele
+    vue.setOutil("maillon")
+    _clic(vue, 100, 300)
+    QTest.mouseMove(vue.viewport(), _pos(vue, 400, 300))
+    z = vue.zoom()
+    vue.zoomer(1.5)
+    QTest.keyClick(vue, Qt.Key.Key_4)
+    champ = vue.champLongueur
+    assert champ is not None and champ.text() == "4"
+    QTest.keyClick(champ, Qt.Key.Key_0)  # « 0 » ne recadre pas la vue
+    assert vue.zoom() == pytest.approx(1.5 * z)
+    QTest.keyClicks(champ, ",5")
+    QTest.mouseMove(vue.viewport(), _pos(vue, 400, 300))
+    QTest.keyClick(champ, Qt.Key.Key_Return)
+    assert vue.champLongueur is None
+    assert m.maillons[0]["cote"] == 40.5 and m.points[-1]["x"] == pytest.approx(262, abs=1)
+    assert vue.chaine == m.points[-1]["id"]  # la chaîne continue
+    QTest.keyClick(vue, Qt.Key.Key_7)
+    QTest.keyClick(vue.champLongueur, Qt.Key.Key_Escape)
+    assert vue.champLongueur is None and vue.chaine is not None and len(m.maillons) == 1
+
+
+def test_longueur_refusee_sans_etalonnage(qtbot):
+    vue = _vierge(qtbot)
+    messages = []
+    vue.statut.connect(messages.append)
+    _clic(vue, 100, 300)
+    QTest.keyClick(vue, Qt.Key.Key_5)
+    assert vue.champLongueur is None and "étalonn" in messages[-1]
+
+
+def test_selection_au_rectangle(qtbot):
+    vue = _vierge(qtbot, echelle=0.25)
+    m = vue.modele
+    a, b, c = m.creerPoint(200, 300), m.creerPoint(400, 300), m.creerPoint(700, 300)
+    f = m.finirMaillon(a["id"], b["id"])
+    m.finirMaillon(b["id"], c["id"])
+    vue.recharger()
+    vue.setOutil("selection")
+    vp, maj = vue.viewport(), Qt.KeyboardModifier.ShiftModifier
+    QTest.mousePress(vp, G, maj, _pos(vue, 100, 200))
+    QTest.mouseMove(vp, _pos(vue, 300, 300))
+    QTest.mouseMove(vp, _pos(vue, 500, 400))
+    QTest.mouseRelease(vp, G, maj, _pos(vue, 500, 400))
+    assert vue.elements == [("point", a["id"]), ("point", b["id"]), ("fleche", f)]
+    vue.supprimerSelection()
+    assert len(m.points) == 1 and not m.fleches

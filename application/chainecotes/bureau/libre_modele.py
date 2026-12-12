@@ -433,9 +433,10 @@ class ModeleLibre:
         self.recalculerTout(transitions)
         return p
 
-    def creerMaillon(self, deId: str, versId: str):
+    def creerMaillon(self, deId: str, versId: str, saisie: float | None = None):
         """Crée la flèche et sa ligne (ou la rattache à `ligneADessiner`). Sortie : (flèche, maillon calculé) ou None.
 
+        saisie : cote (mm) tapée au clavier, écrite telle quelle (le dessin ne l'arrondit pas).
         Flèche qui ne compte pas (perpendiculaire à l'axe) : liaison, sans ligne. L'appelant lance ensuite recalculerTout()."""
         if len(self.fleches) >= MAX_ELEMENTS or deId == versId or not self.pointPar(deId) or not self.pointPar(versId):
             return None
@@ -451,17 +452,45 @@ class ModeleLibre:
         if rang is not None and 0 <= rang < len(self.maillons):
             f["lien"] = rang
             self.ligneADessiner = None
+            if saisie is not None:
+                self.maillons[rang]["cote"] = float(saisie)
+                f["coteEcrite"] = saisie
         else:
-            self.maillons.append(self._ligneNeuve(self.nomMaillonDefaut(), m["sens"], m["cote"], m["angle"]))
+            cote = m["cote"] if saisie is None else float(saisie)
+            self.maillons.append(self._ligneNeuve(self.nomMaillonDefaut(), m["sens"], cote, m["angle"]))
             f["lien"] = len(self.maillons) - 1
-            f["coteEcrite"] = m["cote"]
-            self._marquerMesuree(f, m["cote"] is not None)
+            f["coteEcrite"] = cote
+            self._marquerMesuree(f, saisie is None and cote is not None)
         plan["fleches"].append(f)
         return f, m
 
-    def finirMaillon(self, deId: str, versId: str) -> dict | None:
+    def arriveeALongueur(self, deId: str, visee, longueur: float) -> str:
+        """Point d'arrivée d'une cote de `longueur` mm partie de deId vers `visee` (pixels image) : point existant à un pixel, sinon créé.
+
+        ValueError (message à montrer) : plan non étalonné, longueur ou direction inutilisable, point hors du plan."""
+        dep = self.pointPar(deId)
+        if not C.fini(self.echelle) or self.echelle <= 0:
+            raise ValueError("Plan non étalonné : étalonnez-le (E) avant de saisir une longueur au clavier.")
+        if not C.fini(longueur) or longueur <= 0:
+            raise ValueError("Longueur invalide : saisissez un nombre positif en mm.")
+        q = C.pointALongueur([dep["x"], dep["y"]], list(visee), self.echelle, self.axeU(), longueur, self.parallele) if dep else None
+        if q is None:
+            raise ValueError("Aucune direction visée : écartez le pointeur du point de départ.")
+        L, H = self.dimensions()
+        x, y = _r2(q[0]), _r2(q[1])
+        if not (0 <= x <= L and 0 <= y <= H):
+            raise ValueError("Le point sortirait du plan.")
+        for p in self.points:
+            if p["id"] != deId and math.hypot(p["x"] - x, p["y"] - y) * self.echelle <= self.tolCote():
+                return p["id"]
+        p = self.creerPoint(x, y)
+        if p is None:
+            raise ValueError("Limite de points atteinte.")
+        return p["id"]
+
+    def finirMaillon(self, deId: str, versId: str, saisie: float | None = None) -> dict | None:
         """Crée le maillon de deId vers versId et met le tableau d'aplomb. Sortie : la flèche (None si refusée)."""
-        cree = self.creerMaillon(deId, versId)
+        cree = self.creerMaillon(deId, versId, saisie)
         if not cree:
             return None
         self.recalculerTout()

@@ -135,6 +135,40 @@
     return [propre(depart[0] + nx / s), propre(depart[1] - ny / s)];
   }
 
+  // ---------- longueur saisie au clavier pendant le tracé ----------
+
+  // Arrivée (pixels image) d'une flèche partie de `depart`, dans la direction de `visee`, dont la cote vaut longueurMm (mm).
+  // parallele : la cote est la projection sur l'axe u, la flèche est donc plus longue qu'elle ; perpendiculaire à l'axe (liaison), longueurMm
+  // reste sa longueur. null : échelle absente, longueur ≤ 0 ou non finie, points invalides, aucune direction (visée sur le départ).
+  function pointALongueur(depart, visee, s, u, longueurMm, parallele) {
+    if (!point(depart) || !point(visee)) return null;
+    if (!(fini(s) && s > 0) || !fini(longueurMm) || longueurMm <= 0) return null;
+    const dx = visee[0] - depart[0], dy = visee[1] - depart[1], n = Math.hypot(dx, dy);
+    if (!(n > 1e-9)) return null;
+    let d = longueurMm / s;
+    if (parallele) {
+      const axe = Array.isArray(u) && fini(u[0]) && fini(u[1]) ? u : [1, 0];
+      const cos = Math.abs(dx * axe[0] - dy * axe[1]) / n;
+      if (cos >= 0.01) d /= cos; // en dessous (plus de 89,4°) : liaison, pas de projection à viser
+    }
+    return [propre(depart[0] + (dx / n) * d), propre(depart[1] + (dy / n) * d)];
+  }
+
+  // ---------- sélection au rectangle ----------
+
+  // Ce qui est entièrement dans le rectangle de coins a et b (pixels image, bords compris) : identifiants des points, rangs des flèches
+  // dont les deux bouts sont dedans, et le jeu (booléen) s'il l'est aussi.
+  function elementsDansRectangle(points, fleches, jeu, a, b) {
+    if (!point(a) || !point(b)) return { points: [], fleches: [], jeu: false };
+    const x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]), y1 = Math.min(a[1], b[1]), y2 = Math.max(a[1], b[1]);
+    const ids = (Array.isArray(points) ? points : []).filter((p) => p && p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2).map((p) => p.id);
+    const dedans = new Set(ids);
+    const tient = (f) => !!f && dedans.has(f.de) && dedans.has(f.vers);
+    const rangs = [];
+    (Array.isArray(fleches) ? fleches : []).forEach((f, i) => { if (tient(f)) rangs.push(i); });
+    return { points: ids, fleches: rangs, jeu: tient(jeu) };
+  }
+
   // Dessin d'une cote de dessin technique pour la flèche p1 → p2 (pixels image, y vers le bas) : ligne de cote décalée de `decalage`
   // (du côté « haut » de l'écran ; à gauche pour une flèche verticale), traits de rappel de p1 et p2 (à `ecart` du point, jusqu'à
   // `depassement` au-delà de la ligne de cote) et, si options.boite = [largeur, hauteur], centre de la zone de valeur posée au-dessus de la ligne.
@@ -473,7 +507,7 @@
     return { points: (Array.isArray(points) ? points : []).filter((p) => !(p && ids.has(p.id))), jeu: jeuRetire ? null : (jeu || null), retirees };
   }
 
-  const api = { retirerElements, coteEtiquette, etalonner, avertissementEtalonnage, avertissementJeu, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, geometrieCoteAxe, pointsEntraines, avertissementSomme, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
+  const api = { pointALongueur, elementsDansRectangle, retirerElements, coteEtiquette, etalonner, avertissementEtalonnage, avertissementJeu, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, geometrieCoteAxe, pointsEntraines, avertissementSomme, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
   if (typeof App !== "undefined") App.libreCalc = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

@@ -169,6 +169,7 @@
     let derniereTapeLigne = null; // dernier clic de la chaîne (double clic : fin de chaîne)
     let edition = null; // cote en cours de saisie sur le plan : { f, input }
     let derniereTapeCote = null; // dernier appui sur une valeur de cote (double clic ou double appui)
+    let longueur = null; // longueur en cours de saisie au clavier pendant le tracé : { input, depart }
     const vuCote = new WeakMap(); // flèche -> texte de la cote de sa ligne à la dernière mise d'aplomb (détecte une saisie dans le tableau)
     const vuSensAngle = new WeakMap(); // flèche -> { sens, angle } de sa ligne à la dernière mise d'aplomb (sens ou angle retapé : signalé)
 
@@ -346,7 +347,8 @@
 
     // Crée la flèche et sa ligne du tableau (ou rattache la flèche à la ligne choisie dans la ligne « À dessiner »).
     // Flèche qui ne compte pas (perpendiculaire à l'axe) : liaison, sans ligne. L'appelant lance ensuite recalculerTout().
-    function creerMaillon(deId, versId) {
+    // saisie : cote (mm) tapée au clavier pendant le tracé ; elle est écrite telle quelle, le dessin ne l'arrondit pas.
+    function creerMaillon(deId, versId, saisie = null) {
       if (etat.fleches.length >= MAX_ELEMENTS) { etude.message(`Plan limité à ${MAX_ELEMENTS} flèches.`, "avertissement"); return null; }
       const f = { de: deId, vers: versId, lien: null, coteEcrite: null, liaison: false };
       const m = calculer(f);
@@ -360,11 +362,13 @@
         f.lien = ligneADessiner.id;
         ligneADessiner = null;
         etat.fleches.push(f);
+        if (saisie !== null) { etude.ecrireLigne(f.lien, { cote: String(saisie) }); f.coteEcrite = saisie; }
       } else {
         try {
-          f.lien = etude.creerLigne({ nom: nomMaillonDefaut(), sens: m.sens, cote: m.cote !== null ? String(m.cote) : "", angle: texteAngle(m) });
+          const cote = saisie !== null ? saisie : m.cote;
+          f.lien = etude.creerLigne({ nom: nomMaillonDefaut(), sens: m.sens, cote: cote !== null ? String(cote) : "", angle: texteAngle(m) });
         } catch (err) { etude.message("Maillon non créé : " + (err && err.message ? err.message : "erreur"), "erreur"); return null; }
-        f.coteEcrite = m.cote; f.mesuree = m.cote !== null;
+        f.coteEcrite = saisie !== null ? saisie : m.cote; f.mesuree = saisie === null && m.cote !== null;
         etat.fleches.push(f);
       }
       lireTableau();
@@ -778,6 +782,7 @@
       }
       majEtat(bc);
       placerSaisie();
+      if (longueur && longueur.depart !== chaine) fermerLongueur(); // chaîne finie ou changée (historique, fichier) : saisie abandonnée
       ui.boutonSupprimer.disabled = !selection;
     }
 
@@ -1048,15 +1053,16 @@
     // ----- outils et gestes -----
 
     const INFOS_OUTILS = {
-      dessiner: "Dessiner : clic : départ, clic : fin de la flèche, Échap : terminer. Maj : suivre l'axe.",
+      dessiner: "Dessiner : clic : départ, clic : fin de la flèche (ou taper sa longueur puis Entrée), Échap : terminer. Maj : suivre l'axe.",
       jeu: "Jeu : clic : départ, clic : fin de la flèche du jeu, Échap : annuler. Maj : suivre l'axe.",
       cotation: "Outil Cotation : cliquez deux points ; la cote de la flèche qui les relie s'ouvre (la flèche est créée si elle n'existe pas). Échap : quitter.",
       etalonner: "Outil Étalonner : cliquez deux points dont vous connaissez la distance réelle.",
-      deplacer: "Outil Déplacer : glissez un point pour le déplacer, ou le fond pour déplacer la vue.",
+      deplacer: "Outil Déplacer : glissez un point pour le déplacer, ou le fond pour déplacer la vue ; Maj ou Ctrl + glisser sur le fond : sélectionner au rectangle.",
     };
     function setOutil(nom) {
       if (outil !== nom) annulerEtalonnage();
       fermerEdition(false);
+      fermerLongueur();
       outil = nom;
       chaine = null;
       annulerGeste();
@@ -1118,8 +1124,9 @@
       }
       if (e.button === 2) { e.preventDefault(); if (chaine) { terminerChaine(); return; } if (!geste) poserOuSelectionner(versPlan(e), e); return; }
       if (e.button !== 0 || geste) return;
+      fermerLongueur();
       const cible = cibleDe(e);
-      geste = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, p0: versPlan(e), cible, bouge: false, type: null, vb0: { ...vb }, echelle0: zoomEcran(), viseur: null };
+      geste = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, p0: versPlan(e), cible, bouge: false, type: null, vb0: { ...vb }, echelle0: zoomEcran(), viseur: null, maj: e.shiftKey || e.ctrlKey || e.metaKey };
       try { ui.svg.setPointerCapture(e.pointerId); } catch (err) { /* capture refusée : le geste reste suivi sans elle */ }
       if (e.pointerType !== "mouse") {
         geste.minuteur = setTimeout(() => { // appui long = clic droit
@@ -1136,7 +1143,26 @@
       const g = geste, c = g.cible;
       if (c && c.type === "point" && (outil === "dessiner" || outil === "jeu" || outil === "cotation")) g.type = "tirage";
       else if (c && c.type === "point" && outil === "deplacer") { const q = pointPar(c.id); g.type = "deplace"; g.id = c.id; g.orig = q ? { x: q.x, y: q.y } : null; selection = { type: "point", id: c.id }; fermerFiche(); }
+      else if (!c && outil === "deplacer" && g.maj) g.type = "rectangle"; // Maj ou Ctrl + glisser sur le fond
       else g.type = "vue";
+    }
+
+    function tracerRectangle(a, b) {
+      ui.couches.temp.replaceChildren(s("rect", { class: "libre-rectangle", x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]),
+        width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), "stroke-width": 1.5 / zoomEcran() }));
+    }
+    // Ajoute à la sélection les points, flèches et jeu entièrement dans le rectangle.
+    function selectionnerRectangle(a, b) {
+      const r = C.elementsDansRectangle(etat.points, etat.fleches, etat.jeu, a, b);
+      const dedans = [...r.points, ...r.fleches.map((i) => etat.fleches[i]), ...(r.jeu ? [JEU_CHOIX] : [])];
+      if (!dedans.length) { statut("Rien n'est entièrement dans le rectangle."); return; }
+      let avant = choixCourant();
+      if (!avant.length && selection) avant = [elementDeSelection(selection)];
+      multi = [...new Set([...avant, ...dedans])];
+      selection = selectionDe(multi[multi.length - 1]);
+      fermerFiche(); dessiner();
+      ui.svg.focus({ preventScroll: true });
+      statut(`${multi.length} élément(s) choisi(s). Suppr supprime la sélection ; Maj ou Ctrl + clic pour en ajouter ou en retirer.`);
     }
 
     function surPointerMove(e) {
@@ -1154,7 +1180,7 @@
         } else if (outil === "cotation" && cotation1) { // aperçu comme l'outil Dessiner
           const dep = pointPar(cotation1);
           if (dep) tracerApercu(dep, C.aimanter(versPlan(e), [dep.x, dep.y], etat.points.filter((q) => q.id !== dep.id), options(e)));
-        } else if (chaine) apercuChaine(e);
+        } else if (chaine) { apercuChaine(e); placerLongueur(); }
         return;
       }
       if (e.pointerId !== geste.pid) return;
@@ -1181,6 +1207,8 @@
         p.x = r2(bornes(v.x, 0, L)); p.y = r2(bornes(v.y, 0, H));
         dessiner(); majFiche();
         if (!planAnime) planAnime = requestAnimationFrame(() => { planAnime = 0; if (geste && geste.type === "deplace") recalculerTout(false); });
+      } else if (geste.type === "rectangle") {
+        tracerRectangle(geste.p0, versPlan(e));
       } else if (geste.type === "vue") {
         vb = { ...vb, x: geste.vb0.x - (e.clientX - geste.x0) / geste.echelle0, y: geste.vb0.y - (e.clientY - geste.y0) / geste.echelle0 };
         poserVue();
@@ -1195,6 +1223,7 @@
       if (g.type === "long") return;
       if (!g.bouge) { clic(g, e); return; }
       if (g.type === "tirage") finirTirage(g);
+      else if (g.type === "rectangle") selectionnerRectangle(g.p0, versPlan(e));
       else if (g.type === "deplace") {
         const p = pointPar(g.id);
         if (p) { recalculerTout(); dessiner(); majFiche(); majOrphelins(); memoriser(); statut(`Point ${p.nom} déplacé.`); }
@@ -1277,8 +1306,8 @@
 
     // Maillon de la flèche tracée à la souris ; plan non étalonné : la cote reste vide et l'étude demande de la compléter, on propose l'étalonnage tout de suite.
     // enChaine : une chaîne clic-clic continue ; on ne change pas d'outil, la bannière propose le bouton « Étalonner ».
-    function finirMaillonEtalonne(depId, versId, enChaine = false) {
-      const cree = finirMaillon(depId, versId);
+    function finirMaillonEtalonne(depId, versId, enChaine = false, saisie = null) {
+      const cree = finirMaillon(depId, versId, saisie);
       if (cree && !etat.echelle && enChaine) {
         proposeEtalon = true;
         majUI();
@@ -1296,6 +1325,7 @@
 
     function terminerChaine() {
       if (!chaine) return;
+      fermerLongueur();
       chaine = null; derniereTapeLigne = null;
       effacerApercu();
       statut("Chaîne terminée.");
@@ -1308,6 +1338,71 @@
       const client = dernierClient || e;
       if (!client || client.clientX === undefined) return;
       tracerApercu(dep, C.aimanter(versPlan(client), [dep.x, dep.y], etat.points.filter((q) => q.id !== dep.id), options(e)));
+    }
+
+    // ----- longueur saisie au clavier pendant le tracé -----
+
+    function fermerLongueur() {
+      const l = longueur;
+      if (!l) return;
+      longueur = null;
+      l.input.remove();
+    }
+    // Le champ suit le pointeur (ou le point de départ si la position n'est pas connue), sans passer dessous.
+    function placerLongueur() {
+      if (!longueur || !ui) return;
+      const m = ui.svg.getScreenCTM(), dep = pointPar(longueur.depart);
+      if (!m || !dep) return;
+      let c = dernierClient;
+      if (!c) { const pt = ui.svg.createSVGPoint(); pt.x = dep.x; pt.y = dep.y; const q = pt.matrixTransform(m); c = { clientX: q.x, clientY: q.y }; }
+      const r = ui.scene.getBoundingClientRect(), w = longueur.input.offsetWidth || 104, ha = longueur.input.offsetHeight || 32;
+      longueur.input.style.left = bornes(c.clientX - r.left + 14 + w / 2, w / 2 + 2, Math.max(w / 2 + 2, r.width - w / 2 - 2)) + "px";
+      longueur.input.style.top = bornes(c.clientY - r.top + 14 + ha / 2, ha / 2 + 2, Math.max(ha / 2 + 2, r.height - ha / 2 - 2)) + "px";
+    }
+    // Premier chiffre tapé pendant une chaîne de l'outil Dessiner.
+    function ouvrirLongueur(premier) {
+      const dep = chaine ? pointPar(chaine) : null;
+      if (!dep) return;
+      if (!etat.echelle) { statut("Plan non étalonné : étalonnez-le (outil Étalonner) avant de saisir une longueur au clavier."); return; }
+      const input = h("input", { type: "text", inputmode: "decimal", class: "libre-cote-saisie libre-longueur-saisie", autocomplete: "off", spellcheck: "false",
+        "aria-label": "Longueur du maillon, en mm. Entrée : créer le maillon dans la direction visée ; Échap : annuler." });
+      input.value = premier;
+      longueur = { input, depart: dep.id };
+      input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
+      input.addEventListener("keydown", (e) => {
+        e.stopPropagation(); // les raccourcis du plan (0, D, Suppr…) ne s'appliquent pas à la saisie
+        if (e.key === "Enter") { e.preventDefault(); validerLongueur(e); }
+        else if (e.key === "Escape") { e.preventDefault(); fermerLongueur(); ui.svg.focus({ preventScroll: true }); statut("Saisie de la longueur annulée."); }
+        else if (e.key === "Tab") e.preventDefault();
+      });
+      input.addEventListener("blur", () => { if (longueur && longueur.input === input) fermerLongueur(); });
+      ui.scene.append(input);
+      placerLongueur();
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(premier.length, premier.length);
+      statut("Longueur en mm (virgule acceptée) : visez la direction puis Entrée ; Échap : annuler.");
+    }
+    function validerLongueur(e) {
+      const { input, depart } = longueur;
+      const refuser = (t) => { input.setAttribute("aria-invalid", "true"); statut(t); };
+      const dep = pointPar(depart);
+      if (!dep) { fermerLongueur(); return; }
+      const n = nombre(input.value);
+      if (typeof n !== "number" || !fini(n) || n <= 0) { refuser("Longueur invalide : saisissez un nombre positif en mm."); return; }
+      const autres = etat.points.filter((q) => q.id !== dep.id);
+      const v = dernierClient ? C.aimanter(versPlan(dernierClient), [dep.x, dep.y], autres, options(e)) : null;
+      const q = v ? C.pointALongueur([dep.x, dep.y], [v.x, v.y], etat.echelle, axeU(), n, etat.parallele !== false) : null;
+      if (!q) { refuser("Aucune direction visée : écartez le pointeur du point de départ."); return; }
+      const { L, H } = dimensions(), x = r2(q[0]), y = r2(q[1]);
+      if (x < 0 || x > L || y < 0 || y > H) { refuser(`${fr(n)} mm dans cette direction : le point sortirait du plan.`); return; }
+      const deja = autres.find((p) => Math.hypot(p.x - x, p.y - y) * etat.echelle <= tolCote()); // sur un point existant : c'est lui (boucle refermée)
+      let id = deja && deja.id;
+      if (!id) { const p = creerPoint(x, y); if (!p) return; id = p.id; }
+      fermerLongueur();
+      ui.svg.focus({ preventScroll: true });
+      derniereTapeLigne = null;
+      if (finirMaillonEtalonne(dep.id, id, true, n)) chaine = id;
+      apercuChaine(e);
     }
 
     // Clic gauche en Dessiner ou Jeu : un premier clic (point existant ou vide) pose le départ, le suivant termine la flèche.
@@ -1347,8 +1442,8 @@
     }
 
     // Crée le maillon de depId vers versId (tirage à la souris ou touche F) et met le tableau et le dessin à jour.
-    function finirMaillon(depId, versId) {
-      const cree = creerMaillon(depId, versId);
+    function finirMaillon(depId, versId, saisie = null) {
+      const cree = creerMaillon(depId, versId, saisie);
       if (!cree) { dessiner(); return null; } // limite atteinte ou ligne refusée : le point créé reste visible
       multi = [];
       selection = { type: "fleche", f: cree.f };
@@ -1365,7 +1460,8 @@
       const lt = ligneTexte(cree.f);
       let indice = "";
       if (etat.parallele !== false && cree.m.angleDessin && !indiceAngleDonne) { indiceAngleDonne = true; indice = " Pour coter l'angle, activez le bouton Angle."; } // une fois par session
-      statut(`Maillon ${lt.nom} créé de ${nomPoint(depId)} vers ${nomPoint(versId)}${cree.m.cote !== null ? `, ${fr(cree.m.cote)} mm` : ", cote à saisir"}.${cree.m.avertissement ? " Attention : " + cree.m.avertissement + "." : ""}${indice}`);
+      const cote = saisie !== null ? saisie : cree.m.cote;
+      statut(`Maillon ${lt.nom} créé de ${nomPoint(depId)} vers ${nomPoint(versId)}${cote !== null ? `, ${fr(cote)} mm` : ", cote à saisir"}.${cree.m.avertissement ? " Attention : " + cree.m.avertissement + "." : ""}${indice}`);
       if (cree.m.avertissement) etude.message(cree.m.avertissement.charAt(0).toUpperCase() + cree.m.avertissement.slice(1) + ".", "avertissement");
       return cree.f;
     }
@@ -1705,6 +1801,7 @@
         return;
       }
       if (e.target.closest("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (chaine && outil === "dessiner" && /^[0-9.,]$/.test(e.key)) { ouvrirLongueur(e.key); e.preventDefault(); return; } // avant « 0 : ajuster »
       if (ui.svg.contains(e.target)) { // le plan a le focus : + et − zooment, 0 ajuste
         if (e.key === "+" || e.key === "=") { zoomerCentre(1 / 1.25); e.preventDefault(); return; }
         if (e.key === "-" || e.key === "_") { zoomerCentre(1.25); e.preventDefault(); return; }
@@ -2225,7 +2322,7 @@
         h("span", { class: "libre-info", texte: "À dessiner :" }), listeOrphelins, resteOrphelins);
       // Aide repliée par défaut ; la phrase de l'outil actif reste sur la ligne d'état (statutVif).
       const aide = h("details", { class: "libre-aide-details" }, h("summary", { texte: "Aide" }),
-        h("p", { class: "libre-aide", texte: "Bouton Point, clic droit, appui long ou touche P : poser un point. Outil Dessiner : clic sur un point ou sur le vide pour le départ, second clic pour l'arrivée (la flèche suivante part de là) ; Échap, clic droit ou double clic terminent la chaîne ; Maj suit l'axe. Glisser d'un point à un autre marche aussi. Seuls le pincement (écran ou pavé tactile) et Ctrl + molette zooment ; la molette seule et deux doigts glissés sur le pavé font défiler la page. Glisser sur le fond (ou outil Déplacer) : déplacer la vue ; double appui sur le fond (outil Déplacer) ou 0 : tout voir ; + et − : zoom au clavier. Échap : annuler. Suppr : supprimer la sélection. Flèches du clavier : déplacer le point sélectionné (Maj : 10 px). P : poser un point à la position du pointeur (ou au centre de la vue). Maj ou Ctrl + clic sur deux points, puis F : tirer la flèche du premier vers le second. Fiche d'une liaison : cote théorique facultative, dessinée dans un cadre, hors calcul. « Cotes parallèles à l'axe » : une flèche oblique donne sa projection sur l'axe, sans angle. « À dessiner » : choisir une ligne du tableau sans flèche, puis tirer sa flèche sur le plan. Double-clic sur une cote : la modifier (la flèche se déplace) ; outil Cotation (C) : coter deux points." }));
+        h("p", { class: "libre-aide", texte: "Bouton Point, clic droit, appui long ou touche P : poser un point. Outil Dessiner : clic sur un point ou sur le vide pour le départ, second clic pour l'arrivée (la flèche suivante part de là) ; Échap, clic droit ou double clic terminent la chaîne ; Maj suit l'axe. Glisser d'un point à un autre marche aussi. Plan étalonné : après le départ, taper la longueur (virgule acceptée) puis Entrée crée le maillon dans la direction visée. Outil Déplacer : Maj ou Ctrl + glisser sur le fond sélectionne ce qui est entièrement dans le rectangle. Seuls le pincement (écran ou pavé tactile) et Ctrl + molette zooment ; la molette seule et deux doigts glissés sur le pavé font défiler la page. Glisser sur le fond (ou outil Déplacer) : déplacer la vue ; double appui sur le fond (outil Déplacer) ou 0 : tout voir ; + et − : zoom au clavier. Échap : annuler. Suppr : supprimer la sélection. Flèches du clavier : déplacer le point sélectionné (Maj : 10 px). P : poser un point à la position du pointeur (ou au centre de la vue). Maj ou Ctrl + clic sur deux points, puis F : tirer la flèche du premier vers le second. Fiche d'une liaison : cote théorique facultative, dessinée dans un cadre, hors calcul. « Cotes parallèles à l'axe » : une flèche oblique donne sa projection sur l'axe, sans angle. « À dessiner » : choisir une ligne du tableau sans flèche, puis tirer sa flèche sur le plan. Double-clic sur une cote : la modifier (la flèche se déplace) ; outil Cotation (C) : coter deux points." }));
 
       const dialogueImage = h("dialog", { class: "libre-dialogue", "aria-labelledby": "libre-dialogue-titre" },
         h("p", { id: "libre-dialogue-titre", class: "libre-dialogue-titre", texte: "Ce plan contient déjà des maillons dessinés. Que faire avec la nouvelle image ?" }),
@@ -2279,7 +2376,7 @@
 
       desactiver() {
         if (!actif && !(ui && !ui.zone.hidden)) return;
-        chaine = null; annulerGeste(); annulerEtalonnage(); fermerEdition(false);
+        chaine = null; annulerGeste(); annulerEtalonnage(); fermerEdition(false); fermerLongueur();
         if (minuteurHistorique) { clearTimeout(minuteurHistorique); minuteurHistorique = 0; memoriser(); } // pas écrit au clavier en attente : enregistré avant de quitter
         actif = false;
         if (ui) ui.zone.hidden = true;

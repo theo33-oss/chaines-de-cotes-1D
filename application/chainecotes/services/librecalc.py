@@ -212,6 +212,43 @@ def pointPourCote(depart, arrivee, s, u, valeurMm, parallele=False):
     return [propre(depart[0] + nx / s), propre(depart[1] - ny / s)]
 
 
+def pointALongueur(depart, visee, s, u, longueurMm, parallele=False):
+    """Arrivée (pixels image) d'une flèche partie de `depart`, vers `visee`, dont la cote vaut longueurMm (mm).
+
+    parallele : la cote est la projection sur l'axe u (la flèche est plus longue) ; perpendiculaire, longueurMm reste sa longueur.
+    None : échelle absente, longueur <= 0 ou non finie, points invalides, visée sur le départ.
+    """
+    if not point(depart) or not point(visee):
+        return None
+    if not (fini(s) and s > 0) or not fini(longueurMm) or longueurMm <= 0:
+        return None
+    dx, dy = visee[0] - depart[0], visee[1] - depart[1]
+    n = math.hypot(dx, dy)
+    if not n > 1e-9:
+        return None
+    d = longueurMm / s
+    if parallele:
+        axe = u if _liste(u) and len(u) >= 2 and fini(u[0]) and fini(u[1]) else [1, 0]
+        cos = abs(dx * axe[0] - dy * axe[1]) / n
+        if cos >= 0.01:  # en dessous (plus de 89,4°) : liaison, pas de projection à viser
+            d /= cos
+    return [propre(depart[0] + (dx / n) * d), propre(depart[1] + (dy / n) * d)]
+
+
+def elementsDansRectangle(points, fleches, jeu, a, b):
+    """Ce qui est entièrement dans le rectangle de coins a et b : ids des points, rangs des flèches, jeu (booléen)."""
+    if not point(a) or not point(b):
+        return {"points": [], "fleches": [], "jeu": False}
+    x1, x2 = sorted((a[0], b[0]))
+    y1, y2 = sorted((a[1], b[1]))
+    ids = [p["id"] for p in (points if _liste(points) else []) if p and x1 <= p["x"] <= x2 and y1 <= p["y"] <= y2]
+    dedans = set(ids)
+
+    def tient(f):
+        return bool(f) and f["de"] in dedans and f["vers"] in dedans
+    return {"points": ids, "fleches": [i for i, f in enumerate(fleches if _liste(fleches) else []) if tient(f)], "jeu": tient(jeu)}
+
+
 def geometrieCote(p1, p2, decalage, options=None):
     """Dessin d'une cote de dessin technique pour la flèche p1 -> p2 (pixels image, y vers le bas).
 

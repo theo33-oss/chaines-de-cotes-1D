@@ -114,6 +114,16 @@ def _cas():
           ("pointPourCote", [[300, 100], [200, 100], 1, [1, 0], 150, True]), ("pointPourCote", [[50, 300], [70, 200], 2, [0, 1], 300, True]),
           ("pointPourCote", [[0, 0], [0, 0], 1, [1, 0], 10, False]), ("pointPourCote", [[0, 0], [100, 0], None, [1, 0], 10, True]),
           ("pointPourCote", [[0, 0], [100, 0], 1, [1, 0], "@Inf", True]), ("pointPourCote", [[0, 0], [100, 0], 1, [1, 0], -3, True])]
+    # longueur au clavier et sélection au rectangle
+    c += [("pointALongueur", [[100, 200], [130, 160], 0.5, [1, 0], 40, p]) for p in (True, False)]
+    c += [("pointALongueur", a) for a in ([[50, 50], [50, 10], 2, [1, 0], 30, True], [[50, 50], [10, 90], 1, [0, 1], 12.5, True],
+                                           [[0, 0], [0, 0], 1, [1, 0], 10, False], [[0, 0], [1, 0], None, [1, 0], 10, False],
+                                           [[0, 0], [1, 0], 1, [1, 0], 0, False], [[0, 0], [1, 0], 1, [1, 0], "@NaN", False],
+                                           [None, [1, 0], 1, [1, 0], 5, False], [[0, 0], [3, 4], 1, "x", 9, True])]
+    fr = [{"de": "P1", "vers": "P2"}, {"de": "P2", "vers": "P3"}]
+    c += [("elementsDansRectangle", [PTS, fr, {"de": "P1", "vers": "P3"}, a, b])
+          for a, b in (([0, 0], [400, 400]), ([300, 100], [100, 100]), ([150, 0], [400, 400]), ([0, 0], [1, 1]))]
+    c += [("elementsDansRectangle", [None, None, None, [0, 0], [1, 1]]), ("elementsDansRectangle", [PTS, fr, None, None, [1, 1]])]
     # géométrie de cote
     c += [("geometrieCote", [[100, 200], [300, 200], 24, {"ecart": 3, "depassement": 5}]), ("geometrieCote", [[300, 200], [100, 200], -24, {"boite": [40, 18]}]),
           ("geometrieCote", [[50, 50], [50, 250], 20, {"boite": [40, 18], "espace": 2}]), ("geometrieCote", [[0, 100], [100, 0], 10, {"ecart": 2, "depassement": 4, "boite": [30, 12]}]),

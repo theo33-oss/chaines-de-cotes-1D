@@ -21,9 +21,11 @@ from PySide6.QtWidgets import (
     QGraphicsLineItem,
     QGraphicsPathItem,
     QGraphicsPolygonItem,
+    QGraphicsRectItem,
     QGraphicsScene,
     QGraphicsView,
     QInputDialog,
+    QLineEdit,
     QPushButton,
 )
 
@@ -41,10 +43,11 @@ OUTILS = {"maillon": "Maillon", "jeu": "Jeu", "etalonner": "Étalonner", "select
 TOUCHES_OUTILS = {Qt.Key.Key_D: "maillon", Qt.Key.Key_J: "jeu", Qt.Key.Key_E: "etalonner", Qt.Key.Key_V: "selection"}
 AIDE_OUTILS = {
     "maillon": "Maillon : cliquez le départ puis l'arrivée de chaque flèche (l'arrivée devient le départ suivant). "
-               "Maj : suivre l'axe. Échap, clic droit ou double-clic : terminer la chaîne.",
+               "Plan étalonné : taper la longueur puis Entrée. Maj : suivre l'axe. Échap, clic droit ou double-clic : terminer la chaîne.",
     "jeu": "Jeu : cliquez le départ puis l'arrivée de la flèche du jeu (ou glissez d'un point à l'autre). Échap : annuler.",
     "etalonner": "Étalonner : cliquez deux points dont vous connaissez la distance réelle. Échap : annuler.",
-    "selection": "Sélection : cliquez un point ou une flèche ; glissez un point pour le déplacer ; Ctrl + clic : en ajouter ou en retirer ; Suppr : supprimer la sélection ; "
+    "selection": "Sélection : cliquez un point ou une flèche ; glissez un point pour le déplacer ; Ctrl + clic : en ajouter ou en retirer ; "
+                 "Maj ou Ctrl + glisser sur le fond : rectangle ; Suppr : supprimer la sélection ; "
                  "double-clic sur une cote ou un angle : le modifier.",
 }
 CLAIR = {"page": "#F6F4FA", "feuille": "#FFFFFF", "grille": "#E2DDF1", "encre": "#2A1B4A", "point": "#3D246C", "plus": "#17692F",
@@ -95,6 +98,27 @@ class _Etiquette(QGraphicsItem):
         painter.drawText(self._rect, Qt.AlignmentFlag.AlignCenter, self.texte)
 
 
+class _ChampLongueur(QLineEdit):
+    """Longueur tapée pendant le tracé clic-clic. Aucune touche ne remonte à la vue : « 0 », « D » ou Suppr restent dans le champ."""
+
+    valide = Signal(object)  # modificateurs au moment d'Entrée
+    annule = Signal()
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.valide.emit(event.modifiers())
+        elif event.key() == Qt.Key.Key_Escape:
+            self.annule.emit()
+        else:
+            super().keyPressEvent(event)
+        event.accept()
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        if event.reason() not in (Qt.FocusReason.PopupFocusReason, Qt.FocusReason.ActiveWindowFocusReason):
+            self.annule.emit()
+
+
 class VuePlan(QGraphicsView):
     """Plan du mode Libre : `modele` (ModeleLibre) donne les points et flèches ; `recharger()` relit le modèle."""
 
@@ -115,6 +139,7 @@ class VuePlan(QGraphicsView):
         self.proposeEtalon = False  # plan non étalonné après un maillon tracé : la page montre la bannière « Étalonner »
         self._etalon1: list | None = None
         self._geste: dict | None = None
+        self.champLongueur: _ChampLongueur | None = None  # longueur en cours de saisie pendant le tracé
         self._curseur: QPointF | None = None
         self._apercu: list[QGraphicsItem] = []
         self._zones: list[tuple] = []
@@ -153,6 +178,7 @@ class VuePlan(QGraphicsView):
 
     def definirModele(self, modele: ModeleLibre | None) -> None:
         """Nouveau modèle (autre étude) : la vue est ajustée au plan."""
+        self._fermerLongueur()
         self.modele = modele
         self.chaine = self.selection = self._etalon1 = self._geste = None
         self.proposeEtalon = False
@@ -247,6 +273,8 @@ class VuePlan(QGraphicsView):
         self._zoomCotes = 0.0
         self._definirScene()
         m = self.modele
+        if self.champLongueur is not None and (m is None or not self.chaine or m.pointPar(self.chaine) is None):
+            self._fermerLongueur()
         if self.elements:
             self.elements = [e for e in self.elements if m is not None and self._elementValide(m, e)]
         if m is not None:
@@ -463,6 +491,7 @@ class VuePlan(QGraphicsView):
         self.outil = nom
         self.chaine = None
         self._geste = None
+        self._fermerLongueur()
         self._effacerApercu()
         self.changement.emit()
         self.statut.emit(AIDE_OUTILS[nom])
@@ -588,6 +617,75 @@ class VuePlan(QGraphicsView):
             v = C.aimanter(p, None, m.points, self._options(mods, False))
             self._tracerApercu({"x": self._etalon1[0], "y": self._etalon1[1]}, v)
 
+    # ----- longueur au clavier pendant le tracé -----
+
+    def _ouvrirLongueur(self, premier: str) -> None:
+        if not self.modele.echelle:
+            self.statut.emit("Plan non étalonné : étalonnez-le (E) avant de saisir une longueur au clavier.")
+            return
+        champ = _ChampLongueur(self.viewport())
+        champ.setFixedWidth(104)
+        champ.setText(premier)
+        champ.setAccessibleName("Longueur du maillon, en mm")
+        champ.valide.connect(self._validerLongueur)
+        champ.annule.connect(self._annulerLongueur)
+        self.champLongueur = champ
+        self._placerLongueur()
+        champ.show()
+        champ.setFocus()
+        self.statut.emit("Longueur en mm (virgule acceptée) : visez la direction puis Entrée ; Échap : annuler.")
+
+    def _placerLongueur(self) -> None:
+        """Le champ suit le pointeur (ou le point de départ), sans passer dessous ni sortir de la vue."""
+        champ = self.champLongueur
+        if champ is None:
+            return
+        if self._curseur is not None:
+            p = self._curseur.toPoint()
+        else:
+            dep = self.modele.pointPar(self.chaine)
+            p = self.mapFromScene(QPointF(dep["x"], dep["y"]))
+        v = self.viewport()
+        champ.move(max(0, min(p.x() + 14, v.width() - champ.width())), max(0, min(p.y() + 14, v.height() - champ.height())))
+
+    def _fermerLongueur(self) -> None:
+        champ, self.champLongueur = self.champLongueur, None
+        if champ is not None:
+            champ.hide()
+            champ.deleteLater()
+
+    def _annulerLongueur(self) -> None:
+        if self.champLongueur is None:
+            return
+        self._fermerLongueur()
+        self.setFocus()
+        self.statut.emit("Saisie de la longueur annulée.")
+
+    def _validerLongueur(self, mods) -> None:
+        champ, m = self.champLongueur, self.modele
+        dep = m.pointPar(self.chaine) if champ is not None and self.chaine else None
+        if dep is None:
+            self._fermerLongueur()
+            return
+        try:
+            longueur = float(champ.text().strip().replace(",", "."))
+        except ValueError:
+            self.statut.emit("Longueur invalide : saisissez un nombre positif en mm.")
+            return
+        if self._curseur is None:
+            self.statut.emit("Aucune direction visée : placez le pointeur sur le plan.")
+            return
+        autres = [q for q in m.points if q["id"] != dep["id"]]
+        v = C.aimanter(self._scene(self._curseur), [dep["x"], dep["y"]], autres, self._options(mods))
+        try:
+            versId = m.arriveeALongueur(dep["id"], (v["x"], v["y"]), longueur)
+        except ValueError as e:
+            self.statut.emit(str(e))
+            return
+        self._fermerLongueur()
+        self.setFocus()
+        self._finirMaillon(dep["id"], versId, True, longueur)
+
     # ----- clavier -----
 
     def keyPressEvent(self, event) -> None:
@@ -598,7 +696,9 @@ class VuePlan(QGraphicsView):
         if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):
             super().keyPressEvent(event)
             return
-        if cle == Qt.Key.Key_Escape:
+        if self.chaine and self.outil == "maillon" and event.text() and event.text() in "0123456789.,":
+            self._ouvrirLongueur(event.text())  # avant « 0 : ajuster »
+        elif cle == Qt.Key.Key_Escape:
             self._echap()
         elif cle in TOUCHES_OUTILS:
             self.setOutil(TOUCHES_OUTILS[cle])
@@ -631,6 +731,7 @@ class VuePlan(QGraphicsView):
             self._choisir(None)
 
     def terminerChaine(self) -> None:
+        self._fermerLongueur()
         if not self.chaine:
             return
         self.chaine = None
@@ -675,6 +776,7 @@ class VuePlan(QGraphicsView):
 
     def mousePressEvent(self, event) -> None:
         b = event.button()
+        self._fermerLongueur()
         self.setFocus()
         if b == Qt.MouseButton.RightButton:
             event.accept()
@@ -687,7 +789,9 @@ class VuePlan(QGraphicsView):
         p = self._scene(event.position())
         self._geste = {"bouton": b, "pos0": event.position(), "dernier": event.position(), "p0": p, "bouge": False,
                        "cible": self.cibleA(p) if b == Qt.MouseButton.LeftButton else None,
-                       "type": "vue" if b == Qt.MouseButton.MiddleButton else None, "viseur": None}
+                       "type": "vue" if b == Qt.MouseButton.MiddleButton else None, "viseur": None,
+                       "multiple": bool(event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier
+                                                             | Qt.KeyboardModifier.ShiftModifier))}
         if b == Qt.MouseButton.MiddleButton:
             self._geste["bouge"] = True
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
@@ -700,12 +804,15 @@ class VuePlan(QGraphicsView):
         elif c and c[0] == "point" and self.outil == "selection":
             g["type"], g["id"] = "deplace", c[1]
             self.selection = ("point", c[1])
+        elif c is None and self.outil == "selection" and g["multiple"]:
+            g["type"] = "rectangle"
         else:
             g["type"] = "vue"
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
 
     def mouseMoveEvent(self, event) -> None:
         self._curseur = event.position()
+        self._placerLongueur()
         g = self._geste
         if g is None:
             if self.modele is not None and (self.chaine or self._etalon1):
@@ -734,6 +841,8 @@ class VuePlan(QGraphicsView):
                 self._geste = None
                 return
             self.recharger()
+        elif g["type"] == "rectangle":
+            self._tracerRectangle(g["p0"], self._scene(event.position()))
         elif g["type"] == "vue":
             d = event.position() - g["dernier"]
             g["dernier"] = event.position()
@@ -754,11 +863,40 @@ class VuePlan(QGraphicsView):
             self._clic(g, event.modifiers())
         elif g["type"] == "tirage":
             self._finirTirage(g, event.modifiers())
+        elif g["type"] == "rectangle":
+            self._selectionnerRectangle(g["p0"], self._scene(event.position()))
         elif g["type"] == "deplace":
             p = self.modele.pointPar(g["id"])
             if p is not None:
                 self.modele.deplacerPoint(g["id"], p["x"], p["y"], True)
                 self._modifie(f"Point {self.nom(g['id'])} déplacé.")
+
+    def _tracerRectangle(self, a, b) -> None:
+        self._effacerApercu()
+        item = QGraphicsRectItem(QRectF(QPointF(*a), QPointF(*b)).normalized())
+        teinte = couleurs()["point"]
+        item.setPen(self._plume(teinte, 1.5, Qt.PenStyle.DashLine))
+        fond = QColor(teinte)
+        fond.setAlpha(30)
+        item.setBrush(QBrush(fond))
+        self._ajouter(item, 40)
+        self._apercu = [item]
+
+    def _selectionnerRectangle(self, a, b) -> None:
+        """Ajoute à la sélection les points, flèches et jeu entièrement dans le rectangle."""
+        m = self.modele
+        self._effacerApercu()
+        r = C.elementsDansRectangle(m.points, m.fleches, m.jeu, a, b)
+        dedans = [("point", i) for i in r["points"]] + [("fleche", m.fleches[i]) for i in r["fleches"]]
+        dedans += [("jeu", None)] if r["jeu"] else []
+        if not dedans:
+            self.statut.emit("Rien n'est entièrement dans le rectangle.")
+            return
+        for e in dedans:
+            if not any(e[0] == g and (e[1] is x if g == "fleche" else e[1] == x) for g, x in self.elements):
+                self.elements = self.elements + [e]
+        self.recharger()
+        self.statut.emit(f"{len(self.elements)} élément(s) sélectionné(s) (Suppr : les supprimer).")
 
     def mouseDoubleClickEvent(self, event) -> None:
         event.accept()
@@ -836,8 +974,8 @@ class VuePlan(QGraphicsView):
         self.selection = ("jeu", None)
         self._modifie(f"Jeu tracé de {self.nom(deId)} vers {self.nom(versId)}. {self.modele.avertissementJeu()}".rstrip())
 
-    def _finirMaillon(self, deId: str, versId: str, enChaine: bool) -> None:
-        f = self.modele.finirMaillon(deId, versId)
+    def _finirMaillon(self, deId: str, versId: str, enChaine: bool, saisie: float | None = None) -> None:
+        f = self.modele.finirMaillon(deId, versId, saisie)
         if f is None:
             self.recharger()
             self.modifie.emit()

@@ -781,3 +781,21 @@ def test_avertissement_jeu_du_tableau_et_jeu_dessine():
     assert node(f"return l.avertissementSomme({t}, null, 0.06, 0);") == ""  # plan non étalonné : pas de jeu dessiné
     # cote non parallèle : seule sa projection compte (40 mm à 60° = 20 mm)
     assert node("return l.avertissementSomme([{sens: '+', cote: 40, angle: 60}, {sens: '-', cote: 19}], 1, 0.06, 0);") == ""
+
+
+# ---------- longueur au clavier et sélection au rectangle ----------
+
+def test_point_a_longueur():
+    r = node("""return [l.pointALongueur([100, 100], [130, 60], 0.5, [1, 0], 25, false),
+        l.pointALongueur([100, 100], [130, 60], 0.5, [1, 0], 30, true), l.pointALongueur([100, 100], [100, 100], 1, [1, 0], 10, false),
+        l.pointALongueur([100, 100], [130, 60], null, [1, 0], 10, false)];""")
+    assert r[0] == pytest.approx([130, 60])  # 25 mm à 0,5 mm/px : 50 px dans la direction visée
+    assert r[1] == pytest.approx([160, 20])  # cote parallèle à l'axe : la projection vaut 30 mm (60 px)
+    assert r[2] is None and r[3] is None
+
+
+def test_elements_dans_rectangle():
+    r = node("""const p = [{id: "P1", x: 10, y: 10}, {id: "P2", x: 90, y: 10}, {id: "P3", x: 200, y: 10}];
+        const f = [{de: "P1", vers: "P2"}, {de: "P2", vers: "P3"}];
+        return l.elementsDansRectangle(p, f, {de: "P1", vers: "P3"}, [100, 50], [0, 0]);""")
+    assert r == {"points": ["P1", "P2"], "fleches": [0], "jeu": False}

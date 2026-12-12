@@ -460,3 +460,21 @@ def test_cotes_a_saisir_sans_etalonnage():
     assert mod.cotesASaisir() == ["Départ"]
     mod.etalonner([0, 0], [100, 0], 10.0)
     assert mod.cotesASaisir() == []
+
+
+def test_longueur_saisie_ecrite_telle_quelle():
+    p = _probleme()
+    p["maillons"] = []
+    p["plan"] = {"axe": "h", "echelle": 0.25, "points": [], "fleches": []}
+    m = ModeleLibre(p)
+    a = m.creerPoint(100, 300)
+    vers = m.arriveeALongueur(a["id"], (500, 300), 40.03)
+    f = m.finirMaillon(a["id"], vers, 40.03)
+    assert m.ligneDe(f)["cote"] == 40.03 and not m.estMesuree(f)  # ni arrondie au pas, ni « ≈ »
+    assert m.pointPar(vers)["x"] == pytest.approx(260.12)
+    assert m.arriveeALongueur(a["id"], (500, 300), 40.03) == vers  # point déjà là : repris, pas doublé
+    with pytest.raises(ValueError, match="sortirait"):
+        m.arriveeALongueur(a["id"], (500, 300), 1e6)
+    p["plan"].pop("echelle")
+    with pytest.raises(ValueError, match="étalonné"):
+        ModeleLibre(p).arriveeALongueur(a["id"], (500, 300), 10)
