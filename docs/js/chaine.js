@@ -909,10 +909,15 @@
 
   // ---------- aperçu en direct ----------
 
-  let minuterie = null;
+  // Deux minuteries : le dessin (schéma et verdict) suit vite la saisie ; le reste (historique « Annuler », résultat
+  // « ancien », résumés) attend la vraie pause. « dessine » : l'état au dernier dessin demandé.
+  let minuterie = null, minuterieDessin = null, dessine = null;
+  const etatDessin = () => JSON.stringify(lireCommun()) + $("representation").checked + vue.active();
   function apercuDiffere() {
+    clearTimeout(minuterieDessin);
     clearTimeout(minuterie);
-    minuterie = setTimeout(apercu, 350);
+    minuterieDessin = setTimeout(lancerApercu, 150);
+    minuterie = setTimeout(() => (etatDessin() === dessine ? suivre() : apercu()), 350);
   }
 
   // ---------- vue « Libre » : repères des lignes du tableau et plan (js/libre.js) ----------
@@ -1199,12 +1204,16 @@
   // Rend la promesse de l'aperçu en cours.
   let apercuEnCours = null, apercuARefaire = false;
   function apercu() {
+    clearTimeout(minuterieDessin); // le dessin est demandé tout de suite
+    suivre();
+    return lancerApercu();
+  }
+  function suivre() { // tout ce qui suit l'étude, sans le dessin
     memoriser();
     vue.suivre(); // la vue « Pièces » se raccorde à l'étude (exemple, fichier, « Annuler »)
     if (libre) libre.suivre(); // la vue « Libre » aussi : lignes ajoutées, retirées ou changées dans le tableau
     document.dispatchEvent(new Event("etudechange")); // le dossier de validation déjà généré se signale comme ancien
     majResumes();
-    return lancerApercu();
   }
   function lancerApercu() { // l'étude n'a pas changé (bouton « Schéma lisible ») : seul le dessin est redemandé
     if (apercuEnCours) {
@@ -1213,13 +1222,14 @@
     }
     apercuEnCours = apercuCalcul().catch((e) => console.error("Aperçu :", e)).finally(() => {
       apercuEnCours = null;
-      if (apercuARefaire) { apercuARefaire = false; apercu(); }
+      if (apercuARefaire) { apercuARefaire = false; lancerApercu(); }
     });
     return apercuEnCours;
   }
 
   async function apercuCalcul() {
     const c = lireCommun(), deux = c.condition2 !== undefined;
+    dessine = etatDessin();
     $("apercu-cf2").hidden = !deux;
     $("apercu-cf1-titre").hidden = !deux;
     $("apercu-cf1-titre").textContent = "CF1 : " + (c.condition.nom || "sans nom");
@@ -1245,15 +1255,37 @@
 
   // ---------- résultats ----------
 
-  function figures(panneau, liste) {
-    for (const [i, f] of liste.entries()) {
-      const d = document.createElement("div");
-      d.className = "figure";
-      d.dataset.cle = `${panneau.getAttribute("aria-labelledby")}-${i}`; // hauteur gardée par onglet et par rang
-      panneau.append(d);
-      App.tracer(d, f.fig);
-      panneau.append(App.legende(f.legende));
-    }
+  // Les figures d'un onglet ne sont demandées au pont qu'à sa première ouverture, avec le texte du calcul affiché, puis
+  // gardées dans r.figures (la promesse tant qu'elle n'est pas arrivée, la liste ensuite).
+  const ONGLETS_FIGURES = ["statistiques", "graphiques", "sensibilite"];
+  function chargerFigures(r, onglet) {
+    return (r.figures[onglet] ||= pont.figures(r.texte, onglet).then((t) => {
+      const s = JSON.parse(t);
+      if (s.erreur) throw new Error(s.erreur);
+      return (r.figures[onglet] = s.figures);
+    }).catch((e) => { delete r.figures[onglet]; throw e; }));
+  }
+
+  function figures(panneau, r, onglet) {
+    const repere = document.createComment("figures"); // leur place, avant ce que l'onglet ajoute après elles
+    panneau.append(repere);
+    const poser = (liste) => {
+      if (repere.parentNode !== panneau) return; // un autre onglet ou un autre calcul a été affiché entre-temps
+      for (const [i, f] of liste.entries()) {
+        const d = document.createElement("div");
+        d.className = "figure";
+        d.dataset.cle = `${panneau.getAttribute("aria-labelledby")}-${i}`; // hauteur gardée par onglet et par rang
+        repere.before(d);
+        App.tracer(d, f.fig);
+        repere.before(App.legende(f.legende));
+      }
+    };
+    if (Array.isArray(r.figures[onglet])) return poser(r.figures[onglet]);
+    chargerFigures(r, onglet).then(poser, (e) => {
+      const m = document.createElement("p");
+      App.message(m, "erreur", "Graphiques indisponibles : " + e.message);
+      if (repere.parentNode === panneau) repere.before(m);
+    });
   }
 
   function onglets(r) {
@@ -1287,16 +1319,16 @@
               + "environ √n fois plus larges que la répartition égale au pire des cas, à condition que chaque cote soit produite "
               + "avec cette inertie. Ordres de grandeur pour discuter d'une cotation, pas une cotation."));
           } else p.append(App.legende(st.inertiel.info));
-          figures(p, r.figuresStatistiques);
+          figures(p, r, "statistiques");
         },
       },
-      { id: "graphiques", titre: "Graphiques", rendu: (p) => figures(p, r.figuresGraphiques) },
+      { id: "graphiques", titre: "Graphiques", rendu: (p) => figures(p, r, "graphiques") },
       {
         id: "sensibilite", titre: "Sensibilité",
         rendu(p) {
           p.append(App.legende("L'indice de Sobol d'un maillon est la part de la variance du jeu qu'il explique (somme = 100 %). "
             + "Resserrer la tolérance du maillon au plus fort indice est le levier le plus efficace."));
-          figures(p, [r.sensibilite.figure]);
+          figures(p, r, "sensibilite");
           if (r.sensibilite.table) {
             p.append(App.tableau(r.sensibilite.table), App.legende(
               "Colonnes « si resserré » : un seul maillon est ramené à 50 % de son IT, les autres gardent leur tolérance ; moyenne du procédé et limites inchangées."));
@@ -1477,12 +1509,17 @@
     majBoutonsCalcul();
     App.message($("erreur"), "erreur", "");
     try {
-      const r = JSON.parse(await pont.calculer(JSON.stringify(probleme)));
+      const texte = JSON.stringify(probleme);
+      const r = JSON.parse(await pont.calculer(texte));
       if (mien !== jetonCalcul) return; // un calcul plus récent a été demandé : sa réponse seule s'affiche
       if (r.erreur) {
         $("resultats").hidden = true;
         App.message($("erreur"), "erreur", r.erreur);
       } else {
+        Object.assign(r, { texte, figures: {} });
+        // onglet à figures resté ouvert : elles arrivent avec le verdict, sans panneau vide entre les deux
+        if (ONGLETS_FIGURES.includes(ongletActif)) await chargerFigures(r, ongletActif).catch(() => {});
+        if (mien !== jetonCalcul) return;
         afficherResultats(r, { instantane: JSON.stringify(commun), deux: commun.condition2 !== undefined, k, nom: probleme.condition.nom });
         apparaitre();
         proposerRecentrage(mien, { commun, k, probleme, lignes, autreLignes });
@@ -2065,7 +2102,8 @@
       try { localStorage.setItem(CLE_ECHELLE, echelle ? "1" : "0"); } catch (e) { /* sans mémoire */ }
       lancerApercu();
     });
-    $("page-analyser").addEventListener("change", apercuDiffere);
+    // « change » à la sortie d'un champ dont la saisie est déjà dessinée : ignoré
+    $("page-analyser").addEventListener("change", () => { if (etatDessin() !== dessine) apercuDiffere(); });
     // collage de cellules d'un tableur dans le tableau des maillons
     $("maillons").addEventListener("paste", async (e) => {
       const texte = e.clipboardData.getData("text");

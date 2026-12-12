@@ -20,8 +20,9 @@ for e in exemples:
     assert ap["erreur"] is None and ap["fig"]["layout"]["annotations"], (e["id"], ap["erreur"])  # flèches : annotations
     r = json.loads(pont.calculer(p))
     assert "erreur" not in r, (e["id"], r)
-    assert r["resultats"]["verdicts"]["lignes"] and r["explications"] and r["sensibilite"]["figure"]
-    assert len(r["figuresStatistiques"]) == 3 and r["figuresGraphiques"]
+    assert r["resultats"]["verdicts"]["lignes"] and r["explications"]
+    nombres = {o: len(json.loads(pont.figures(p, o))["figures"]) for o in ("statistiques", "graphiques", "sensibilite")}
+    assert nombres["statistiques"] == 3 and nombres["graphiques"] and nombres["sensibilite"] == 1
     # aller-retour fichier : ce que la page enregistre doit se rouvrir à l'identique
     s = json.loads(pont.sauver(p))
     o = json.loads(pont.ouvrir(s["contenu"]))

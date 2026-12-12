@@ -262,8 +262,29 @@ def _traduireArithmetique(f):
     return enveloppe
 
 
+# Parties du gabarit Plotly (mise en page) que les figures du site, faites de barres et de courbes, peuvent utiliser.
+_GABARIT = ("annotationdefaults", "autotypenumbers", "colorway", "font", "hoverlabel", "hovermode", "paper_bgcolor",
+            "plot_bgcolor", "shapedefaults", "title", "xaxis", "yaxis")
+
+
+def _figJson(fig) -> dict:
+    """Figure Plotly en dict pour la page, avec un gabarit réduit à ce qui sert (le complet pèse 7 Ko par figure).
+
+    Gardés : les réglages de mise en page de _GABARIT et ceux des seuls types de tracés présents : même rendu.
+    """
+    f = json.loads(fig.to_json())
+    gabarit = f["layout"].get("template")
+    if gabarit:
+        types = {t.get("type", "scatter") for t in f["data"]}
+        f["layout"]["template"] = {
+            "data": {k: v for k, v in gabarit.get("data", {}).items() if k in types},
+            "layout": {k: v for k, v in gabarit.get("layout", {}).items() if k in _GABARIT},
+        }
+    return f
+
+
 def _figure(ident: str, titre: str, fig, legende: str) -> dict:
-    return {"id": ident, "titre": titre, "legende": legende, "fig": json.loads(fig.to_json())}
+    return {"id": ident, "titre": titre, "legende": legende, "fig": _figJson(fig)}
 
 
 def _table(entetes: list[str], lignes: list[list], classes: list[str] | None = None) -> dict:
@@ -297,7 +318,7 @@ def apercu(texte: str, echelle: bool = True) -> str:
 def _apercuRefuse(message: str) -> str:
     """Aperçu d'une saisie refusée (nombre trop grand, erreur arithmétique) : schéma vide et message, sans calcul."""
     fig, legende = figureSchema({"condition": {}, "reglages": {}, "maillons": []}, {"erreur": message})
-    return json.dumps({"fig": json.loads(fig.to_json()), "legende": legende, "erreur": message, "pireCas": None, "statistique": None, "partsVariance": None, "controles": []})
+    return json.dumps({"fig": _figJson(fig), "legende": legende, "erreur": message, "pireCas": None, "statistique": None, "partsVariance": None, "controles": []})
 
 
 def _apercu(probleme: dict, echelle: bool = True) -> str:
@@ -325,7 +346,7 @@ def _apercu(probleme: dict, echelle: bool = True) -> str:
         parts = [round(x["partVariance"], 4) for x in contributions(res)]  # % de la variance du jeu, dans l'ordre des maillons
     return json.dumps(
         {
-            "fig": json.loads(fig.to_json()),
+            "fig": _figJson(fig),
             "legende": legende,
             "erreur": ap.get("erreur"),
             "pireCas": pire,
@@ -450,10 +471,9 @@ def _statistiques(bundle: dict) -> dict:
 
 
 def _sensibilite(bundle: dict) -> dict:
-    """Indices de Sobol (figure et tableau) et gain si un seul maillon est resserré à 50 % de son IT."""
+    """Indices de Sobol (tableau) et gain si un seul maillon est resserré à 50 % de son IT ; figure : voir figures()."""
     res = bundle["res"]
-    fig, legende = graphiques.figureSensibilite(bundle)
-    sortie = {"figure": _figure("sensibilite", "Sensibilité", fig, legende), "table": None}
+    sortie = {"table": None}
     if res["CF_sigma"] > 0:
         indices, gains = indicesSensibilite(res), gainSiResserre(res, 0.5)
         sortie["table"] = _table(
@@ -535,10 +555,10 @@ def _decision(bundle: dict, conclusion: dict) -> dict:
 
 @_traduireArithmetique
 def calculer(texte: str) -> str:
-    """Calcul complet d'un problème (JSON) : verdict, conseil, tableaux, figures Plotly (JSON), explications.
+    """Calcul complet d'un problème (JSON) : verdict, conseil, tableaux, explications. Les figures : voir figures().
 
     Sortie JSON : {"erreur": message} si la saisie est invalide, sinon niveau, titre, conseil, details,
-    avertissements, resultats, statistiques, figuresStatistiques, figuresGraphiques, sensibilite, explications.
+    avertissements, resultats, statistiques, sensibilite, explications.
     """
     try:
         probleme = _nettoyer(json.loads(texte))
@@ -548,19 +568,6 @@ def calculer(texte: str) -> str:
         bundle = calculerChaine(probleme, n=N_TIRAGES)
         _dernier.update(cle=texte, bundle=bundle)
         conclusion = conclusionEtude(bundle)
-        graphiquesVoulus = [
-            ("comparaison", "Comparaison des méthodes", graphiques.figureComparaison),
-            ("pareto", "Pareto", graphiques.figurePareto),
-        ]
-        if bundle["res"]["thermique_actif"]:
-            graphiquesVoulus.append(("thermique", "Effet thermique", graphiques.figureEffetThermique))
-        if bundle["jeuT"] is not None:
-            graphiquesVoulus.append(("temperature", "Jeu selon la température", graphiques.figureJeuTemperature))
-        statistiquesVoulues = [
-            ("montecarlo", "Monte-Carlo", graphiques.figureMonteCarlo),
-            ("distribution", "Distribution", graphiques.figureDistribution),
-            ("risque", "Risque selon le Cp", graphiques.figureRisqueCp),
-        ]
         return json.dumps(
             {
                 "niveau": conclusion["niveau"],
@@ -572,8 +579,6 @@ def calculer(texte: str) -> str:
                 "decision": _decision(bundle, conclusion),
                 "resultats": _resultats(bundle),
                 "statistiques": _statistiques(bundle),
-                "figuresStatistiques": [_figure(i, t, *f(bundle)) for i, t, f in statistiquesVoulues],
-                "figuresGraphiques": [_figure(i, t, *f(bundle)) for i, t, f in graphiquesVoulus],
                 "sensibilite": _sensibilite(bundle),
                 "explications": [
                     {"titre": s["titre"], "texte": s["texte"], "formules": [texVersHtml(f) for f in s["formules"]]}
@@ -582,6 +587,43 @@ def calculer(texte: str) -> str:
             },
             allow_nan=False,
         )
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+    except (ValueError, TypeError, KeyError) as e:
+        return json.dumps({"erreur": _messageSaisie(e)})
+
+
+def _figuresOnglet(bundle: dict, onglet: str) -> list:
+    """Figures d'un onglet des résultats : (identifiant, titre, fonction qui la dessine)."""
+    if onglet == "statistiques":
+        return [
+            ("montecarlo", "Monte-Carlo", graphiques.figureMonteCarlo),
+            ("distribution", "Distribution", graphiques.figureDistribution),
+            ("risque", "Risque selon le Cp", graphiques.figureRisqueCp),
+        ]
+    if onglet == "sensibilite":
+        return [("sensibilite", "Sensibilité", graphiques.figureSensibilite)]
+    voulues = [
+        ("comparaison", "Comparaison des méthodes", graphiques.figureComparaison),
+        ("pareto", "Pareto", graphiques.figurePareto),
+    ]
+    if bundle["res"]["thermique_actif"]:
+        voulues.append(("thermique", "Effet thermique", graphiques.figureEffetThermique))
+    if bundle["jeuT"] is not None:
+        voulues.append(("temperature", "Jeu selon la température", graphiques.figureJeuTemperature))
+    return voulues
+
+
+@_traduireArithmetique
+def figures(texte: str, onglet: str) -> str:
+    """Figures d'un onglet (« statistiques », « graphiques » ou « sensibilite »), demandées à sa première ouverture.
+
+    Entrée : texte, celui passé à calculer() (son résultat est repris sans refaire le calcul).
+    Sortie JSON : {"figures": [{id, titre, legende, fig}]} ou {"erreur"}.
+    """
+    try:
+        bundle = _bundle(texte)
+        return json.dumps({"figures": [_figure(i, t, *f(bundle)) for i, t, f in _figuresOnglet(bundle, onglet)]}, allow_nan=False)
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
     except (ValueError, TypeError, KeyError) as e:
@@ -604,13 +646,14 @@ def recentrer(texte: str, autre: str = "", correspondance: str = "[]") -> str:
         limites = probleme["condition"]
         if limites.get("jmin") is None or limites.get("jmax") is None:
             return json.dumps({"propositions": []})
+        ap = apercuChaine(probleme)  # verdict bon et Cpk à la cible : rien à proposer, sans chercher de décalage
+        if "erreur" not in ap and ap["verdicts"]["pireCas"]["ok"] and ap["verdicts"]["cpk"] >= CPK_CIBLE:
+            return json.dumps({"propositions": []})
         r = recentrerJeu(probleme, autre=suite)
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
     except (ValueError, TypeError, KeyError, IndexError) as e:
         return json.dumps({"erreur": _messageSaisie(e)})
-    if r["avant"]["pireCasOk"] and r["avant"]["cpk"] >= CPK_CIBLE:
-        return json.dumps({"propositions": []})
     cles = ("indice", "nom", "cote", "nouvelleCote", "delta", "texte")
     return json.dumps(
         {"propositions": [{**{k: p[k] for k in cles}, "degrade": bool(p["autre"] and p["autre"]["degrade"])} for p in r["propositions"]]},
@@ -649,7 +692,7 @@ def cartes() -> str:
 def schemaExemple(identifiant: str) -> str:
     """Schéma d'un exemple (construit à la demande : une figure par carte alourdirait la page)."""
     fig, legende = figureSchema(chargerExemple(identifiant))
-    return json.dumps({"fig": json.loads(fig.to_json()), "legende": legende})
+    return json.dumps({"fig": _figJson(fig), "legende": legende})
 
 
 # ---------- tables ISO 286 ----------
@@ -790,7 +833,7 @@ def ajustement(cote: float, fonction: str, systeme: str, choix: str = "") -> str
                 "jeux": [["Jeu mini", f"{fr(c['jeuMini'], '.4f')} mm"], ["Jeu maxi", f"{fr(c['jeuMaxi'], '.4f')} mm"]],
                 "nature": f"Nature à cette cote : {c['nature']}.",
             },
-            "fig": json.loads(fig.to_json()),
+            "fig": _figJson(fig),
             "legende": legende,
         },
         allow_nan=False,
@@ -1059,7 +1102,7 @@ def arbreAlesage(cote, designation: str) -> str:
             ],
             "ecarts": _table(["Grandeur", f"Alésage {trou}", f"Arbre {tige}"], lignes),
             "avertissement": d["avertissement"],
-            "fig": json.loads(fig.to_json()),
+            "fig": _figJson(fig),
             "legende": legende,
         },
         allow_nan=False,
@@ -1205,7 +1248,7 @@ def rotulageLiaison(texte: str) -> str:
                 "tranche": critere["type"] != "intermediaire",
                 "source": f"Source du critère : {critere['source']}.",
             },
-            "fig": json.loads(fig.to_json()),
+            "fig": _figJson(fig),
             "legende": legende,
         },
         allow_nan=False,
@@ -1886,7 +1929,7 @@ def dilatation(nom: str, tref: float, temperature: float) -> str:
                 ["Allongement relatif ΔL/L", f"{fr(r['alpha'] * (temperature - tref) * 1e6, '.1f')} µm/m"],
             ],
             "messages": messages,
-            "fig": json.loads(fig.to_json()),
+            "fig": _figJson(fig),
             "legende": legende,
         },
         allow_nan=False,
@@ -1975,7 +2018,7 @@ def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglages
         {
             "tenue": bool(sortie["tenue"]), "message": verdict["message"], "niveau": verdict["niveau"],
             "avertissement": verdict["avertissement"], "decalageImportant": bool(sortie["decalageImportant"]),
-            "schema": {"fig": json.loads(schema.to_json()), "legende": legendeSchema},
+            "schema": {"fig": _figJson(schema), "legende": legendeSchema},
             "valeurs": valeurs, "metriquesCout": metriquesCout, "tableau": tableau, "figures": figures,
             "explication": [{"texte": b["texte"], "formules": [texVersHtml(f) for f in b["formules"]]} for b in rep.explicationRepartition(sortie)],
             "procedes": None if pr is None else {
@@ -2035,7 +2078,7 @@ def _tablesComparaison(cmp: dict, nomA: str, nomB: str) -> dict:
         "grandeurs": _table(["Grandeur", "A", "B", "Écart B − A"], [[lib, f(cmp[k]["a"]), f(cmp[k]["b"]), f(cmp[k]["delta"])] for k, lib in libelles.items()]),
         "maillons": _table(["Maillon", "Statut", "IT A (mm)", "IT B (mm)", "Écart (mm)"],
                            [[m["nom"], m["statut"], f(m["itA"]), f(m["itB"]), f(m["delta"])] for m in cmp["maillons"]]),
-        "fig": json.loads(fig.to_json()), "legende": legende,
+        "fig": _figJson(fig), "legende": legende,
     }  # fmt: skip
 
 
@@ -2150,7 +2193,7 @@ def mecaCalculer(texte: str, n: int = 50_000, graine: int = 1, seuil: float = 1.
             "enErreur": [{"nom": x["nom"], "message": x["erreur"]} for x in r["lignes"] if x["erreur"]],
             "tableau": {**_table(list(cols), lignes), "colonneClasse": 1,
                         "classes": [CLASSE_VERDICT.get(x["verdict"], "info") for x in r["lignes"]]},
-            "fig": json.loads(fig.to_json()), "legende": legende, "csv": csv,
+            "fig": _figJson(fig), "legende": legende, "csv": csv,
         },
         allow_nan=False,
     )
@@ -2176,7 +2219,7 @@ def comparerN(texte: str) -> str:
                 probleme = c["probleme"]  # la colonne sera signalée en erreur par le calcul, sans bloquer les autres
             colonnes.append({"nom": c.get("nom", ""), "probleme": probleme})
         r = comparatif.comparerColonnes(colonnes, int(d.get("reference", 0)), int(d.get("n", N_TIRAGES)))
-        r["figures"] = [{**f, "fig": json.loads(f["fig"].to_json())} for f in figuresComparatif(r)]
+        r["figures"] = [{**f, "fig": _figJson(f["fig"])} for f in figuresComparatif(r)]
         r.pop("_bundles", None)
         v = [c["verdict"] for c in r["colonnes"]]
         n = len(v)
@@ -2436,7 +2479,7 @@ def assistant(cotes: str, contacts: str, depart: str = "", arrivee: str = "", no
             "tableau": _table(["Maillon", "Sens", "Cote (mm)", "ISO 286", "ES (mm)", "EI (mm)"],
                               [[m["nom"], "−" if m["sens"] == "-" else "+", fr(m["cote"], "g"), m["iso"] or "", fr(m["es"], "g") if m["es"] is not None else "",
                                 fr(m["ei"], "g") if m["ei"] is not None else ""] for m in chaine["maillons"]]),
-            "fig": json.loads(fig.to_json()), "legende": legende,
+            "fig": _figJson(fig), "legende": legende,
             "maillons": chaine["maillons"], "cotes": chaine["cotes"], "condition": {"nom": nom or "Jeu J", "jmin": jmin, "jmax": jmax},
             "utilisable": not manquants,
         },

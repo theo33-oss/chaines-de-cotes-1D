@@ -66,11 +66,19 @@
     }
   }
 
-  async function apres(p) {
-    pont = p;
-    $("val-relancer").addEventListener("click", verifier);
+  // La vérification fait travailler le moteur : lancée à la première ouverture de la page, pas à sa préparation.
+  let faite = false;
+  async function premiereFois() {
+    if (!pont || faite || $("page-validation").hidden) return;
+    faite = true;
     await verifier();
   }
 
-  App.enregistrerPage({ id: "validation", titre: "Validation et formules", apres });
+  async function apres(p) {
+    pont = p;
+    $("val-relancer").addEventListener("click", verifier);
+    await premiereFois();
+  }
+
+  App.enregistrerPage({ id: "validation", titre: "Validation et formules", apres, afficher: premiereFois });
 })();
