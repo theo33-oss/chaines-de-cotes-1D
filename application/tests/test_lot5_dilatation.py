@@ -76,3 +76,10 @@ def test_note_courbe_generique():
 )
 def test_pas_de_note_courbe_generique(probleme):
     assert not _notes(probleme)
+
+
+def test_alpha_en_cache_rend_une_copie():
+    r = alphaMateriau("Acier C45", 300.0)
+    attendu = dict(r)
+    r["motif"], r["alpha"] = "modifié", 0.0
+    assert alphaMateriau("Acier C45", 300) == attendu

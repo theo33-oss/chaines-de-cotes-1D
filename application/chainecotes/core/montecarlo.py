@@ -48,17 +48,19 @@ def simulerMonteCarlo(res: dict, n: int = N_DEFAUT, graine: int = GRAINE_DEFAUT)
     cmoy, it, a = np.asarray(res["C_moy"]), np.asarray(res["IT"]), np.asarray(res["coef"])
     J = np.zeros(n)
     mesure = np.asarray(res["sigma_reel"], dtype=float)
+    tampon = np.empty(n)  # réutilisé par les maillons normaux : aucun tableau temporaire par tirage
     for i, loi in enumerate(res["loi"]):
-        if not np.isnan(mesure[i]):
-            x = cmoy[i] + mesure[i] * rng.standard_normal(n)
-        elif loi == "triangulaire":
+        if np.isnan(mesure[i]) and loi == "triangulaire":
             h = it[i] / 2
             x = rng.triangular(cmoy[i] - h, cmoy[i], cmoy[i] + h, n) if h > 0 else np.full(n, cmoy[i])
-        elif loi == "uniforme":
+        elif np.isnan(mesure[i]) and loi == "uniforme":
             x = rng.uniform(cmoy[i] - it[i] / 2, cmoy[i] + it[i] / 2, n)
-        else:
-            x = cmoy[i] + it[i] / (2 * k) * rng.standard_normal(n)
-        J += a[i] * x
+        else:  # loi normale : écart type mesuré s'il existe, sinon IT / 2k
+            x = rng.standard_normal(out=tampon)
+            x *= it[i] / (2 * k) if np.isnan(mesure[i]) else mesure[i]
+            x += cmoy[i]
+        x *= a[i]
+        J += x
     J += res["decalage"]
     c = res["condition"]
     hors = (J < c["jmin"] - TOL_COMPARAISON) | (J > c["jmax"] + TOL_COMPARAISON)  # même règle que verdicts

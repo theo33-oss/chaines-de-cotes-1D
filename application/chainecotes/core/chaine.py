@@ -758,11 +758,14 @@ def jeuSelonTemperature(res: dict, temperatures) -> dict:
     Tb = np.asarray(temperatures, dtype=float)
     tref = res["Tref"]
     AL = np.tile(res["alpha"][:, None], (1, len(Tb)))
+    courbes = {}  # α sur tout le balayage : calculé une fois par matériau
     for i, m in enumerate(res["maillons"]):
-        if m["materiau"] and m["materiau"] != PERSONNALISE and not m["alphaSaisi"]:
-            a = alphaMateriau(m["materiau"], Tb, tref)["alpha"]
-            if not np.any(np.isnan(a)):
-                AL[i, :] = a
+        nom = m["materiau"]
+        if nom and nom != PERSONNALISE and not m["alphaSaisi"]:
+            if nom not in courbes:
+                courbes[nom] = alphaMateriau(nom, Tb, tref)["alpha"]
+            if not np.any(np.isnan(courbes[nom])):
+                AL[i, :] = courbes[nom]
     nom, jmin, jmax = [], [], []
     for j, t in enumerate(Tb):
         a = res["proj"] * (1 + AL[:, j] * (t - tref))

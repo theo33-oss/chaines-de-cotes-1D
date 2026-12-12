@@ -189,7 +189,20 @@ def alphaMateriau(nom: str, T, Tref: float = 20.0) -> dict:
     Sortie : dict alpha (1/K, nan si inconnu ou « Personnalise »), horsDomaine (bool, même forme que T),
     motif (texte, rempli seulement si T est un nombre seul hors domaine).
     Si T = Tref : pas de dilatation, alpha = α du tableau (pour l'affichage).
+    Les appels à température unique sont mis en cache (vider _alphaScalaire si les données sont remplacées).
     """
+    if np.ndim(T) == 0:
+        return dict(_alphaScalaire(nom, float(T), float(Tref)))  # copie : le dict en cache reste intact
+    return _calculerAlpha(nom, T, Tref)
+
+
+@functools.lru_cache(maxsize=4096)
+def _alphaScalaire(nom: str, T: float, Tref: float) -> dict:
+    return _calculerAlpha(nom, T, Tref)
+
+
+def _calculerAlpha(nom: str, T, Tref: float) -> dict:
+    """Calcul d'alphaMateriau, sans cache (mêmes entrées et sortie)."""
     scalaire = np.ndim(T) == 0
     Ta = np.atleast_1d(np.asarray(T, dtype=float))
     a = np.full_like(Ta, np.nan)
@@ -203,35 +216,37 @@ def alphaMateriau(nom: str, T, Tref: float = 20.0) -> dict:
     eref = float(deformation(m, Tref))
     a[~proche] = (deformation(m, Ta[~proche]) - eref) / dT[~proche]
     a[proche] = m["alpha"]
-    raisons = []
-    C = m["courbe"]
-    for i, t in enumerate(Ta):
-        r = []
-        if t < m["tmin"]:
-            r.append(f"sous T min d'emploi ({fr(m['tmin'], 'g')} °C)")
-        if t > m["tmax"]:
-            r.append(f"au-dessus de T max d'emploi ({fr(m['tmax'], 'g')} °C)")
-        if m["zmin"] <= t <= m["zmax"]:
-            r.append(f"zone sensible {fr(m['zmin'], 'g')}-{fr(m['zmax'], 'g')} °C")
-        if len(C):
-            if C[0, 0] < 20 and t < C[0, 0]:
-                r.append(f"extrapolé sous {fr(C[0, 0], 'g')} °C")
-            if t > C[-1, 0] + 1e-6:  # courbe froide (fin à 20 °C) : au-delà, α constant du tableau
-                r.append(f"extrapolé au-dessus de {fr(C[-1, 0], 'g')} °C")
-        else:
-            b = _bornesPlage(m["plage"])
-            if b and (t < b[0] or t > b[1]):
-                r.append(f"hors plage de la valeur ({m['plage']} °C)")
-        hors[i] = bool(r)
-        raisons.append(", ".join(r))
+    limites = _limitesEmploi(m, Ta)
+    for masque, _ in limites:
+        hors |= masque
     motif = ""
-    if scalaire and hors[0]:
+    if scalaire and hors[0]:  # les textes ne sont construits que s'ils sont rendus
         t = Ta[0]
-        motif = raisons[0]
+        motif = ", ".join(texte() for masque, texte in limites if masque[0])
         if m["motif"] and (t < m["tmin"] or t > m["tmax"] or m["zmin"] <= t <= m["zmax"]):
             motif += " : " + m["motif"]
     return {"alpha": float(a[0]) if scalaire else a, "horsDomaine": bool(hors[0]) if scalaire else hors,
             "motif": motif}  # fmt: skip
+
+
+def _limitesEmploi(m: dict, Ta: np.ndarray) -> list:
+    """Limites d'emploi d'un matériau : liste de (masque des températures de Ta qui la dépassent, texte à produire)."""
+    limites = [
+        (Ta < m["tmin"], lambda: f"sous T min d'emploi ({fr(m['tmin'], 'g')} °C)"),
+        (Ta > m["tmax"], lambda: f"au-dessus de T max d'emploi ({fr(m['tmax'], 'g')} °C)"),
+        ((m["zmin"] <= Ta) & (Ta <= m["zmax"]), lambda: f"zone sensible {fr(m['zmin'], 'g')}-{fr(m['zmax'], 'g')} °C"),
+    ]
+    C = m["courbe"]
+    if len(C):
+        if C[0, 0] < 20:
+            limites.append((Ta < C[0, 0], lambda: f"extrapolé sous {fr(C[0, 0], 'g')} °C"))
+        # courbe froide (fin à 20 °C) : au-delà, α constant du tableau
+        limites.append((Ta > C[-1, 0] + 1e-6, lambda: f"extrapolé au-dessus de {fr(C[-1, 0], 'g')} °C"))
+    else:
+        b = _bornesPlage(m["plage"])
+        if b:
+            limites.append(((Ta < b[0]) | (Ta > b[1]), lambda: f"hors plage de la valeur ({m['plage']} °C)"))
+    return limites
 
 
 def noteCourbeGenerique(nom: str) -> str:

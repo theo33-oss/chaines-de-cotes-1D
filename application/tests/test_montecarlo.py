@@ -130,3 +130,15 @@ def test_cp_cpk_coherents(res):
     assert mc["cpk"] <= mc["cp"]
     assert mc["ppm"] == pytest.approx(1e6 * mc["nHors"] / N, rel=1e-12)
     assert mc["quantiles"]["bas"] < mc["quantiles"]["mediane"] < mc["quantiles"]["haut"]
+
+
+def test_tampon_memes_tirages_que_la_formule_directe():
+    p = chargerExemple("ajustements_h7_h6_n7")
+    p["maillons"][0]["sigma_reel"] = 0.004
+    res = solveurChaine(p)
+    rng = np.random.default_rng(5)
+    J = np.zeros(1000)
+    for i in range(len(res["loi"])):
+        s = res["IT"][i] / (2 * res["k_sigma"]) if np.isnan(res["sigma_reel"][i]) else res["sigma_reel"][i]
+        J += res["coef"][i] * (res["C_moy"][i] + s * rng.standard_normal(1000))
+    assert np.array_equal(simulerMonteCarlo(res, 1000, 5)["J"], J + res["decalage"])
