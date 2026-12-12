@@ -6,6 +6,7 @@ import plotly.graph_objects as go
 
 from chainecotes.core.geometrie import TYPES as TYPES_GEOMETRIE
 from chainecotes.plots._common import (
+    texteSur,
     BLEU,
     GRIS,
     ROUGE,
@@ -229,7 +230,7 @@ def figureSchema(probleme: dict, apercu: dict | None = None, echelle: bool = Tru
                 "xanchor": "left" if aGauche else "right",
                 "y": y,
                 "yshift": 11 + 30 * max(0.0, montee),
-                "text": m["libelle"],
+                "text": texteSur(m["libelle"]),
                 "showarrow": False,
                 "font": {"size": 12, "color": TEXTE},
             }
@@ -260,7 +261,7 @@ def figureSchema(probleme: dict, apercu: dict | None = None, echelle: bool = Tru
                 "xref": "paper",
                 "yref": "paper",
                 "yanchor": "bottom",
-                "text": f"Saisie invalide : {erreur}",
+                "text": f"Saisie invalide : {texteSur(erreur)}",
                 "showarrow": False,
                 "font": {"size": 12, "color": ROUGE},
                 "bgcolor": "white",
@@ -301,7 +302,7 @@ def figureSchema(probleme: dict, apercu: dict | None = None, echelle: bool = Tru
             "y": yCond,
             "yshift": -16,
             "xanchor": "left",
-            "text": f"<b>{texteCond}</b>",
+            "text": f"<b>{texteSur(texteCond)}</b>",
             "showarrow": False,
             "font": {"size": 12, "color": couleurCond},
         }

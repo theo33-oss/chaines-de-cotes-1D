@@ -13,6 +13,7 @@ from chainecotes.core.chaine import TOL_COMPARAISON, libelleVerdict, risqueSelon
 from chainecotes.core.nombres import ppmSimule
 from chainecotes.core.sensibilite import indicesSensibilite
 from chainecotes.plots._common import (
+    texteSur,
     BLEU,
     GRIS,
     ORANGE,
@@ -64,7 +65,7 @@ def figurePareto(bundle: dict) -> tuple[go.Figure, str]:
         return figureMessage(
             "Pareto des contributions", "Aucune tolérance non nulle dans la chaîne : pas de contribution."
         )
-    noms = [c["nom"] for c in lignes]
+    noms = [texteSur(c["nom"]) for c in lignes]
     fig = go.Figure()
     for cle, nom, couleur in (
         ("partVariance", "Part de la variance", BLEU),
@@ -450,7 +451,7 @@ def figureSensibilite(bundle: dict) -> tuple[go.Figure, str]:
         return figureMessage("Sensibilité du jeu", "Toutes les tolérances sont nulles : pas de dispersion à répartir.")
     fig = go.Figure(
         go.Bar(
-            y=[s["nom"] for s in lignes],
+            y=[texteSur(s["nom"]) for s in lignes],
             x=[100 * s["indice"] for s in lignes],
             orientation="h",
             marker_color=BLEU,

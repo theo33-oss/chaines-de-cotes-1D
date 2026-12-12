@@ -2,11 +2,12 @@
 
 import plotly.graph_objects as go
 
-from chainecotes.plots._common import BLEU, VERMILLON, fr, miseEnPage
+from chainecotes.plots._common import BLEU, VERMILLON, fr, miseEnPage, texteSur
 
 
 def _barres(noms, a, b, nomA, nomB, titre, unite, fmt) -> go.Figure:
     """Barres jumelées (A bleu, B vermillon) ; une valeur None n'est pas tracée."""
+    noms = [texteSur(n) for n in noms]
     fig = go.Figure(
         [
             go.Bar(x=noms, y=a, name=nomA, marker_color=BLEU, hovertemplate="%{x} : %{y:" + fmt + "}"),

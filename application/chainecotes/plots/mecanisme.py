@@ -2,7 +2,7 @@
 
 import plotly.graph_objects as go
 
-from chainecotes.plots._common import GRIS, ROUGE, VERMILLON, VERT, figureMessage, fr, miseEnPage
+from chainecotes.plots._common import GRIS, ROUGE, VERMILLON, VERT, figureMessage, fr, miseEnPage, texteSur
 
 TITRE = "Capabilité Cpk par chaîne"
 
@@ -26,7 +26,7 @@ def figureCpkMecanisme(lignes: list[dict], seuil: float = 1.33) -> tuple[go.Figu
     fig = go.Figure(
         go.Bar(
             x=[0 if v is None else v for v in valeurs],
-            y=[x["nom"] for x in inverse],
+            y=[texteSur(x["nom"]) for x in inverse],
             orientation="h",
             marker={"color": couleurs},
             text=textes,

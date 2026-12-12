@@ -20,6 +20,14 @@ GRILLE = "#E2DDF1"
 FOND_FIGURE = "#FFFFFF"  # blanc net : cartes et figures claires sur le fond lavande
 
 
+def texteSur(texte) -> str:
+    """Texte saisi (nom de maillon, de condition…) sûr pour Plotly : une balise écrite dans un nom reste du texte.
+
+    Seuls &, < et > sont échappés : les apostrophes et les guillemets restent tels quels.
+    """
+    return str(texte).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def teinte(hexa: str, alpha: float) -> str:
     """Couleur CSS rgba() d'une couleur « #RRVVBB » avec une transparence.
 
