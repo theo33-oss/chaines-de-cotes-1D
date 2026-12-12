@@ -7,7 +7,7 @@ import os
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401 : à importer avant QApplication
-from PySide6.QtWidgets import QFileDialog, QPushButton, QTableWidget, QTabWidget
+from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton, QTableWidget, QTabWidget
 
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
 
@@ -48,10 +48,16 @@ def bouton(widget, texte):
     return next(b for b in widget.findChildren(QPushButton) if b.text() == texte)
 
 
-def test_toutes_les_pages_s_ouvrent(fenetre, qtbot):
-    for ident in fenetre.pages:
-        page(fenetre, ident)
-        qtbot.wait(20)
+@pytest.mark.parametrize("ident", [i for i, _, classe in application.MENU if classe is not None])
+def test_chaque_page_s_ouvre(fenetre, qtbot, ident):
+    p = page(fenetre, ident)
+    qtbot.wait(20)
+    rang = fenetre.pages[ident][0]
+    assert fenetre.pile.currentWidget() is p and p.isVisible()
+    assert fenetre.menu.currentRow() == rang
+    assert p.bati and p.d.count() > 0
+    ecrits = [w for genre in (QLabel, QPushButton) for w in p.findChildren(genre) if w.isVisible() and w.text().strip()]
+    assert ecrits, f"page {ident} vide"
 
 
 @pytest.mark.parametrize("exemple", ["tableau_depart"])

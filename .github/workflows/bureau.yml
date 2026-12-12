@@ -11,7 +11,28 @@ permissions:
   contents: write
 
 jobs:
+  etiquette:
+    name: Étiquette conforme à __version__
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Étiquette = v + __version__
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          attendue="v$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' application/chainecotes/__init__.py)"
+          if [ "$GITHUB_REF_NAME" != "$attendue" ]; then
+            echo "::error::Étiquette $GITHUB_REF_NAME, mais chainecotes/__init__.py annonce $attendue"
+            exit 1
+          fi
+
+  tests:
+    needs: etiquette
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
   installateur:
+    needs: tests  # rien n'est construit ni publié si un test échoue
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
