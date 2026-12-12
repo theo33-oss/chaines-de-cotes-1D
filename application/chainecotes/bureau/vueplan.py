@@ -48,9 +48,9 @@ AIDE_OUTILS = {
                  "double-clic sur une cote ou un angle : le modifier.",
 }
 CLAIR = {"page": "#F6F4FA", "feuille": "#FFFFFF", "grille": "#E2DDF1", "encre": "#2A1B4A", "point": "#3D246C", "plus": "#17692F",
-         "moins": "#B3141F", "liaison": "#8E86AA", "jeu": "#B85C00", "cote": "#5C4B99", "etiquette": (255, 255, 255, 215)}
+         "moins": "#B3141F", "liaison": "#8E86AA", "jeu": "#B85C00", "hors": "#D9730D", "cote": "#5C4B99", "etiquette": (255, 255, 255, 215)}
 SOMBRE = {"page": "#0F0C18", "feuille": "#1A1626", "grille": "#352E4D", "encre": "#EDE6F7", "point": "#EDE6F7", "plus": "#4CC77A",
-          "moins": "#FF6B73", "liaison": "#B7ABD8", "jeu": "#FFB84D", "cote": "#9F91CC", "etiquette": (26, 22, 38, 215)}
+          "moins": "#FF6B73", "liaison": "#B7ABD8", "jeu": "#FFB84D", "hors": "#FF8C1A", "cote": "#9F91CC", "etiquette": (26, 22, 38, 215)}
 
 
 def couleurs() -> dict:
@@ -250,6 +250,7 @@ class VuePlan(QGraphicsView):
         if self.elements:
             self.elements = [e for e in self.elements if m is not None and self._elementValide(m, e)]
         if m is not None:
+            self._dessinerEtalon(m)
             self._dessinerLiaisonsEtFleches(m)
             self._dessinerJeu(m)
             self._dessinerPoints(m)
@@ -282,13 +283,29 @@ class VuePlan(QGraphicsView):
             self._ajouter(pastille, 30)
             self._etiquette(p.get("nom") or p["id"], (p["x"], p["y"]), c["point"], 31, (11, -13))
 
+    def _dessinerEtalon(self, m: ModeleLibre) -> None:
+        """Segment d'étalonnage et sa longueur réelle (l'échelle en vient) ; pendant la saisie, le premier point posé."""
+        c = couleurs()
+        q = m.plan.get("etalon") if m.echelle else None
+        bouts = [(q[0], q[1]), (q[2], q[3])] if q else []
+        if q:
+            self._ligne(bouts[0], bouts[1], self._plume(c["liaison"], 1.4, Qt.PenStyle.DashDotLine), 5)
+            self._etiquette(f"étalon : {_nombre(q[4])} mm", ((q[0] + q[2]) / 2, (q[1] + q[3]) / 2), c["liaison"], 6, (0, 13))
+        for p in bouts + ([tuple(self._etalon1)] if self._etalon1 else []):
+            bague = QGraphicsEllipseItem(-3.5, -3.5, 7, 7)
+            bague.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
+            bague.setPen(QPen(QColor(c["liaison"]), 1.5))
+            bague.setPos(p[0], p[1])
+            self._ajouter(bague, 5)
+
     def _extremites(self, m: ModeleLibre, f: dict):
         a, b = m.pointPar(f["de"]), m.pointPar(f["vers"])
         return ([a["x"], a["y"]], [b["x"], b["y"]]) if a and b else (None, None)
 
     def _dessinerLiaisonsEtFleches(self, m: ModeleLibre) -> None:
         c = couleurs()
-        for f in m.fleches:
+        bc = m.boucleCourante()
+        for i, f in enumerate(m.fleches):
             a, b = self._extremites(m, f)
             if a is None or a == b:
                 continue
@@ -297,10 +314,14 @@ class VuePlan(QGraphicsView):
                 self._ligne(a, b, self._plume(c["liaison"], 1.6, Qt.PenStyle.DashLine), 10)
                 continue
             r = m.calculer(f)
-            couleur = c["plus"] if r.get("sens") == "+" else c["moins"]
+            couleur = c["plus"] if C.sensEffectif(r.get("sens"), i, bc) == "+" else c["moins"]  # le sens écrit au tableau
+            if bc and i in bc["horsBoucle"]:
+                couleur = c["hors"]
             if not r.get("compte", True):
                 couleur = c["liaison"]
-            self._ligne(a, b, self._plume(couleur, 4.5 if self._estSel(f) else 2.4), 12)
+            envers = bool(bc and i in bc["alEnvers"])
+            style = Qt.PenStyle.DashLine if envers else Qt.PenStyle.SolidLine
+            self._ligne(a, b, self._plume(couleur, 4.5 if self._estSel(f) else 2.4, style), 12)
             self._pointe(b, ang, couleur, 13)
             ligne = m.ligneDe(f)
             if ligne is not None:
@@ -344,7 +365,8 @@ class VuePlan(QGraphicsView):
         c = couleurs()
         police = QFontMetricsF(self._police())
         axe = m.axeU()
-        for f in m.fleches:
+        bc = m.boucleCourante(axe)
+        for i, f in enumerate(m.fleches):
             if f.get("liaison"):
                 continue
             a, b = self._extremites(m, f)
@@ -355,7 +377,7 @@ class VuePlan(QGraphicsView):
                 continue
             ligne = m.ligneDe(f)
             valeur = ligne.get("cote") if ligne is not None and not (ligne.get("cote") in (None, 0)) else r.get("cote")
-            texte = _nombre(valeur) if C.fini(valeur) else None
+            texte = _nombre(valeur) if C.fini(valeur) and valeur != 0 else ("?" if ligne is not None else None)
             if texte and m.estMesuree(f):
                 texte = "≈ " + texte  # cote mesurée sur le dessin, pas saisie
             boite = None
@@ -366,15 +388,16 @@ class VuePlan(QGraphicsView):
             g = C.geometrieCoteAxe(a, b, axe, 26 / z, options) if m.parallele else C.geometrieCote(a, b, 26 / z, options)
             if g is None:
                 continue
-            plume = self._plume(c["cote"], 1.2)
+            teinte = c["hors"] if bc and i in bc["horsBoucle"] else c["cote"]
+            plume = self._plume(teinte, 1.2)
             self._ligne(g["ligne"][:2], g["ligne"][2:], plume, 20, True)
             for rappel in g["rappels"]:
                 self._ligne(rappel[:2], rappel[2:], plume, 20, True)
             ang = math.degrees(math.atan2(g["u"][1], g["u"][0]))
-            self._pointe(g["ligne"][2:], ang, c["cote"], 21, True)
-            self._pointe(g["ligne"][:2], ang + 180, c["cote"], 21, True)
+            self._pointe(g["ligne"][2:], ang, teinte, 21, True)
+            self._pointe(g["ligne"][:2], ang + 180, teinte, 21, True)
             if texte and g["texte"]:
-                self._zones.append((self._etiquette(texte, g["texte"], c["cote"], 22, cotes=True), "cote", f))
+                self._zones.append((self._etiquette(texte, g["texte"], teinte, 22, cotes=True), "cote", f))
             if not m.parallele:
                 self._dessinerAngle(m, f, a, b, axe, z, c, police)
 
@@ -527,6 +550,12 @@ class VuePlan(QGraphicsView):
             self._pointe(b, math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), couleur, 41)
             echelle = self.modele.echelle
             texte = f"{_nombre(round(longueur * echelle, 1))} mm" if echelle else f"{round(longueur)} px"
+            if self.outil != "etalonner":  # la future cote (projetée sur l'axe, arrondie), pas la longueur oblique
+                r = self.modele.apercu(a, b)
+                if not r["compte"]:
+                    texte = "liaison" if self.outil == "maillon" else texte
+                elif echelle:
+                    texte = f"{_nombre(r['cote'])} mm"
             self._etiquette(texte, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), couleur, 42, (0, -14))
         cible = v.get("cible")
         r = 11 if cible and cible.get("type") == "point" else 3.5
@@ -593,7 +622,7 @@ class VuePlan(QGraphicsView):
             self.terminerChaine()
         elif self._geste is not None or self._etalon1:
             self._geste = self._etalon1 = None
-            self._effacerApercu()
+            self.recharger()
             self.viewport().unsetCursor()
             self.statut.emit("Annulé.")
         elif self.elements:
@@ -866,9 +895,16 @@ class VuePlan(QGraphicsView):
             return
         p1, self._etalon1 = self._etalon1, None
         self._effacerApercu()
-        mm, ok = QInputDialog.getDouble(self, "Étalonner le plan", "Distance réelle entre les deux points (mm) :", 100.0, 0.0001, 1e7, 3)
-        if not ok:
+        saisie, ok = QInputDialog.getText(self, "Étalonner le plan", "Distance réelle entre les deux points (mm) :")  # champ vide
+        if not ok or not saisie.strip():
+            self.recharger()
             self.statut.emit("Étalonnage annulé.")
+            return
+        try:
+            mm = float(saisie.strip().replace(",", "."))
+        except ValueError:
+            self.recharger()
+            self.statut.emit(f"Étalonnage impossible : « {saisie.strip()} » n'est pas un nombre.")
             return
         try:
             echelle = self.modele.etalonner(p1, q, mm)

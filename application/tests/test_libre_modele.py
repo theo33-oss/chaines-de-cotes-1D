@@ -433,3 +433,30 @@ def test_effacer_plan_garde_les_lignes():
     assert not mod.points and not mod.fleches and not mod.jeu and not mod.echelle
     assert len(mod.maillons) == lignes
     mod.controler()
+
+
+# ---------- lot 10 : état de la boucle et cotes à saisir ----------
+
+def test_etat_de_la_boucle():
+    mod = _chaine()
+    assert mod.etatBoucle() == ("succes", "Boucle fermée : les maillons relient les deux bouts du jeu. 2 parcourue(s) à l'envers (en tirets).")
+    mod.creerPoint(300, 200)
+    mod.finirMaillon("P1", "P7")
+    niveau, texte = mod.etatBoucle()
+    assert niveau == "succes" and "1 flèche(s) hors boucle : comptées dans le calcul (en orange)." in texte
+    mod.supprimerFleche(mod.fleches[0])
+    niveau, texte = mod.etatBoucle()
+    assert niveau == "avertissement" and texte.startswith("Boucle ouverte au point ")
+    mod.supprimerJeu()
+    assert mod.etatBoucle()[0] == "info" and "Pas de jeu" in mod.etatBoucle()[1]
+    assert ModeleLibre(_probleme()).etatBoucle() == ("", "")  # aucun plan : rien à dire
+
+
+def test_cotes_a_saisir_sans_etalonnage():
+    mod = ModeleLibre(_probleme())
+    a, b = mod.creerPoint(100, 300), mod.creerPoint(400, 300)
+    mod.ligneADessiner = 0
+    mod.finirMaillon(a["id"], b["id"])
+    assert mod.cotesASaisir() == ["Départ"]
+    mod.etalonner([0, 0], [100, 0], 10.0)
+    assert mod.cotesASaisir() == []

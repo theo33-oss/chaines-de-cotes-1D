@@ -163,6 +163,31 @@ class ModeleLibre:
         ]
         return C.boucle(self.points, liste, j)
 
+    def etatBoucle(self) -> tuple[str, str]:
+        """Niveau (« info », « succes », « avertissement ») et phrase d'état de la boucle ; ("", "") sans aucun point."""
+        if not self.points:
+            return "", ""
+        j = self.jeu
+        if not (j and self.pointPar(j["de"]) and self.pointPar(j["vers"])):
+            return "info", "Pas de jeu : avec l'outil Jeu (J), tirez la flèche de la cote condition entre deux points."
+        bc = self.boucleCourante()
+        hors = sum(1 for i in bc["horsBoucle"] if not self.fleches[i].get("liaison"))  # les liaisons ne comptent pas
+        fin = f" {hors} flèche(s) hors boucle : comptées dans le calcul (en orange)." if hors else ""
+        if not bc["ferme"]:
+            return "avertissement", f"Boucle ouverte au point {self.nomPoint(bc['ouvertAu'])}.{fin}"
+        if bc["alEnvers"]:
+            fin += f" {len(bc['alEnvers'])} parcourue(s) à l'envers (en tirets)."
+        return "succes", "Boucle fermée : les maillons relient les deux bouts du jeu." + fin
+
+    def cotesASaisir(self) -> list[str]:
+        """Noms des maillons dessinés sans cote (« ? » sur le plan) : le calcul les compterait pour 0 mm."""
+        return [self.ligneDe(f).get("nom") or f"M{f['lien'] + 1}"
+                for f in self.fleches if self.aLigne(f) and _vide(self.ligneDe(f).get("cote"))]
+
+    def apercu(self, a, b) -> dict:
+        """Ce que donnerait une flèche a -> b (pixels image) : mêmes axe, arrondi et projection que la future cote."""
+        return C.maillonDeFleche(a, b, self.echelle, self.axeU(), self._options())
+
     # ----- tableau : lignes -----
 
     def _recaler(self, nouveauRang) -> None:

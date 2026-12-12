@@ -80,6 +80,10 @@ class PageLibre(Page):
         self.avertPlan.hide()
         colonne.addWidget(self.avertPlan)
         colonne.addWidget(self.vue, 1)
+        self.etatBoucle = QLabel()  # boucle fermée ou ouverte, flèches hors boucle, échelle
+        self.etatBoucle.setWordWrap(True)
+        self.etatBoucle.hide()
+        colonne.addWidget(self.etatBoucle)
         self.aide = QLabel(AIDE_OUTILS[self.vue.outil])
         self.aide.setWordWrap(True)
         colonne.addWidget(self.aide)
@@ -244,11 +248,23 @@ class PageLibre(Page):
         self.boutons[self.vue.outil].setChecked(True)
         self.banniere.setVisible(self.vue.proposeEtalon and self.modele is not None and not self.modele.echelle)
         m = self.modele
-        texte = "\n".join(t for t in (m.avertissementJeu(), m.avertissementSomme(), m.avertissementEtalonnage()) if t) if m else ""
+        noms = m.cotesASaisir() if m else []
+        manque = (f"Cote(s) à saisir (« ? » sur le plan) : {', '.join(noms)}. Saisissez-les ou étalonnez le plan avant de calculer : "
+                  "sinon elles comptent pour 0 mm.") if noms else ""  # fmt: skip
+        texte = "\n".join(t for t in (manque, m.avertissementJeu(), m.avertissementSomme(), m.avertissementEtalonnage()) if t) if m else ""
         self.avertPlan.setText(texte)
         fond, encre = widgets.COULEURS_MESSAGE["avertissement"]
         self.avertPlan.setStyleSheet(f"background:{fond};color:{encre};padding:8px;border-radius:5px;")
         self.avertPlan.setVisible(bool(texte))
+        niveau, etat = m.etatBoucle() if m else ("", "")
+        if m and m.echelle:
+            etat = f"{etat} Échelle : 1 px = {f'{m.echelle:.4g}'.replace('.', ',')} mm.".strip()
+            niveau = niveau or "info"
+        self.etatBoucle.setText(etat)
+        if etat:
+            fond, encre = widgets.COULEURS_MESSAGE[niveau]
+            self.etatBoucle.setStyleSheet(f"background:{fond};color:{encre};padding:6px;border-radius:5px;")
+        self.etatBoucle.setVisible(bool(etat))
 
     def _apresGeste(self) -> None:
         """Le dessin a changé le plan : le tableau des maillons (et la cote condition) repartent du problème."""

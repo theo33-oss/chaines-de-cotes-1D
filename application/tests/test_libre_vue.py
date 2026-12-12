@@ -15,7 +15,7 @@ import main as application  # noqa: E402
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage, QPainter  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QPushButton  # noqa: E402
+from PySide6.QtWidgets import QGraphicsLineItem, QPushButton  # noqa: E402
 from chainecotes.bureau import state, widgets  # noqa: E402
 from chainecotes.bureau.libre_modele import ModeleLibre, libreDispo  # noqa: E402
 from chainecotes.bureau.vueplan import VuePlan  # noqa: E402
@@ -309,7 +309,7 @@ def test_deplacer_puis_supprimer(qtbot):
 def test_etalonnage_a_deux_clics(qtbot):
     vue = _vierge(qtbot)
     vue.setOutil("etalonner")
-    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(50.0, True)) as demande:
+    with mock.patch.object(vueplan.QInputDialog, "getText", return_value=("50", True)) as demande:
         _clic(vue, 100, 100)
         assert demande.call_count == 0
         _clic(vue, 300, 100)
@@ -324,7 +324,7 @@ def test_etalonnage_a_deux_clics(qtbot):
 def test_etalonnage_annule(qtbot):
     vue = _vierge(qtbot)
     vue.setOutil("etalonner")
-    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(0.0, False)):
+    with mock.patch.object(vueplan.QInputDialog, "getText", return_value=("", False)):
         _clic(vue, 100, 100)
         _clic(vue, 300, 100)
     assert not vue.modele.echelle
@@ -333,7 +333,7 @@ def test_etalonnage_annule(qtbot):
 def test_etalonnage_deux_points_trop_proches(qtbot):
     vue = _vierge(qtbot)
     vue.setOutil("etalonner")
-    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(50.0, True)):
+    with mock.patch.object(vueplan.QInputDialog, "getText", return_value=("50", True)):
         _clic(vue, 100, 100)
         _clic(vue, 102, 100)
     assert not vue.modele.echelle
@@ -552,3 +552,79 @@ def test_page_avertit_tableau_et_dessin_en_desaccord(fenetre):
     m.deplacerPoint(d["id"], 250, 300)
     page._majOutils()
     assert "le dessin 0,4 mm" in page.avertPlan.text() and "1 flèche(s) hors boucle" in page.avertPlan.text()
+
+
+# ---------- lot 10 : mode Libre fiable ----------
+
+def _traits(vue, couleur):
+    """Traits du plan de la couleur donnée."""
+    return [i for i in vue.scene().items() if isinstance(i, QGraphicsLineItem) and i.pen().color() == QColor(couleur)]
+
+
+def _textes(vue):
+    return [i.texte for i in vue.scene().items() if hasattr(i, "texte")]
+
+
+def _boucle_avec_hors(vue):
+    m = vue.modele
+    a, b, c = m.creerPoint(100, 300), m.creerPoint(400, 300), m.creerPoint(400, 100)
+    d = m.creerPoint(100, 100)
+    m.poserJeu(a["id"], b["id"])
+    f = m.finirMaillon(b["id"], a["id"])  # parcourue à l'envers par la boucle : entre avec le signe inverse
+    hors = m.finirMaillon(c["id"], d["id"])
+    vue.recharger()
+    return f, hors
+
+
+def test_fleche_hors_boucle_orange_et_couleur_du_sens_du_tableau(qtbot):
+    vue = _vierge(qtbot, echelle=0.25)
+    f, _ = _boucle_avec_hors(vue)
+    c = vueplan.couleurs()
+    assert vue.modele.ligneDe(f)["sens"] == "+"  # projection négative, mais boucle à l'envers
+    assert any(t.line().y1() == 300 for t in _traits(vue, c["plus"]))  # couleur du tableau, pas celle de la projection
+    assert not _traits(vue, c["moins"])
+    orange = _traits(vue, c["hors"])
+    assert any(t.line().y1() == 100 == t.line().y2() for t in orange)  # la flèche C -> D et sa cote
+    assert len(orange) >= 2
+
+
+def test_cote_inconnue_marquee_d_un_point_d_interrogation(qtbot):
+    vue = _vierge(qtbot)
+    _clic(vue, 100, 300)
+    _clic(vue, 400, 300)
+    assert _zone(vue, "cote").texte == "?"
+
+
+def test_apercu_donne_la_future_cote(qtbot):
+    vue = _vierge(qtbot, echelle=0.25)
+    vue.setOutil("maillon")
+    _clic(vue, 100, 300)
+    dep = vue.modele.points[0]
+    vue._tracerApercu(dep, {"x": dep["x"] + 300, "y": dep["y"] - 400})  # oblique : 125 mm, projetée 75 mm
+    assert "75 mm" in _textes(vue) and "125 mm" not in _textes(vue)
+    vue._tracerApercu(dep, {"x": dep["x"], "y": dep["y"] - 100})
+    assert "liaison" in _textes(vue)
+
+
+def test_etalonnage_champ_vide_et_segment_dessine(qtbot):
+    vue = _vierge(qtbot)
+    vue.setOutil("etalonner")
+    with mock.patch.object(vueplan.QInputDialog, "getText", return_value=("40,5", True)) as demande:
+        _clic(vue, 100, 100)
+        _clic(vue, 300, 100)
+    assert demande.call_args.kwargs.get("text", "") == ""
+    assert vue.modele.plan["etalon"][4] == 40.5
+    assert "étalon : 40,5 mm" in _textes(vue)
+    q = vue.modele.plan["etalon"]
+    assert any(t.line().x1() == q[0] and t.line().x2() == q[2] for t in _traits(vue, vueplan.couleurs()["liaison"]))
+
+
+def test_page_montre_boucle_et_cotes_a_saisir(fenetre):
+    page = _page_libre(fenetre)
+    m = page.modele
+    a, b = m.creerPoint(100, 300), m.creerPoint(500, 300)
+    m.poserJeu(a["id"], b["id"])
+    m.finirMaillon(a["id"], b["id"])
+    page._majOutils()
+    assert not page.etatBoucle.isHidden() and "Boucle fermée" in page.etatBoucle.text()
+    assert "à saisir" in page.avertPlan.text()
