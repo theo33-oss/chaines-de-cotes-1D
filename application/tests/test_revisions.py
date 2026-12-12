@@ -34,7 +34,7 @@ def _variante():
 
 
 def test_indices():
-    assert [indiceSuivant([0] * n) for n in (0, 1, 25, 26, 27)] == ["A", "B", "Z", "A2", "B2"]
+    assert [indiceSuivant([{"indice": ""}] * n) for n in (0, 1, 25, 26, 27)] == ["A", "B", "Z", "A2", "B2"]
 
 
 def test_diff_saisie():

@@ -193,8 +193,11 @@ def _controleCartouche(c) -> None:
         _controleBloc(r, _REVISION, f"la révision {i + 1}")
 
 
-def _controlePieces(b) -> None:
-    """Contrôle le bloc facultatif « pieces » : cotes et contacts (200 au plus), textes courts, nombres finis."""
+def _controlePieces(b, nbMaillons: int) -> None:
+    """Contrôle le bloc facultatif « pieces » : cotes et contacts (200 au plus), textes courts, nombres finis.
+
+    Un lien vers un maillon qui n'existe pas est détaché (None) au lieu de refuser le fichier : le reste est conservé.
+    """
     if not isinstance(b, dict):
         raise _erreur("le bloc « pieces » doit être un dictionnaire.")
     for cle in ("cotes", "contacts"):
@@ -205,6 +208,8 @@ def _controlePieces(b) -> None:
     _controleBloc({k: v for k, v in b.items() if k not in ("cotes", "contacts")}, _PIECES, "le bloc « pieces »")
     for i, c in enumerate(b["cotes"], start=1):
         _controleBloc(c, _PIECES_COTE, f"la cote {i} du bloc « pieces »")
+        if c.get("lien") is not None and c["lien"] >= nbMaillons:
+            c["lien"] = None
     for i, c in enumerate(b["contacts"], start=1):
         _controleBloc(c, _PIECES_CONTACT, f"le contact {i} du bloc « pieces »")
 
@@ -282,7 +287,7 @@ def _controleProbleme(p, ou: str = "le problème") -> None:
     if "cartouche" in p:
         _controleCartouche(p["cartouche"])
     if "pieces" in p:
-        _controlePieces(p["pieces"])
+        _controlePieces(p["pieces"], len(p["maillons"]) if isinstance(p["maillons"], list) else 0)
     if "plan" in p:
         _controlePlan(p["plan"], len(p["maillons"]) if isinstance(p["maillons"], list) else 0)
     dec = p["reglages"].get("decentrage")

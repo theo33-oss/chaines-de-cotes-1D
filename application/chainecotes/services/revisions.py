@@ -7,6 +7,7 @@ Ce module n'importe ni streamlit ni plotly.
 
 import copy
 import math
+import re
 import string
 
 from chainecotes.core.chaine import estVide
@@ -38,12 +39,20 @@ ETAT_ACTUEL = "État actuel"
 
 
 def indiceSuivant(revisions: list[dict]) -> str:
-    """Indice de révision qui suit le dernier : A, B… Z, puis A2, B2… ; « A » pour la première.
+    """Indice de révision qui suit le plus grand : A, B… Z, puis A2, B2… ; « A » pour la première.
+
+    Une révision supprimée ne libère pas son indice tant qu'il en reste un plus grand (jamais deux « C »).
+    Sans aucun indice de cette forme (indices libres, « 1 », « 2 »), on compte les révisions.
 
     Entrée : revisions (liste de dict avec la clé indice). Sortie : texte.
     """
     lettres = string.ascii_uppercase
-    n = len(revisions)
+    rangs = [
+        (max(int(m[2] or 1), 1) - 1) * 26 + lettres.index(m[1])
+        for r in revisions
+        if (m := re.fullmatch(r"([A-Z])([0-9]{0,4})", str(r.get("indice", "")).strip().upper()))
+    ]
+    n = max(rangs) + 1 if rangs else len(revisions)
     return lettres[n % 26] + ("" if n < 26 else str(n // 26 + 1))
 
 

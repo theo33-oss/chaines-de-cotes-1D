@@ -8,6 +8,9 @@ import copy
 from collections.abc import Callable
 from datetime import date
 
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
+
 from chainecotes.bureau import state
 from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import Zone
@@ -31,6 +34,20 @@ def _enregistrer(n: int) -> None:
         v[CLE_MESSAGE] = ("erreur", e.message)
         return
     v[CLE_MESSAGE] = ("succes", f"Révision {r['indice']} enregistrée.")
+
+
+def _demanderSupprimer(parent: QWidget | None, libelle: str) -> bool:
+    """Confirmation avant de supprimer une révision (aucune annulation possible). Sortie : True pour supprimer."""
+    b = QMessageBox(QMessageBox.Icon.Warning, "Supprimer une révision", "", parent=parent)
+    b.setTextFormat(Qt.TextFormat.PlainText)
+    b.setText(f"Supprimer la révision {libelle} ?")
+    b.setInformativeText("Cette photo datée de l'étude sera perdue : la suppression ne s'annule pas.")
+    oui = b.addButton("Supprimer", QMessageBox.ButtonRole.DestructiveRole)
+    non = b.addButton("Annuler", QMessageBox.ButtonRole.RejectRole)
+    b.setEscapeButton(non)
+    b.setDefaultButton(non)
+    b.exec()
+    return b.clickedButton() is oui
 
 
 def _comparaison(z: Zone, revs: list[dict]) -> None:
@@ -130,8 +147,10 @@ def revisionsEtude(z: Zone, relance: Callable[[], None]) -> None:
             relance()
 
         def supprimer() -> None:
-            liste = list(state.revisions())
-            r = liste.pop(state.v[cle])
+            liste, i = list(state.revisions()), state.v[cle]
+            if not _demanderSupprimer(QApplication.activeWindow(), rev.libelleRevision(liste[i])):
+                return
+            r = liste.pop(i)
             state.definirRevisions(liste)
             state.v[CLE_MESSAGE] = ("succes", f"Révision {r['indice']} supprimée.")
             section.rafraichir()

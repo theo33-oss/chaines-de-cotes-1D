@@ -9,15 +9,17 @@ from __future__ import annotations
 import atexit
 import json
 import math
+import os
 import re
 import shutil
 import tempfile
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QEventLoop, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QEventLoop, QLockFile, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QKeySequence, QPalette, QShortcut
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
@@ -61,8 +63,49 @@ from chainecotes.core.lexique import aideTerme
 from chainecotes.core.nombres import exposants, versTableur
 from chainecotes.plots._common import FOND_FIGURE, TEXTE
 
-_DOSSIER_FIGURES = Path(tempfile.mkdtemp(prefix="chaines_cotes_"))
-atexit.register(shutil.rmtree, _DOSSIER_FIGURES, ignore_errors=True)  # sinon ~5 Mo restent dans %TEMP% à chaque lancement
+PREFIXE_DOSSIER = "chaines_cotes_"
+NOM_VERROU = "verrou"  # tenu tant que l'application est ouverte : son dossier n'est pas purgé par une autre
+_FICHIER_A_NOUS = re.compile(r"[0-9a-f]{32}\.html|plotly\.min\.js|verrou")
+AGE_SANS_VERROU = 2 * 86400  # secondes ; dossier d'une version sans verrou, peut-être encore ouverte
+
+_DOSSIER_FIGURES = Path(tempfile.mkdtemp(prefix=PREFIXE_DOSSIER))
+_VERROU = QLockFile(str(_DOSSIER_FIGURES / NOM_VERROU))
+_VERROU.setStaleLockTime(0)  # jamais périmé avec l'âge : seulement si son processus n'existe plus
+_VERROU.tryLock(0)
+
+
+def _effacerDossierFigures() -> None:
+    _VERROU.unlock()
+    shutil.rmtree(_DOSSIER_FIGURES, ignore_errors=True)
+
+
+atexit.register(_effacerDossierFigures)  # sinon ~5 Mo restent dans %TEMP% à chaque lancement
+
+
+def purgerVieuxDossiers(racine: Path | None = None) -> None:
+    """Supprime les dossiers de figures laissés dans %TEMP% par d'anciens lancements (arrêt brutal, fichiers tenus).
+
+    Prudence : seuls les dossiers au nom exact, ne contenant que des fichiers écrits par l'application, et non
+    verrouillés par une instance ouverte, sont supprimés. Entrée : racine (%TEMP% par défaut). Sortie : aucune.
+    """
+    for d in Path(racine or tempfile.gettempdir()).glob(PREFIXE_DOSSIER + "*"):
+        try:
+            if d == _DOSSIER_FIGURES or not re.fullmatch(PREFIXE_DOSSIER + "[a-z0-9_]{8}", d.name):
+                continue
+            if d.is_symlink() or os.path.isjunction(d) or not d.is_dir():
+                continue
+            if not all(f.is_file() and not f.is_symlink() and _FICHIER_A_NOUS.fullmatch(f.name) for f in d.iterdir()):
+                continue
+            if not (d / NOM_VERROU).exists() and time.time() - d.stat().st_mtime < AGE_SANS_VERROU:
+                continue
+            verrou = QLockFile(str(d / NOM_VERROU))
+            verrou.setStaleLockTime(0)
+            if not verrou.tryLock(0):  # instance encore ouverte
+                continue
+            verrou.unlock()
+            shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            continue  # dossier disparu ou illisible : au prochain lancement
 CLE_DOSSIER = "dossier"  # dernier dossier des boîtes de fichiers
 HAUTEUR_TABLEAU_MAX = 420  # en taille d'affichage normale, comme les autres dimensions passées par px()
 LARGEUR_PARAGRAPHE = 760  # au-delà, une ligne de texte se lit mal sur un grand écran

@@ -452,8 +452,10 @@ class Fenetre(QMainWindow):
             return
         try:
             self.fichierReprise.parent.mkdir(parents=True, exist_ok=True)
-            ecrireSansPerte(self.fichierReprise, projet_io.exporterProjet(state.probleme(), state.revisions()))
-        except (OSError, ErreurChaine):
+            texte = projet_io.exporterProjet(state.probleme(), state.revisions())
+            projet_io.importerProjet(texte)  # illisible, elle serait effacée à la reprise : on garde la précédente
+            ecrireSansPerte(self.fichierReprise, texte)
+        except (OSError, ValueError, ErreurChaine):
             pass  # simple confort : sans copie de secours, l'enregistrement normal reste possible
 
     def _effacerReprise(self) -> None:
@@ -589,8 +591,14 @@ class Fenetre(QMainWindow):
     def _ecrire(self, chemin: str) -> bool:
         try:
             texte = projet_io.exporterProjet(state.probleme(), state.revisions())
+            projet_io.importerProjet(texte)  # relu avant d'écrire : jamais un fichier impossible à rouvrir
             ecrireSansPerte(chemin, texte)
-        except (OSError, ErreurChaine) as e:
+        except (ValueError, ErreurChaine) as e:
+            motif = str(e).removeprefix("Fichier non reconnu : ")
+            QMessageBox.warning(self, "Enregistrement impossible",
+                                f"Le fichier n'a pas été écrit, car il ne pourrait pas être rouvert.\n\n{motif}")  # fmt: skip
+            return False
+        except OSError as e:
             QMessageBox.warning(self, "Enregistrement impossible", str(e))
             return False
         state.etudeEnregistree(chemin)
@@ -824,6 +832,7 @@ def main() -> int:
     if "--verifier" in sys.argv:  # auto-vérification de l'exécutable : main.py --verifier rapport.txt
         return verifier(app, fenetre, sys.argv[sys.argv.index("--verifier") + 1])
     fenetre.demarrer(fichierEnArgument(sys.argv))
+    threading.Thread(target=widgets.purgerVieuxDossiers, daemon=True).start()  # sans retarder l'ouverture
     return app.exec()
 
 
