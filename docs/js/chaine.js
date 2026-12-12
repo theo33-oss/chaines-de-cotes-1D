@@ -660,12 +660,28 @@
   const N_TOL = "\\d+(?:[.,]\\d+)?";
   const CELLULE_TOLERANCE = new RegExp(`^(?:(?:±|\\+/-|\\+-)\\s*${N_TOL}|[-+−]?${N_TOL}\\s*(?:[/;]|\\s)\\s*[-+−]?${N_TOL}|[-+−]${N_TOL}\\s*[-+−]${N_TOL})$`);
 
+  // Milliers d'Excel : « 1 250,00 » (espace, U+00A0, U+202F) ou « 1.250,00 ». Lus avant les tolérances, sinon « 1 250 » ferait deux écarts.
+  // Un seul point sans virgule (« 1.250 ») reste une décimale.
+  const MILLIERS_ESPACE = /^[-+−]?[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/;
+  const MILLIERS_POINT = /^[-+−]?[1-9]\d{0,2}(?:(?:\.\d{3})+,\d+|(?:\.\d{3}){2,})$/;
+  const sansMilliers = (c) => (MILLIERS_ESPACE.test(c) ? c.replace(/[ \u00a0\u202f]/g, "") : MILLIERS_POINT.test(c) ? c.replace(/\./g, "") : c);
+
+  // Tolérance collée, après son analyse par le calcul. Refusée alors qu'elle précédait tout nombre : elle a pu prendre la place de la cote,
+  // les nombres suivants seraient décalés et ne sont pas écrits.
+  function poserToleranceCollee(l, r) {
+    if (r.erreur) { if (l.tolDevant) { delete l.cote; delete l.es; delete l.ei; } }
+    else if (l.es === undefined) Object.assign(l, ecartsEcrits(r));
+    delete l.tol;
+    delete l.tolDevant;
+  }
+
   function collage(texte) {
     const lignes = [];
     for (const l of texte.replace(/\r/g, "").split("\n")) {
       const m = {}, nombres = [];
-      for (const c of l.split("\t").map((x) => x.trim()).filter(Boolean)) {
-        if (CELLULE_TOLERANCE.test(c) && m.tol === undefined) m.tol = c; // « ±0,1 », « +0,1/-0,02 » : analysé par le calcul
+      for (const cellule of l.split("\t").map((x) => x.trim()).filter(Boolean)) {
+        const c = sansMilliers(cellule);
+        if (CELLULE_TOLERANCE.test(c) && m.tol === undefined) { m.tol = c; if (!nombres.length) m.tolDevant = true; } // « ±0,1 », « +0,1/-0,02 » : analysé par le calcul
         else if (/^[-+−]$/.test(c) && m.sens === undefined) m.sens = c === "+" ? "+" : "-";
         else if (/^[-+−]?\d+(?:[.,]\d+)?$/.test(c)) nombres.push(c.replace("−", "-"));
         else if (m.nom !== undefined && /^[A-Za-z]{1,2}\d{1,2}$/.test(c)) m.iso = c;
@@ -2034,19 +2050,18 @@
       if (!nouvelles.length) return;
       e.preventDefault();
       const tr = e.target.closest("tr"), debut = tr ? [...tr.parentNode.children].indexOf(tr) : 0;
-      const lignes = lireMaillons(), refus = [];
+      const lignes = lireMaillons(), refus = [], refusees = new Set();
       const attente = Promise.all(nouvelles.map(async (l, i) => { // les tolérances collées sont analysées par le calcul
         if (l.tol === undefined) return;
         const base = lignes[debut + i], cote = nombre(l.cote ?? base?.cote ?? "");
         const r = await lireToleranceTexte(l.tol, cote);
-        if (r.erreur) refus.push(`ligne ${debut + i + 1}, « ${l.tol} » : ${r.erreur}`);
-        else if (l.es === undefined) Object.assign(l, ecartsEcrits(r));
-        delete l.tol;
+        if (r.erreur) { refus.push(`ligne ${debut + i + 1}, « ${l.tol} » : ${r.erreur}`); refusees.add(l); }
+        poserToleranceCollee(l, r);
       }));
       ecartsAttendus.add(attente);
       await attente.finally(() => ecartsAttendus.delete(attente));
       const courantes = lireMaillons();
-      nouvelles.forEach((l, i) => { courantes[debut + i] = { ...(courantes[debut + i] || MAILLON_VIDE), ...(colonneTol ? {} : { iso: "" }), ...l }; });
+      nouvelles.forEach((l, i) => { courantes[debut + i] = { ...(courantes[debut + i] || MAILLON_VIDE), ...(colonneTol || refusees.has(l) ? {} : { iso: "" }), ...l }; });
       afficherMaillons(courantes, true);
       apercuDiffere();
       const bilan = `${nouvelles.length} ligne(s) collée(s) depuis le tableur (à partir de la ligne ${debut + 1}). Ctrl+Z pour annuler.`;
