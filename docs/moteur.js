@@ -24,6 +24,35 @@ async function chargerPyodideJs(adresse, integrity) {
 
 const lire = (r, quoi) => { if (!r.ok) throw new Error(`${quoi} : réponse ${r.status}`); return r; }; // une page d'erreur n'est pas un zip
 
+// Python compilé (.pyc) gardé par ce navigateur : Pyodide n'en écrit pas, et recompiler plotly et le calcul coûte environ 1,5 s
+// à chaque visite. La clé change avec Pyodide, le calcul, pont.py ou plotly. Facultatif : sans cache, Python compile comme avant.
+const CACHE_PYC = "chainecotes-pyc";
+const COMPILER = `
+import asyncio, io, py_compile, sys, zipfile
+async def compiler():
+    tampon = io.BytesIO()
+    fichiers = sorted({f for m in list(sys.modules.values()) if (f := getattr(m, "__file__", None)) and f.endswith(".py") and (f.startswith("/app/") or "site-packages" in f)})
+    with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+        for i, f in enumerate(fichiers):
+            c = py_compile.compile(f, doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+            z.write(c, c.lstrip("/"))
+            if i % 10 == 9:
+                await asyncio.sleep(0)  # un calcul demandé entre-temps passe sans attendre la fin
+    return tampon.getvalue()
+await compiler()
+`;
+
+async function garderPyc(cle) {
+  const cache = await caches.open(CACHE_PYC);
+  const globales = pyodide.toPy({});
+  const resultat = await pyodide.runPythonAsync(COMPILER, { globals: globales });
+  const octets = resultat.toJs();
+  resultat.destroy();
+  globales.destroy();
+  for (const ancien of await cache.keys()) await cache.delete(ancien);
+  await cache.put(cle, new Response(octets));
+}
+
 async function demarrer({ pyodideJs, indexURL, paquets, zip, textePont, plotly }) {
   const mesures = {};
   const chrono = async (nom, travail) => { const t = performance.now(); try { return await travail(); } finally { mesures[nom] = Math.round(performance.now() - t); } };
@@ -32,6 +61,9 @@ async function demarrer({ pyodideJs, indexURL, paquets, zip, textePont, plotly }
   const textePy = fetch(textePont).then((r) => lire(r, "pont.py").text());
   const archivePlotly = fetch(plotly).then((r) => lire(r, "plotly").arrayBuffer());
   for (const p of [archiveZip, textePy, archivePlotly]) p.catch(() => {}); // l'erreur est traitée à l'attente, plus bas
+  const clePyc = new URL("pyc?" + encodeURIComponent([pyodideJs.adresse, zip, textePont, plotly].join(" ")), self.location.href).href;
+  const pyc = (async () => (await (await caches.open(CACHE_PYC)).match(clePyc))?.arrayBuffer())().catch(() => undefined);
+  let compile = false;
   try {
     pyodide = await chrono("python", async () => {
       await chargerPyodideJs(pyodideJs.adresse, pyodideJs.integrity);
@@ -48,14 +80,21 @@ async function demarrer({ pyodideJs, indexURL, paquets, zip, textePont, plotly }
       pyodide.unpackArchive(await archiveZip, "zip", { extractDir: "/app" });
       pyodide.FS.writeFile("/app/pont.py", await textePy);
       pyodide.runPython("import sys; sys.path.insert(0, '/app')");
+      const gardes = await pyc;
+      if (gardes) pyodide.unpackArchive(gardes, "zip", { extractDir: "/" });
+      compile = !gardes;
       pont = pyodide.pyimport("pont");
     });
   } catch (e) {
+    try { await caches.delete(CACHE_PYC); } catch (x) { /* pas de cache */ } // « Réessayer » repart sans .pyc gardés
     signalerEchec(e);
     throw e;
   }
   signalerPret();
-  return mesures;
+  // première visite : compilé après le premier aperçu, sans retarder l'affichage
+  if (compile) setTimeout(() => garderPyc(clePyc).catch((e) => console.warn("Python compilé non gardé :", e)), 4000);
+  // ce que le fil a téléchargé (Pyodide, ses paquets, le calcul) : la page le fait garder pour le hors ligne
+  return { mesures, adresses: performance.getEntriesByType("resource").map((r) => r.name) };
 }
 
 // Valeur Python → valeur transmissible (les fonctions du pont rendent du texte ; un objet Python est converti puis libéré).

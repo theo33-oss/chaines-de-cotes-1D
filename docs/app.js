@@ -1466,7 +1466,7 @@ const App = (() => {
     // l'adresse github.io est partagée avec d'autres projets (MecaStruct…) : on ne touche qu'au service worker et aux caches de ce site
     const ici = new URL("./", location.href).href;
     try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === ici) await r.unregister(); } catch (e) { /* pas de service worker */ }
-    try { for (const n of await caches.keys()) if (n.startsWith("chainecotes-") && n !== "chainecotes-cdn") await caches.delete(n); } catch (e) { /* pas de cache */ }
+    try { for (const n of await caches.keys()) if (n.startsWith("chainecotes-") && n !== "chainecotes-cdn") await caches.delete(n); } catch (e) { /* pas de cache */ } // Python compilé compris
     location.replace(location.pathname + "?maj=" + Date.now() + location.hash);
   }
 
@@ -1474,10 +1474,10 @@ const App = (() => {
   async function verifierMiseAJour(build) {
     if (!build || !/^https?:$/.test(location.protocol)) return;
     try {
-      const t = await (await fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })).text();
-      const m = t.match(/name="build" content="([0-9a-f]+)"/);
-      if (!m || m[1] === build) return;
-      const bandeau = Object.assign(document.createElement("p"), { className: "message avertissement", textContent: `Une version plus récente du site est disponible (cette page : ${build}, en ligne : ${m[1]}). ` });
+      const rep = await fetch("version.txt?verif=" + Date.now(), { cache: "no-store" });
+      const enLigne = rep.ok ? (await rep.text()).trim() : "";
+      if (!/^[0-9a-f]{8}$/.test(enLigne) || enLigne === build) return;
+      const bandeau = Object.assign(document.createElement("p"), { className: "message avertissement", textContent: `Une version plus récente du site est disponible (cette page : ${build}, en ligne : ${enLigne}). ` });
       bandeau.setAttribute("role", "status");
       bandeau.append(Object.assign(document.createElement("button"), { type: "button", className: "primaire", textContent: "Actualiser le site", onclick: actualiserSite }));
       document.querySelector("main").prepend(bandeau);
@@ -1676,6 +1676,51 @@ const App = (() => {
     if (pas === 3) etat("Préparation 3/3 : tables et exemples…", 3);
   }
 
+  // Le moteur (moteur.js, fil à part) charge Python et le calcul ; la page reste utilisable pendant ce temps.
+  // Lancé dès la lecture de ce fichier, sans attendre les scripts des pages.
+  // Adresses propres à chaque contenu (?v=empreinte, posée dans la page par construire_web.py) : jamais un ancien calcul,
+  // et le service worker les relit dans sa copie sans redemander au serveur.
+  function lancerMoteur() {
+    const meta = (nom) => document.querySelector(`meta[name="${nom}"]`)?.content;
+    const adresse = (chemin) => new URL(chemin, location.href).href;
+    const [srcPyodide, integrityPyodide] = BIBLIOTHEQUES.pyodide;
+    const fichiers = {
+      moteur: adresse("moteur.js?v=" + (meta("moteur") || Date.now())),
+      zip: adresse("chainecotes.zip?v=" + (meta("zip") || Date.now())),
+      textePont: adresse("pont.py?v=" + (meta("pont") || Date.now())),
+      // plotly allégé (fabriqué par construire_web.py) : son nom change avec son contenu, le service worker le garde
+      plotly: adresse(meta("plotly")),
+    };
+    creerMoteur(fichiers.moteur);
+    const pret = demande("demarrer", {
+      pyodideJs: { adresse: srcPyodide, integrity: integrityPyodide }, // empreinte vérifiée par le moteur avant exécution
+      indexURL: srcPyodide.slice(0, srcPyodide.lastIndexOf("/") + 1),
+      paquets: PAQUETS_DEPART,
+      zip: fichiers.zip,
+      textePont: fichiers.textePont,
+      plotly: fichiers.plotly,
+    });
+    pret.catch(() => {}); // l'erreur est traitée à l'attente, dans demarrer
+    return { pret, fichiers: Object.values(fichiers) };
+  }
+
+  // Usage hors ligne (https ou localhost seulement) : le service worker reçoit la liste de tout ce que la page et le moteur ont
+  // chargé, car à la première visite rien n'est passé par lui.
+  async function preparerHorsLigne(adresses, build) {
+    if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+    const reg = await navigator.serviceWorker.register("sw.js");
+    try { await reg.update(); } catch (e) { /* hors ligne */ }
+    const nouveau = reg.installing || reg.waiting; // nouvelle version : attendre qu'elle ait effacé les anciennes copies
+    if (nouveau && nouveau.state !== "activated") {
+      await new Promise((ok) => nouveau.addEventListener("statechange", () => { if (nouveau.state === "activated" || nouveau.state === "redundant") ok(); }));
+    }
+    const actifSw = (await navigator.serviceWorker.ready).active;
+    const page = new URL(location.pathname, location.href).href;
+    const balises = document.querySelectorAll("script[src], link[rel~=stylesheet], link[rel~=icon], link[rel=manifest], link[rel=apple-touch-icon], img[src]");
+    const liste = [page, ...[...balises].map((b) => b.src || b.href), ...adresses, ...["icone-192.png", "icone-512.png"].map((f) => new URL(f, location.href).href)];
+    actifSw.postMessage({ type: "precache", page, build, adresses: [...new Set(liste)] });
+  }
+
   // Chargement impossible ou moteur arrêté : message et « Réessayer » (la saisie est gardée dans ce navigateur).
   let horloge = 0;
   function erreurChargement(e) {
@@ -1730,23 +1775,6 @@ const App = (() => {
       $("avance").hidden = true; clearInterval(horloge);
       return;
     }
-    // Le moteur (moteur.js, fil à part) charge Python et le calcul ; la page reste utilisable pendant ce temps.
-    // Adresses propres à chaque contenu (?v=empreinte, posée dans la page par construire_web.py) : jamais un ancien calcul,
-    // et le service worker les relit dans sa copie sans redemander au serveur.
-    const empreinte = (nom) => document.querySelector(`meta[name="${nom}"]`)?.content || Date.now();
-    const adresse = (chemin) => new URL(chemin, location.href).href;
-    const [srcPyodide, integrityPyodide] = BIBLIOTHEQUES.pyodide;
-    creerMoteur("moteur.js?v=" + empreinte("moteur"));
-    const moteurPret = demande("demarrer", {
-      pyodideJs: { adresse: srcPyodide, integrity: integrityPyodide }, // empreinte vérifiée par le moteur avant exécution
-      indexURL: srcPyodide.slice(0, srcPyodide.lastIndexOf("/") + 1),
-      paquets: PAQUETS_DEPART,
-      zip: adresse("chainecotes.zip?v=" + empreinte("zip")),
-      textePont: adresse("pont.py?v=" + empreinte("pont")),
-      // plotly allégé (fabriqué par construire_web.py) : son nom change avec son contenu, le service worker le garde
-      plotly: adresse(document.querySelector('meta[name="plotly"]')?.content),
-    });
-    moteurPret.catch(() => {}); // l'erreur est traitée à l'attente, plus bas
     // L'accueil et l'étude se préparent sans attendre Python : on peut naviguer et saisir tout de suite.
     try {
       await chronometre("pages", async () => { for (const p of pages.filter((x) => x.id === "accueil" || x.id === "analyser")) await preparer(p); });
@@ -1761,8 +1789,11 @@ const App = (() => {
     routage = true;
     if (location.hash.startsWith("#etude=")) exposition.analyser.ouvrirLien(); // étude partagée : ouverte avant toute saisie
     else ouvrirAdresse(); // la page désignée par l'adresse (actualisation, favori, lien)
+    let adressesMoteur = [];
     try {
-      Object.assign(mesures, await moteurPret);
+      const charge = await calcul.pret;
+      Object.assign(mesures, charge.mesures);
+      adressesMoteur = [...calcul.fichiers, ...charge.adresses];
       await plotlyPret;
       await exposition.analyser.premierApercu(); // premier aperçu de l'étude dessiné
     } catch (e) {
@@ -1773,10 +1804,7 @@ const App = (() => {
     majBlocs();
     etat("");
     $("pret").hidden = false;
-    // usage hors ligne : le service worker garde une copie du site et des bibliothèques (https ou localhost seulement)
-    if ("serviceWorker" in navigator && window.isSecureContext) {
-      navigator.serviceWorker.register("sw.js").catch((e) => console.warn("Hors ligne indisponible :", e));
-    }
+    preparerHorsLigne(adressesMoteur, build).catch((e) => console.warn("Hors ligne indisponible :", e));
     clearInterval(horloge);
     mesures.total = Math.round(performance.now() - debut);
     console.info("Chaînes de cotes prêt (ms)", mesures);
@@ -1790,6 +1818,8 @@ const App = (() => {
       mesures.arriere_plan = Math.round(performance.now() - debut);
     })();
   }
+
+  const calcul = lancerMoteur();
 
   const exposition = { $, versTableur, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, sansMilliers, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, allerSection, noterAdresse, majPrimaire, majBlocs, demarrer, allerBandeau, accesSections, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
   return exposition; // les pages ajoutent leurs propres points d'entrée (App.analyser)

@@ -28,12 +28,22 @@ SUPPLEMENTS = ("tests/golden/golden_exemples.json",)
 DATE_FIXE = (2026, 1, 1, 0, 0, 0)  # même contenu → même zip, octet pour octet (pas de faux changement dans git)
 
 
-# plotly allégé : la roue officielle (9,9 Mo) sans le JavaScript destiné à Jupyter ni sa copie de plotly.js ; le site la
-# déballe directement. Pour changer de version : les trois constantes, puis relancer ce script (il télécharge la roue).
+# plotly allégé : la roue officielle (9,9 Mo) sans le JavaScript destiné à Jupyter, sa copie de plotly.js, express,
+# figure_factory, matplotlylib, les jeux de données ni le détail des graphiques jamais tracés ; le site la déballe
+# directement. Pour changer de version : les trois constantes, puis relancer ce script (il télécharge la roue).
 PLOTLY = "6.9.0"
 ROUE_PLOTLY = "https://files.pythonhosted.org/packages/24/18/d8544811ab076f876c4892b3714f5b0dad335e1dc33aef826df431b8325d/plotly-6.9.0-py3-none-any.whl"
 SHA256_PLOTLY = "36bebe2f1bb13884774fe61689c329071446f6ce4a8927fb1f0d6fb24f581236"
-RETIRES = (f"plotly-{PLOTLY}.data/", "plotly/labextension/", "plotly/package_data/widgetbundle.js", "plotly/package_data/plotly.min.js")
+# types de graphiques absents du modèle « plotly » (chargé par toute figure) et que plots/ ne trace pas (bar, scatter)
+SANS_USAGE = (
+    "box candlestick choroplethmap choroplethmapbox cone densitymap densitymapbox funnel funnelarea icicle image indicator "
+    "isosurface ohlc parcats sankey scattersmith splom streamtube sunburst treemap violin volume waterfall"
+).split()
+RETIRES = (
+    f"plotly-{PLOTLY}.data/", "plotly/labextension/", "plotly/package_data/widgetbundle.js", "plotly/package_data/plotly.min.js",
+    "plotly/express/", "plotly/figure_factory/", "plotly/matplotlylib/", "plotly/package_data/datasets/",
+    *(f"plotly/graph_objs/{t}/" for t in SANS_USAGE),
+)
 # dossier de validation : plotly relit plotly.min.js pour l'empreinte « integrity » du script du CDN ; calculée ici, une fois
 HTML_AVANT = "        plotlyjs_content = get_plotlyjs()\n        sri_hash = _generate_sri_hash(plotlyjs_content)\n"
 HTML_APRES = '        sri_hash = "{}"  # posée par construire_web.py : plotly.min.js est retiré du paquet\n'
@@ -126,14 +136,15 @@ print(f"version {version}")
 # service worker : un nom de cache par version du site, les anciennes copies sont effacées
 sw = docs / "sw.js"
 texte_sw = open(sw, encoding="utf-8", newline="").read()
-cle = hashlib.sha1(b"".join(octets(f) for f in ("chainecotes.zip", "app.js", "moteur.js", "style.css"))).hexdigest()[:8]
-ecrire_si_change(sw, texte_sw, re.sub(r'const VERSION = "[^"]*";', f'const VERSION = "chainecotes-{version}-{cle}";', texte_sw))
-
 # numéro de build : change dès qu'un fichier du site change (le site affiche le sien et le compare à celui en ligne)
 build = hashlib.sha1(
     b"".join(octets(f) for f in sorted(["chainecotes.zip", "app.js", "moteur.js", "style.css", "pont.py", *[f"js/{p.name}" for p in (docs / "js").glob("*.js")]]))
     + plotly.encode()  # son nom change avec son contenu
 ).hexdigest()[:8]
+# le cache suit la même liste que le build ; version.txt : le site y lit le build en ligne sans retélécharger la page
+ecrire_si_change(sw, texte_sw, re.sub(r'const VERSION = "[^"]*";', f'const VERSION = "chainecotes-{version}-{build}";', texte_sw))
+numero = docs / "version.txt"
+ecrire_si_change(numero, numero.read_text(encoding="utf-8") if numero.exists() else "", build + "\n")
 
 index = docs / "index.html"
 page = open(index, encoding="utf-8", newline="").read()
