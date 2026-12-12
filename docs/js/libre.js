@@ -406,6 +406,7 @@
       recalculerTout();
       dessiner(); majOrphelins();
       memoriser();
+      ui.svg.focus({ preventScroll: true }); // l'élément qui avait le focus n'existe plus : les raccourcis du plan restent actifs
       statut(items.length > 1 ? `${items.length} éléments supprimés.` : "Supprimé.");
     }
 
@@ -748,8 +749,22 @@
         if (geo) voisins.push(geo.texte);
       }
       const cote = C.coteEtiquette(m, [nx, ny], voisins);
-      const d = 20 * k, x = m[0] + nx * cote * d, y = m[1] + ny * cote * d;
       const larg = (t.length * 7.5 + 10) * k, haut = 17 * k;
+      // noms des maillons, sous leur flèche : une chaîne fermée met souvent le jeu sur la même ligne, l'étiquette s'écarte alors
+      const noms = [];
+      for (const f of etat.fleches) {
+        const p = !f.liaison && pointPar(f.de), q = !f.liaison && pointPar(f.vers);
+        const len = p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
+        if (!len) continue;
+        let ux = -(q.y - p.y) / len, uy = (q.x - p.x) / len;
+        if (uy < 0) { ux = -ux; uy = -uy; }
+        noms.push([(p.x + q.x) / 2 + ux * 12 * k, (p.y + q.y) / 2 + uy * 12 * k, ligneTexte(f).court.length * 6 * k]);
+      }
+      let x, y;
+      for (let d = 20; d <= 44; d += 12) {
+        x = m[0] + nx * cote * d * k; y = m[1] + ny * cote * d * k;
+        if (!noms.some(([px, py, l]) => Math.abs(px - x) < (larg + l) / 2 && Math.abs(py - y) < (haut + 12 * k) / 2)) break;
+      }
       g.append(s("rect", { class: "libre-etiquette-fond-jeu", x: x - larg / 2, y: y - haut / 2 - 1.5 * k, width: larg, height: haut, rx: 3 * k }),
         s("text", { class: "libre-etiquette libre-etiquette-jeu", x, y: y + 3.5 * k, "font-size": 13 * k, "stroke-width": 3.5 * k, "text-anchor": "middle", texte: t }));
     }
@@ -1497,6 +1512,7 @@
       outil = "dessiner";
       majUI(); dessiner(); majFiche();
       memoriser();
+      ui.svg.focus({ preventScroll: true }); // le champ de distance disparaît : les raccourcis du plan restent actifs
       const court = avertEtalon();
       statut(`Plan étalonné : 1 px = ${fr(Number(etat.echelle.toPrecision(4)))} mm.${court ? " " + court : ""}`);
       if (court) etude.message(court, "avertissement");
@@ -1970,6 +1986,7 @@
       const sig = JSON.stringify([libres.map((l) => [l.id, l.rang, l.nom]), ligneADessiner && ligneADessiner.id]);
       if (sig === signatureOrphelins) return;
       signatureOrphelins = sig;
+      const avant = hautPlan();
       ui.orphelins.hidden = !libres.length;
       // ligne compacte « À dessiner : » : les 8 premières lignes en boutons, le reste dans un <details> « +N »
       const liste = ui.listeOrphelins, listeReste = ui.listeReste, reste = ui.resteOrphelins;
@@ -1996,6 +2013,7 @@
         (i < MAX_ORPHELINS ? liste : listeReste).append(b);
         if (choisi && i >= MAX_ORPHELINS) reste.open = true; // la ligne en attente reste visible
       });
+      garderPlan(avant);
     }
 
     // Flèches dont la ligne a disparu du tableau : retirées du plan.
@@ -2206,8 +2224,17 @@
       }
     }
 
+    // Bandeaux et aide d'outil au-dessus du plan : quand on travaille sur le plan, la page compense leur hauteur,
+    // sinon il glisse sous le pointeur et le clic suivant tombe à côté.
+    const hautPlan = () => actif && ui.scene.contains(document.activeElement) ? ui.scene.getBoundingClientRect().top : null;
+    function garderPlan(avant) {
+      const d = avant === null ? 0 : ui.scene.getBoundingClientRect().top - avant;
+      if (d) window.scrollBy({ top: d, behavior: "instant" });
+    }
+
     function majUI() {
       if (!ui) return;
+      const avant = hautPlan();
       for (const [nom, b] of Object.entries(ui.boutonsOutils)) b.setAttribute("aria-pressed", String(outil === nom));
       ui.boutonPoint.setAttribute("aria-pressed", String(modePoint));
       ui.axe.value = etat.axe;
@@ -2219,6 +2246,7 @@
       ui.proposeEtalon.hidden = !(proposeEtalon && !etat.echelle && outil !== "etalonner");
       ui.svg.setAttribute("class", "libre-svg libre-outil-" + outil);
       ui.aideOutil.textContent = INFOS_OUTILS[outil] || "";
+      garderPlan(avant);
     }
 
     function construire() {
