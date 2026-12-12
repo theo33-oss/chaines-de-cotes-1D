@@ -164,7 +164,8 @@ def test_exports_resultats(fenetre, qtbot, tmp_path, monkeypatch):
     tabs.setCurrentIndex(noms.index("Fichiers"))
     qtbot.wait(20)
     for i, texte in enumerate(("Résultats Excel (.xlsx)", "Résultats tableur (.csv)", "Feuille de chaîne à formules (.xlsx)",
-                               "Tableau de cotation (.xlsx)", "Tableau de cotation (.csv)")):  # fmt: skip
+                               "Tableau de cotation (.xlsx)", "Tableau de cotation (.csv)",
+                               "Exporter en Excel (formules + résultats)")):  # fmt: skip
         chemin = tmp_path / f"f{i}.bin"
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, c=chemin, **k: (str(c), ""))
         bouton(p, texte).click()

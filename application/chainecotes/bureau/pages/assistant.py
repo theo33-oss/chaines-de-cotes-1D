@@ -9,9 +9,8 @@ Calcul.
 import copy
 from typing import Any
 
-import pandas as pd
-
 from chainecotes.bureau import state
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import Colonne, Page, TableauEditable, Zone
 from chainecotes.core.chaine import LOIS
 from chainecotes.core.construction import construireChaines, exempleAssistant, lireSaisie, surfaces

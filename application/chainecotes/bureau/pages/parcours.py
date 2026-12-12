@@ -7,10 +7,9 @@ il est masqué jusqu'au prochain calcul.
 
 import copy
 
-import pandas as pd
-
 from chainecotes.bureau import editeur, etude, state, tache
 from chainecotes.bureau.pages.calcul import problemeAvecCartouche
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone
 from chainecotes.core.chaine import libelleVerdict
 from chainecotes.core.errors import ErreurChaine

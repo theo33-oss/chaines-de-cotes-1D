@@ -8,9 +8,8 @@ calculées : masqué si le mécanisme change ensuite).
 import copy
 from datetime import date
 
-import pandas as pd
-
 from chainecotes.bureau import state, tache
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.plots._common import fr

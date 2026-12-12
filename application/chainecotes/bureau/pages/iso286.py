@@ -3,8 +3,7 @@
 Toutes les valeurs viennent de data/iso286.json (par chainecotes.core.iso286 et chargerJson), aucune n'est recopiée.
 """
 
-import pandas as pd
-
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import Page, Zone
 from chainecotes.core.donnees import chargerJson
 from chainecotes.core.errors import ErreurChaine

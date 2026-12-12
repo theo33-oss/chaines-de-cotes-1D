@@ -5,9 +5,8 @@ Toutes les valeurs viennent de data/materiaux.json par chainecotes.core.materiau
 
 import math
 
-import pandas as pd
-
 from chainecotes.bureau import state
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import Page, Zone
 from chainecotes.core.materiaux import (
     PERSONNALISE,

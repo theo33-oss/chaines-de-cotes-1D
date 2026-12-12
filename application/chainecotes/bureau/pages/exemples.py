@@ -1,8 +1,9 @@
 """Page « Bibliothèque d'exemples » : une carte par exemple (maillons, cote condition, aperçu, schéma) à charger."""
 
-import pandas as pd
+from __future__ import annotations
 
 from chainecotes.bureau import state
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import Page, Zone
 from chainecotes.plots._common import fr
 from chainecotes.services.calcul import apercuChaine

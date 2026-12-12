@@ -6,9 +6,8 @@ du problème calculé : si la saisie change ensuite, il est masqué jusqu'au pro
 
 import copy
 
-import pandas as pd
-
 from chainecotes.bureau import editeur, state
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import Page, Zone
 from chainecotes.core import cout as cout_mod
 from chainecotes.core.errors import ErreurChaine

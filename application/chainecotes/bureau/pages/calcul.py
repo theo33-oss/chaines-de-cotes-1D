@@ -8,11 +8,11 @@ statistique et Monte-Carlo, graphiques, explications, dossier de validation et f
 import copy
 import math
 
-import pandas as pd
 import plotly.graph_objects as go
 from PySide6.QtWidgets import QWidget
 
 from chainecotes.bureau import editeur, etude, ia, state, tache
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.volets import VoletsEtude
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone, messageFlottant
 from chainecotes.core.chaine import TOL_COMPARAISON, capabilitesMaillons, libelleVerdict, sansLimite
@@ -28,14 +28,10 @@ from chainecotes.services.calcul import apercuChaine, calculerChaine
 from chainecotes.services.cartouche import etatValidation
 from chainecotes.services.conclusion import conclusionEtude
 from chainecotes.services.controles import controlerProbleme
-from chainecotes.services.cotation import exporterCotation
 from chainecotes.services.dossier_fichier import AVERTISSEMENT_IMAGES, FORMATS_DOSSIER, fichierDossier
 from chainecotes.services.exemples import chargerExemple, listeExemples
 from chainecotes.services.explications import explicationsCalcul
 from chainecotes.services.export_texte import texteEtude
-from chainecotes.services.classeur_complet import exporterClasseurComplet
-from chainecotes.services.feuille_chaine import exporterFeuilleChaine
-from chainecotes.services.validation import dossierValidation
 
 TIRAGES = (20_000, 200_000, 1_000_000)
 CLE_DOSSIER = "calc.dossier"
@@ -84,11 +80,30 @@ def problemeAvecCartouche(bundle: dict) -> dict:
     return {**bundle["probleme"], **({"cartouche": cartouche} if cartouche else {})}
 
 
-def preparerAffichage(bundle: dict) -> dict:
-    """Figures et exports du calcul, construits une seule fois après « Calculer ».
+# Les exports et le dossier chargent openpyxl (et Jinja) : importés au clic, la fenêtre démarre plus vite.
+def _cotation(bundle: dict, format_: str) -> bytes:
+    from chainecotes.services.cotation import exporterCotation
 
-    Entrée : bundle (calculerChaine). Sortie : dict figures (liste de (nom, figure, légende)), sensibilite
-    (figure, légende), xlsx, csv, cotationXlsx, cotationCsv (bytes).
+    return exporterCotation(bundle["probleme"], bundle, format_)
+
+
+def _classeurComplet(bundle: dict) -> bytes:
+    from chainecotes.services.classeur_complet import exporterClasseurComplet
+
+    return exporterClasseurComplet(problemeAvecCartouche(bundle), bundle)
+
+
+def _feuilleChaine(bundle: dict) -> bytes:
+    from chainecotes.services.feuille_chaine import exporterFeuilleChaine
+
+    return exporterFeuilleChaine(problemeAvecCartouche(bundle), bundle)
+
+
+def preparerAffichage(bundle: dict) -> dict:
+    """Figures du calcul, construites une seule fois après « Calculer » (les fichiers sont fabriqués au clic).
+
+    Entrée : bundle (calculerChaine). Sortie : dict figures (liste de (nom, figure, légende)) et sensibilite
+    (figure, légende).
     """
     fonctions = [
         ("pareto", graphiques.figurePareto),
@@ -103,10 +118,6 @@ def preparerAffichage(bundle: dict) -> dict:
         fonctions.append(("temperature", graphiques.figureJeuTemperature))
     return {
         "figures": [(nom, *fonction(bundle)) for nom, fonction in fonctions],
-        "xlsx": projet_io.exporterResultatsXlsx(bundle),
-        "csv": projet_io.exporterResultatsCsv(bundle),
-        "cotationXlsx": exporterCotation(bundle["probleme"], bundle, "xlsx"),
-        "cotationCsv": exporterCotation(bundle["probleme"], bundle, "csv"),
         "sensibilite": graphiques.figureSensibilite(bundle),
     }
 
@@ -713,6 +724,8 @@ class PageCalcul(Page):
         editeur.editeurCartouche(z.repliable("Cartouche du dossier (projet, indice, auteur, révisions)"))
 
         def generer() -> None:
+            from chainecotes.services.validation import dossierValidation
+
             state.v[CLE_DOSSIER] = dossierValidation(bundle["probleme"], bundle)
             state.v.pop(CLE_FICHIER, None)
             section.rafraichir()
@@ -768,13 +781,12 @@ class PageCalcul(Page):
         )
         z.telecharger(
             "Exporter en Excel (formules + résultats)",
-            lambda: exporterClasseurComplet(problemeAvecCartouche(bundle), bundle),
+            lambda: _classeurComplet(bundle),
             "etude_excel.xlsx",
         )
         z.sousTitre("Résultats du dernier calcul")
-        a = bundle["affichage"]
-        z.telecharger("Résultats Excel (.xlsx)", a["xlsx"], "resultats_chaine.xlsx")
-        z.telecharger("Résultats tableur (.csv)", a["csv"], "resultats_chaine.csv")
+        z.telecharger("Résultats Excel (.xlsx)", lambda: projet_io.exporterResultatsXlsx(bundle), "resultats_chaine.xlsx")
+        z.telecharger("Résultats tableur (.csv)", lambda: projet_io.exporterResultatsCsv(bundle), "resultats_chaine.csv")
         z.sousTitre("Feuille de chaîne Excel")
         z.legende(
             "Classeur à formules vivantes : modifiez une cote ou une tolérance dans Excel, le jeu, le Cpk et les ppm "
@@ -782,9 +794,9 @@ class PageCalcul(Page):
         )
         z.telecharger(
             "Feuille de chaîne à formules (.xlsx)",
-            lambda: exporterFeuilleChaine(problemeAvecCartouche(bundle), bundle),
+            lambda: _feuilleChaine(bundle),
             "feuille_chaine.xlsx",
         )
         z.sousTitre("Tableau de cotation")
-        z.telecharger("Tableau de cotation (.xlsx)", a["cotationXlsx"], "tableau_cotation.xlsx")
-        z.telecharger("Tableau de cotation (.csv)", a["cotationCsv"], "tableau_cotation.csv")
+        z.telecharger("Tableau de cotation (.xlsx)", lambda: _cotation(bundle, "xlsx"), "tableau_cotation.xlsx")
+        z.telecharger("Tableau de cotation (.csv)", lambda: _cotation(bundle, "csv"), "tableau_cotation.csv")

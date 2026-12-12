@@ -1,16 +1,13 @@
 """Fichier de dossier de validation prêt à télécharger, en HTML, PDF ou Word (graphiques compris).
 
 Rassemble graphiquesDossier et le générateur du format choisi, pour que les pages n'aient qu'un appel à faire.
-Ce module n'importe ni streamlit ni plotly.
+Ce module n'importe ni streamlit ni plotly. Les générateurs (fpdf, python-docx, Jinja) sont chargés au premier
+dossier préparé : l'application démarre plus vite.
 """
 
 from datetime import date as _Date
 
 from chainecotes.core.errors import ErreurChaine
-from chainecotes.services.dossier_word import dossierWord
-from chainecotes.services.graphiques_dossier import graphiquesDossier
-from chainecotes.services.rapport_pdf import rapportPdf
-from chainecotes.services.validation import dossierValidation
 
 FORMATS_DOSSIER = {
     "HTML": ("html", "text/html"),
@@ -35,13 +32,21 @@ def fichierDossier(probleme: dict, bundle: dict, format: str, date: _Date | str 
     """
     if format not in FORMATS_DOSSIER:
         raise ErreurChaine("Chaine:Fichier:format", f"Format de dossier inconnu : {format!r} (HTML, PDF ou Word).")
+    from chainecotes.services.graphiques_dossier import graphiquesDossier
+
     date = date or _Date.today()
     graphiques = graphiquesDossier(bundle)
     if format == "PDF":
+        from chainecotes.services.rapport_pdf import rapportPdf
+
         contenu = rapportPdf(probleme, bundle, date, graphiques)
     elif format == "Word":
+        from chainecotes.services.dossier_word import dossierWord
+
         contenu = dossierWord(probleme, bundle, date, graphiques)
     else:
+        from chainecotes.services.validation import dossierValidation
+
         contenu = dossierValidation(probleme, bundle, graphiques)["html"]
     extension, mime = FORMATS_DOSSIER[format]
     return {

@@ -4,11 +4,12 @@ Les jeux et les écarts sont calculés par chainecotes.core (jamais saisis ici).
 courante » ajoute l'alésage et l'arbre à la fin des maillons du problème courant, sans toucher aux autres maillons.
 """
 
+from __future__ import annotations
+
 import copy
 
-import pandas as pd
-
 from chainecotes.bureau import state
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import Page, Zone
 from chainecotes.core.ajustement import choisirAjustement, fonctionsDisponibles, maillonsAjustement, pieces
 from chainecotes.core.donnees import chargerJson

@@ -3,6 +3,7 @@
 Lancement : python main.py (ou 1_Ouvrir_application.bat sous Windows).
 """
 
+# ruff: noqa: E402 : l'écran d'attente s'affiche entre les imports de Qt et ceux, plus longs, de l'application
 import copy
 import os
 import sys
@@ -10,7 +11,7 @@ import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QEventLoop, QSettings, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QActionGroup, QDesktopServices, QGuiApplication, QKeySequence
+from PySide6.QtGui import QActionGroup, QColor, QDesktopServices, QGuiApplication, QKeySequence, QPainter, QPixmap
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401 : à importer avant QApplication
 from PySide6.QtWidgets import (
     QApplication,
@@ -26,10 +27,40 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QSplashScreen,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
+
+
+def _application() -> QApplication:
+    """L'application Qt, créée une seule fois (le partage OpenGL se règle avant)."""
+    if QApplication.instance() is None:
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+        QApplication(sys.argv)
+    return QApplication.instance()
+
+
+def _ecranAttente() -> QSplashScreen:
+    """Petite fenêtre « Chargement » affichée pendant les imports, avant que la fenêtre principale existe."""
+    image = QPixmap(360, 120)
+    image.fill(QColor("#3D246C"))
+    peintre = QPainter(image)
+    peintre.setPen(QColor("#FFFFFF"))
+    peintre.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, "Chaînes de cotes 1D\n\nChargement…")
+    peintre.end()
+    ecran = QSplashScreen(image)
+    ecran.show()
+    _application().processEvents()
+    return ecran
+
+
+ATTENTE = None
+# pas d'écran d'attente quand le module est importé (tests) ni pour les captures et la vérification
+if __name__ == "__main__" and not {"--captures", "--verifier"} & set(sys.argv):
+    _application()
+    ATTENTE = _ecranAttente()
 
 from chainecotes import __version__
 from chainecotes.bureau import icones, state, tache, volets, widgets
@@ -608,6 +639,17 @@ def verifier(app: QApplication, fenetre: "Fenetre", sortie: str) -> int:
         except Exception:  # noqa: BLE001
             erreurs.append(traceback.format_exc()[-1500:])
         lignes.append(f"dossier {format_} : {'OK' if len(erreurs) == avant else 'ERREUR'}")
+    avant = len(erreurs)
+    try:  # classeurs Excel et CSV, fabriqués au clic : openpyxl ne doit pas manquer dans l'exécutable
+        from chainecotes.services.classeur_complet import exporterClasseurComplet
+        from chainecotes.services.cotation import exporterCotation
+
+        assert exporterClasseurComplet(state.probleme(), bundle).startswith(b"PK"), "classeur Excel inattendu"
+        assert exporterCotation(state.probleme(), bundle, "xlsx").startswith(b"PK"), "tableau de cotation inattendu"
+        assert projet_io.exporterResultatsCsv(bundle), "CSV vide"
+    except Exception:  # noqa: BLE001
+        erreurs.append(traceback.format_exc()[-1500:])
+    lignes.append(f"exports Excel et CSV : {'OK' if len(erreurs) == avant else 'ERREUR'}")
     with open(sortie, "w", encoding="utf-8") as f:
         f.write("\n".join(lignes) + "\n\n" + "\n\n".join(erreurs))
     return 1 if erreurs else 0
@@ -672,8 +714,7 @@ def captures(app: QApplication, fenetre: "Fenetre", dossier: str) -> int:
 
 
 def main() -> int:
-    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-    app = QApplication(sys.argv)
+    app = _application()
     sys.excepthook = _signalerErreur
     state.init()
     reglages = QSettings("ChainesDeCotes1D", "bureau")
@@ -698,6 +739,8 @@ def main() -> int:
     if reglages.value("geometrie") is not None:
         fenetre.restoreGeometry(reglages.value("geometrie"))
     fenetre.show()
+    if ATTENTE is not None:
+        ATTENTE.finish(fenetre)
     if "--captures" in sys.argv:  # captures d'écran de chaque page : main.py --captures dossier
         fenetre.reglages = None  # rien n'est retenu (thème forcé, taille de fenêtre)
         return captures(app, fenetre, sys.argv[sys.argv.index("--captures") + 1])

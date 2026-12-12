@@ -4,6 +4,8 @@ Une Section redessine son contenu avec une fonction `rendu(zone)`. Les champs ga
 leur clé : une section reconstruite les retrouve, comme une page rouverte.
 """
 
+from __future__ import annotations
+
 import atexit
 import math
 import re
@@ -14,7 +16,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QKeySequence, QPalette, QShortcut
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -50,6 +51,7 @@ from PySide6.QtWidgets import (
 )
 
 from chainecotes.bureau import state
+from chainecotes.bureau.paresseux import pd
 from chainecotes.core.donnees import ecrireSansPerte
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.formules import texVersHtml

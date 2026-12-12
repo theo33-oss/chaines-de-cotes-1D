@@ -8,10 +8,9 @@ la saisie change, ils sont masqués jusqu'au prochain calcul. La répartition au
 
 import copy
 
-import pandas as pd
-
 from chainecotes.bureau import state, tache
 from chainecotes.bureau.pages.inverse import problemeRepartition
+from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.plots.optimisation import figureScenarios
