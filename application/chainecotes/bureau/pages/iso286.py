@@ -72,9 +72,9 @@ class PageIso286(Page):
             "es = ei + IT.\n"
             "- **Alésage** de A à H : la table donne EI, puis ES = EI + IT. De J à ZC : la table donne ES, corrigé de Δ "
             "pour K, M, N en qualités 3 à 8 et pour P à ZC en qualités 3 à 7, puis EI = ES − IT.\n"
-            "- **js et JS** : écarts symétriques ± IT/2. Pour les qualités 7 à 11, l'ISO 286-1 ramène un IT impair au "
-            "pair inférieur avant de diviser par deux. L'application MATLAB de référence garde ± IT/2 exactement : la "
-            "calcul de la chaîne suit MATLAB et affiche un avertissement quand les deux valeurs diffèrent."
+            "- **js et JS** : écarts symétriques ± IT/2 (ISO 286-1:2010), valeur utilisée par le calcul de la chaîne. "
+            "L'édition de 1988, annulée, permettait pour les qualités 7 à 11 de ramener un IT impair au pair inférieur "
+            "avant de diviser par deux : un avertissement signale les cas où les deux valeurs diffèrent."
         )
         z.repliable(
             "Correction Δ des alésages (µm)",
@@ -114,18 +114,17 @@ class PageIso286(Page):
             )  # fmt: skip
             texte = f"{cote:g} {lettre}{qualite}"
         try:
-            matlab = lireDesignation(texte, arrondiJs=False)
-            norme = lireDesignation(texte, arrondiJs=True)
+            exacte, arrondie = lireDesignation(texte, arrondiJs=False), lireDesignation(texte, arrondiJs=True)
         except ErreurChaine as e:
             z.erreur(e.message)
             return
-        if (matlab["es"], matlab["ei"]) == (norme["es"], norme["ei"]):
-            afficherEcarts(z, matlab, f"{matlab['designation']} : valeur normalisée, identique à l'application MATLAB")
+        if (exacte["es"], exacte["ei"]) == (arrondie["es"], arrondie["ei"]):
+            afficherEcarts(z, exacte, f"{exacte['designation']} : valeur ISO 286-1:2010")
         else:
-            z.avertissement(matlab["avertissement"])
+            z.avertissement(exacte["avertissement"])
             gauche, droite = z.colonnes(2)
-            afficherEcarts(gauche, matlab, "Valeur de l'application MATLAB (utilisée par le calcul de la chaîne)")
-            afficherEcarts(droite, norme, "Valeur normalisée ISO 286-1")
+            afficherEcarts(gauche, exacte, "Valeur ISO 286-1:2010, ± IT/2 (utilisée par le calcul de la chaîne)")
+            afficherEcarts(droite, arrondie, "Valeur arrondie, permise par l'édition de 1988")
 
     def _fondamentaux(self, z: Zone) -> None:
         relance = lambda: self.fondamentaux.rafraichir()  # noqa: E731
