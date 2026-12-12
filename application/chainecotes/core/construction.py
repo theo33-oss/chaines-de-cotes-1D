@@ -196,12 +196,16 @@ def construireChaines(cotes: list[dict], contacts: list[dict], depart: str, arri
             "(ou une cote qui relie deux surfaces d'une même pièce).",
         )
     chemins: list[list[tuple[str, int, int | None]]] = []
+    dejaVues: set[tuple] = set()  # (cote, sens) : deux trajets par des contacts différents donnent la même chaîne
 
     def parcourir(x: str, vus: set[str], trace: list) -> None:
         if len(chemins) >= MAX_CHAINES:
             return
         if x == arrivee:
-            chemins.append(list(trace))
+            cle = tuple(sorted((i, sens) for _, sens, i in trace if i is not None))
+            if cle not in dejaVues:
+                dejaVues.add(cle)
+                chemins.append(list(trace))
             return
         for y, sens, i in voisins[x]:
             poids = 0 if i is None else 1

@@ -62,6 +62,12 @@ def _val(v, quoi: str) -> float:
     return v
 
 
+def _exclure(d: float, nom: str, exclu: bool) -> None:
+    """Positions que l'ISO 286-1 interdit d'employer pour les cotes nominales jusqu'à 1 mm."""
+    if exclu and d <= 1:
+        raise ErreurChaine(_ID, f"{nom} n'est pas utilisé par l'ISO 286-1 pour les cotes jusqu'à 1 mm.")
+
+
 def _js(it: float, q: int) -> float:
     """Demi-intervalle arrondi de js/JS (permis par l'ISO 286-1:1988, annulée) : IT/2, un IT impair étant ramené au
     pair inférieur pour les qualités 7 à 11. L'ISO 286-1:2010 donne ± IT/2 sans arrondi (voir lireDesignation)."""
@@ -98,8 +104,9 @@ def shaftDeviations(d: float, lettre: str, q: int) -> dict:
     i = _ligne(t, d)
     it = _it(t, i, q)
     nom = f"{lettre}{q}"
+    _exclure(d, nom, lettre in ("a", "b"))
     if lettre == "js":
-        es, ei, fond = _js(it, q), -_js(it, q), "es"
+        es, ei, fond = it / 2, -it / 2, "es"
     elif LETTRES_ARBRE.index(lettre) <= LETTRES_ARBRE.index("h"):
         es = _val(t["arbre"][lettre][i], nom)
         ei, fond = es - it, "es"
@@ -132,8 +139,9 @@ def holeDeviations(d: float, lettre: str, q: int) -> dict:
     it = _it(t, i, q)
     nom = f"{lettre}{q}"
     delta = 0.0
+    _exclure(d, nom, lettre in ("A", "B") or (lettre == "N" and q > 8))
     if lettre == "JS":
-        ES, EI, fond = _js(it, q), -_js(it, q), "EI"
+        ES, EI, fond = it / 2, -it / 2, "EI"
     elif LETTRES_ALESAGE.index(lettre) <= LETTRES_ALESAGE.index("H"):
         EI = _val(t["alesage"][lettre][i], nom)
         ES, fond = EI + it, "EI"
@@ -198,8 +206,8 @@ def lireDesignation(texte: str, cote: float | None = None, arrondiJs: bool = Fal
             f"valeur gardée par le calcul. L'édition de 1988 permettait d'arrondir à ± {fr(demi - 0.5, 'g')} µm : "
             "certains tableaux l'impriment encore."
         )
-        if not arrondiJs:
-            es, ei = demi, -demi
+        if arrondiJs:
+            es, ei = _js(r["IT"], q), -_js(r["IT"], q)
     return {
         "designation": f"{cote:g} {lettre}{q}",
         "cote": cote,

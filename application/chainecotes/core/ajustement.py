@@ -71,10 +71,18 @@ def choisirAjustement(cote: float, fonction: str, systeme: str = "alesage", arro
 def pieces(designation: str, cote: float) -> tuple[dict, dict]:
     """Lit les deux pièces d'un ajustement « H7/g6 » à une cote (écarts de l'application MATLAB).
 
-    Entrées : designation (texte « alésage/arbre »), cote (mm). Sortie : (alésage, arbre) = dicts de lireDesignation
-    (es, ei en mm ; IT en µm). Erreur : ErreurChaine si une désignation est illisible ou hors table.
+    Entrées : designation (texte « alésage/arbre »), cote (mm, remplacée par la cote écrite dans la désignation,
+    qui vaut alors pour les deux pièces). Sortie : (alésage, arbre) = dicts de lireDesignation
+    (es, ei en mm ; IT en µm). Erreur : ErreurChaine si une désignation est illisible, hors table, ou si les deux
+    pièces portent des cotes différentes.
     """
-    trou, arbre = (lireDesignation(p, cote) for p in designation.split("/"))
+    a, b = designation.split("/")
+    trou = lireDesignation(a, cote)
+    arbre = lireDesignation(b, trou["cote"])
+    if arbre["cote"] != trou["cote"]:
+        trou = lireDesignation(a, arbre["cote"])  # cote écrite côté arbre seulement : l'alésage la prend
+        if trou["cote"] != arbre["cote"]:
+            raise ErreurChaine(_ID, f"L'alésage et l'arbre doivent avoir la même cote : {designation!r}.")
     return trou, arbre
 
 
@@ -126,7 +134,7 @@ def maillonsAjustement(designation: str, cote: float, nomsPris=(), tref: float =
         pris.add(nom)
         sortie.append(
             {
-                "nom": nom, "sens": sens, "cote": float(cote), "iso": piece["designation"].split()[-1],
+                "nom": nom, "sens": sens, "cote": piece["cote"], "iso": piece["designation"].split()[-1],
                 "es": None, "ei": None, "loi": "normale", "materiau": None, "alpha": None,
                 "tservice": float(tref), "derive": 0.0,
             }
