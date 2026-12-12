@@ -792,7 +792,7 @@ class VuePlan(QGraphicsView):
     def _finirJeu(self, deId: str, versId: str) -> None:
         self.modele.poserJeu(deId, versId)
         self.selection = ("jeu", None)
-        self._modifie(f"Jeu tracé de {self.nom(deId)} vers {self.nom(versId)}.")
+        self._modifie(f"Jeu tracé de {self.nom(deId)} vers {self.nom(versId)}. {self.modele.avertissementJeu()}".rstrip())
 
     def _finirMaillon(self, deId: str, versId: str, enChaine: bool) -> None:
         f = self.modele.finirMaillon(deId, versId)
@@ -867,7 +867,8 @@ class VuePlan(QGraphicsView):
         self.proposeEtalon = False
         self.outil = "maillon"
         self.changement.emit()
-        self._modifie(f"Plan étalonné : 1 px = {_nombre(float(f'{echelle:.4g}'))} mm.")
+        court = self.modele.avertissementEtalonnage()
+        self._modifie(f"Plan étalonné : 1 px = {_nombre(float(f'{echelle:.4g}'))} mm. {court}".rstrip())
 
     # ----- cotes et angles pilotants -----
 

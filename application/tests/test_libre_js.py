@@ -213,8 +213,8 @@ def test_pas_de_15_degres():
 
 
 def test_desactive_et_sans_depart():
-    r = aimant([105, 104], "[0, 0]", "{desactive: true}")
-    assert r == {"x": 105, "y": 104, "cible": None}
+    r = aimant([150, 130], "[0, 0]", "{desactive: true}")
+    assert r == {"x": 150, "y": 130, "cible": None}
     assert aimant([220, 52], "null", points="[]") == {"x": 220, "y": 52, "cible": None}  # sans départ : pas d'angle
 
 
@@ -222,9 +222,9 @@ def test_maj_contraint_a_l_axe_horizontal():
     # curseur au-dessus de la droite : projeté sur l'horizontale du départ, longueur = projection ; ni point ni alignement ne l'emportent
     r = aimant([220, 130], "[100, 100]", "{desactive: true, axe: [1, 0]}")
     assert (r["x"], r["y"]) == (220, 100) and r["cible"] == {"type": "angle", "angle": 0}
-    # même sur un point existant (P2 en [300,100] est sur l'axe : projection identique)
+    # la projection tombe à 3 px de P2 : on s'y accroche, pas de point doublon
     r = aimant([303, 160], "[100, 100]", "{axe: [1, 0]}")
-    assert (r["x"], r["y"]) == (303, 100)
+    assert (r["x"], r["y"]) == (300, 100) and r["cible"] == {"type": "point", "id": "P2"}
 
 
 def test_maj_contraint_a_l_axe_vertical_et_oblique():
@@ -237,7 +237,7 @@ def test_maj_contraint_a_l_axe_vertical_et_oblique():
 
 
 def test_maj_axe_sans_depart_ou_sur_le_depart():
-    assert aimant([105, 104], "null", "{desactive: true, axe: [1, 0]}") == {"x": 105, "y": 104, "cible": None}  # sans départ : libre
+    assert aimant([150, 130], "null", "{desactive: true, axe: [1, 0]}") == {"x": 150, "y": 130, "cible": None}  # sans départ : libre
     r = aimant([100, 140], "[100, 100]", "{axe: [1, 0]}", "[]")  # curseur à la verticale du départ : longueur nulle
     assert (r["x"], r["y"], r["cible"]) == (100, 100, None)
     assert aimant([150, 140], "[50, 100]", "{axe: [0, 0]}", "[]")["cible"] is None  # axe nul ignoré
@@ -705,3 +705,41 @@ def test_retirer_selection_mixte_et_jeu():
 def test_retirer_sans_jeu_ni_choix():
     r = retirer({}, jeu="null")
     assert r["retirees"] == [] and len(r["pts"]) == 4 and r["jeu"] is None
+
+
+# ---------- lot 8 : accroches et avertissements ----------
+
+def test_alignement_ne_rend_pas_la_fleche_oblique():
+    # départ (0, 100), point voisin à y = 104 : la flèche quasi horizontale reste horizontale
+    r = aimant([200, 103], "[0, 100]", "{}", "[{id: 'P9', x: 400, y: 104}]")
+    assert (r["x"], r["y"]) == (pytest.approx(200, abs=0.1), 100) and r["cible"] == {"type": "angle", "angle": 0}
+
+
+def test_accroche_a_l_intersection_angle_et_alignement():
+    r = aimant([200, 103], "[0, 100]", "{}", "[{id: 'P9', x: 203, y: 40}]")
+    assert (r["x"], r["y"]) == (203, 100) and r["cible"] == {"type": "alignement", "axe": "x", "id": "P9"}
+
+
+def test_maj_accroche_les_points():
+    p = "[{id: 'P1', x: 100, y: 100}, {id: 'P2', x: 300, y: 108}]"
+    for options in ("{desactive: true, axe: [1, 0]}", "{desactive: true}"):
+        r = aimant([301, 107], "[100, 100]", options, p)
+        assert r["cible"] == {"type": "point", "id": "P2"} and (r["x"], r["y"]) == (300, 108)
+
+
+def test_avertissement_jeu_vertical_ou_oblique():
+    def av(axe, p2):
+        return node(f"return l.avertissementJeu({json.dumps(axe)}, [0, 0], {json.dumps(p2)});")
+    assert av("h", [100, 0]) == "" and av("h", [-100, 3]) == "" and av("v", [0, -100]) == ""
+    assert "chaîne verticale ?" in av("h", [0, -100])
+    assert "chaîne horizontale ?" in av("v", [100, 0])
+    assert "oblique (30°" in av("h", [86.6, -50]) and "?" not in av("h", [86.6, -50])
+    assert "chaîne verticale ?" in av("h", [50, -86.6])
+
+
+def test_avertissement_etalonnage_court():
+    def av(d):
+        return node(f"return l.avertissementEtalonnage([0, 0], [{d}, 0]);")
+    assert av(200) == "" and av(500) == ""
+    assert "11 px" in av(11) and "9,1 %" in av(11)
+    assert "199 px" in av(199.7)

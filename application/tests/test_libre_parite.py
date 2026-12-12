@@ -135,6 +135,15 @@ def _cas():
           ("aimanter", [[220, 130], [100, 100], PTS, {"desactive": True, "axe": [1, 0]}]), ("aimanter", [[10, 120], [100, 100], [], {"axe": [0, 1]}]),
           ("aimanter", [[200, 100], [100, 100], [], {"axe": [1, 1]}]), ("aimanter", [[100, 140], [100, 100], [], {"axe": [1, 0]}]),
           ("aimanter", [[150, 140], [50, 100], [], {"axe": [0, 0]}]), ("aimanter", [[207, 100], [100, 100], [], {"seuilAngle": 2}])]
+    # lot 8 : angle + alignement, Maj avec accroche, avertissements
+    proches = [{"id": "P9", "x": 203, "y": 40}, {"id": "P8", "x": 400, "y": 104}]
+    c += [("aimanter", [[200, 103], [0, 100], proches, {}]), ("aimanter", [[200, 148], [100, 100], [{"id": "P1", "x": 190, "y": 5}], {"pas15": True}]),
+          ("aimanter", [[101, 60], [100, 200], [{"id": "P1", "x": 30, "y": 62}], {}]), ("aimanter", [[301, 107], [100, 100], PTS, {"axe": [1, 0], "desactive": True}]),
+          ("aimanter", [[105, 104], [0, 0], PTS, {"desactive": True, "zoom": 2}])]
+    c += [("avertissementJeu", [a, [0, 0], p]) for a in ("h", "v") for p in ([100, 0], [0, -100], [86.6, -50], [50, -86.6], [-3, 100], [0, 0])]
+    c += [("avertissementJeu", ["h", None, [1, 1]])]
+    c += [("avertissementEtalonnage", [[0, 0], [d, 0]]) for d in (5, 10, 11, 37.4, 100, 199.7, 200, 640)]
+    c += [("avertissementEtalonnage", [None, [1, 1]])]
     # boucle
     jeu = {"de": "P1", "vers": "P4"}
 

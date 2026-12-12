@@ -189,7 +189,7 @@ def test_pas_de_15_degres():
 
 
 def test_desactive_et_sans_depart():
-    assert aimant([105, 104], [0, 0], {"desactive": True}) == {"x": 105, "y": 104, "cible": None}
+    assert aimant([150, 130], [0, 0], {"desactive": True}) == {"x": 150, "y": 130, "cible": None}
     assert aimant([220, 52], None, points=[]) == {"x": 220, "y": 52, "cible": None}
 
 
@@ -197,7 +197,7 @@ def test_maj_contraint_a_l_axe_horizontal():
     r = aimant([220, 130], [100, 100], {"desactive": True, "axe": [1, 0]})
     assert (r["x"], r["y"]) == (220, 100) and r["cible"] == {"type": "angle", "angle": 0}
     r = aimant([303, 160], [100, 100], {"axe": [1, 0]})
-    assert (r["x"], r["y"]) == (303, 100)
+    assert (r["x"], r["y"]) == (300, 100) and r["cible"] == {"type": "point", "id": "P2"}
 
 
 def test_maj_contraint_a_l_axe_vertical_et_oblique():
@@ -210,7 +210,7 @@ def test_maj_contraint_a_l_axe_vertical_et_oblique():
 
 
 def test_maj_axe_sans_depart_ou_sur_le_depart():
-    assert aimant([105, 104], None, {"desactive": True, "axe": [1, 0]}) == {"x": 105, "y": 104, "cible": None}
+    assert aimant([150, 130], None, {"desactive": True, "axe": [1, 0]}) == {"x": 150, "y": 130, "cible": None}
     r = aimant([100, 140], [100, 100], {"axe": [1, 0]}, [])
     assert (r["x"], r["y"], r["cible"]) == (100, 100, None)
     assert aimant([150, 140], [50, 100], {"axe": [0, 0]}, [])["cible"] is None
@@ -596,3 +596,40 @@ def test_pas_de_moins_zero_dans_les_sorties():
     assert not zeros_negatifs(l.arrondirCote(-0.04))
     assert not zeros_negatifs(l.maillonDeFleche([0, 0], [1000, -4], 1, [1, 0]))
     assert not zeros_negatifs(l.geometrieCote([100, 200], [300, 200], 24))
+
+
+# ---------- lot 8 : accroches et avertissements ----------
+
+def test_alignement_ne_rend_pas_la_fleche_oblique():
+    r = aimant([200, 103], [0, 100], {}, [{"id": "P9", "x": 400, "y": 104}])
+    assert (r["x"], r["y"]) == (pytest.approx(200, abs=0.1), 100) and r["cible"] == {"type": "angle", "angle": 0}
+
+
+def test_accroche_a_l_intersection_angle_et_alignement():
+    r = aimant([200, 103], [0, 100], {}, [{"id": "P9", "x": 203, "y": 40}])
+    assert (r["x"], r["y"]) == (203, 100) and r["cible"] == {"type": "alignement", "axe": "x", "id": "P9"}
+
+
+def test_maj_accroche_les_points():
+    p = [{"id": "P1", "x": 100, "y": 100}, {"id": "P2", "x": 300, "y": 108}]
+    for options in ({"desactive": True, "axe": [1, 0]}, {"desactive": True}):
+        r = aimant([301, 107], [100, 100], options, p)
+        assert r["cible"] == {"type": "point", "id": "P2"} and (r["x"], r["y"]) == (300, 108)
+
+
+def test_avertissement_jeu_vertical_ou_oblique():
+    def av(axe, p2):
+        return l.avertissementJeu(axe, [0, 0], p2)
+    assert av("h", [100, 0]) == "" and av("h", [-100, 3]) == "" and av("v", [0, -100]) == ""
+    assert "chaîne verticale ?" in av("h", [0, -100])
+    assert "chaîne horizontale ?" in av("v", [100, 0])
+    assert "oblique (30°" in av("h", [86.6, -50]) and "?" not in av("h", [86.6, -50])
+    assert "chaîne verticale ?" in av("h", [50, -86.6])
+
+
+def test_avertissement_etalonnage_court():
+    def av(d):
+        return l.avertissementEtalonnage([0, 0], [d, 0])
+    assert av(200) == "" and av(500) == ""
+    assert "11 px" in av(11) and "9,1 %" in av(11)
+    assert "199 px" in av(199.7)

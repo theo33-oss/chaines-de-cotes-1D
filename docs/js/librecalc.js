@@ -6,6 +6,7 @@
 (() => {
   const RAD = Math.PI / 180;
   const ECHELLE_MIN_PX = 10; // distance minimale entre les deux points d'étalonnage
+  const ECHELLE_SURE_PX = 200; // en dessous, l'étalonnage est accepté mais sa précision est annoncée
   const arrondi1 = (x) => Math.round(x * 10) / 10;
   const propre = (x) => (Math.abs(x) < 1e-9 ? 0 : x); // évite -0 et les poussières de calcul
   const fini = (x) => typeof x === "number" && Number.isFinite(x);
@@ -20,6 +21,29 @@
     const d = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     if (d < ECHELLE_MIN_PX) throw new Error("Étalonnage impossible : les deux points sont trop proches (moins de 10 px).");
     return mm / d;
+  }
+
+  // Avertissement d'un étalonnage trop court ('' à partir de 200 px) : erreur sur les cotes pour 1 px d'erreur.
+  function avertissementEtalonnage(p1, p2) {
+    if (!point(p1) || !point(p2)) return "";
+    const d = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    if (d < ECHELLE_MIN_PX || d >= ECHELLE_SURE_PX) return "";
+    const erreur = String(arrondi1(100 / d)).replace(".", ",");
+    return `Étalonnage sur ${Math.floor(d)} px seulement : 1 px d'erreur = ${erreur} % sur les cotes. Prenez deux points plus éloignés (200 px ou plus).`;
+  }
+
+  // Avertissement d'un jeu (p1 → p2) vertical ou oblique par rapport à l'axe choisi ('' à moins de 5°).
+  function avertissementJeu(axe, p1, p2) {
+    if (!point(p1) || !point(p2)) return "";
+    const vx = Math.abs(p2[0] - p1[0]), vy = Math.abs(p2[1] - p1[1]);
+    if (Math.hypot(vx, vy) < 1e-9) return "";
+    const v = axe === "v";
+    const ecart = Math.round(Math.atan2(v ? vx : vy, v ? vy : vx) / RAD);
+    if (ecart < 5) return "";
+    const nom = v ? "vertical" : "horizontal", autre = v ? "horizontale" : "verticale";
+    if (ecart >= 80) return `Le jeu est ${v ? "horizontal" : "vertical"} alors que l'axe est ${nom} : chaîne ${autre} ?`;
+    if (ecart > 45) return `Le jeu est oblique (${ecart}° de l'axe ${nom}) : chaîne ${autre} ?`;
+    return `Le jeu est oblique (${ecart}° de l'axe ${nom}) : les cotes sont calculées sur l'axe, pas dans la direction du jeu.`;
   }
 
   // Sens de la chaîne (vecteur unitaire, y vers le haut) : « h » (1,0), « v » (0,1) ; inversé si le jeu pointe à contre-sens.
@@ -189,63 +213,85 @@
   function aimanter(curseur, depart, points, options) {
     const o = options || {};
     const cx = curseur[0], cy = curseur[1];
+    const zoom = fini(o.zoom) && o.zoom > 0 ? o.zoom : 1;
+    const sPoint = (fini(o.seuilPoint) ? o.seuilPoint : 10) / zoom;
+    const sAlign = (fini(o.seuilAlignement) ? o.seuilAlignement : 6) / zoom;
+    const sAngle = fini(o.seuilAngle) ? o.seuilAngle : 5;
+    const liste = Array.isArray(points) ? points.filter((p) => p && fini(p.x) && fini(p.y)) : [];
+    const surPoint = (x, y) => { // point existant le plus proche, dans le seuil
+      let meilleur = null, dMin = Infinity;
+      for (const p of liste) {
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d <= sPoint && d < dMin) { dMin = d; meilleur = p; }
+      }
+      return meilleur ? { x: meilleur.x, y: meilleur.y, cible: { type: "point", id: meilleur.id } } : null;
+    };
+
     // Contrainte à l'axe (Maj) : le curseur est projeté sur la droite de direction o.axe passant par le point de départ.
+    // Les points existants restent accrocheurs (sous le curseur ou sous sa projection) : pas de point doublon.
     if (Array.isArray(o.axe) && fini(o.axe[0]) && fini(o.axe[1]) && Array.isArray(depart) && point(depart)) {
       const n = Math.hypot(o.axe[0], o.axe[1]);
       if (n > 0) {
         const ux = o.axe[0] / n, uy = o.axe[1] / n;
         const t = (cx - depart[0]) * ux + (cy - depart[1]) * uy;
         const x = depart[0] + propre(t * ux), y = depart[1] + propre(t * uy);
+        const pris = surPoint(cx, cy) || surPoint(x, y);
+        if (pris) return pris;
         const angle = ((Math.atan2(-(y - depart[1]), x - depart[0]) / RAD) % 360 + 360) % 360;
         return { x, y, cible: t === 0 ? null : { type: "angle", angle: propre(angle) } };
       }
     }
+
+    // 1) point existant (même avec Maj)
+    const pris = surPoint(cx, cy);
+    if (pris) return pris;
     if (o.desactive) return { x: cx, y: cy, cible: null };
-    const zoom = fini(o.zoom) && o.zoom > 0 ? o.zoom : 1;
-    const sPoint = (fini(o.seuilPoint) ? o.seuilPoint : 10) / zoom;
-    const sAlign = (fini(o.seuilAlignement) ? o.seuilAlignement : 6) / zoom;
-    const sAngle = fini(o.seuilAngle) ? o.seuilAngle : 5;
-    const liste = Array.isArray(points) ? points.filter((p) => p && fini(p.x) && fini(p.y)) : [];
 
-    // 1) point existant
-    let meilleur = null, dMin = Infinity;
-    for (const p of liste) {
-      const d = Math.hypot(p.x - cx, p.y - cy);
-      if (d <= sPoint && d < dMin) { dMin = d; meilleur = p; }
+    // 2) angle par rapport au point de départ (longueur conservée) ; angle mesuré y vers le haut, de 0 à 360
+    let angle = null, longueur = 0;
+    if (Array.isArray(depart) && point(depart)) {
+      const dx = cx - depart[0], dy = -(cy - depart[1]);
+      longueur = Math.hypot(dx, dy);
+      if (longueur > 0) {
+        const brut = ((Math.atan2(dy, dx) / RAD) % 360 + 360) % 360;
+        const droit = Math.round(brut / 90) * 90;
+        if (Math.abs(brut - droit) <= sAngle) angle = droit;
+        else if (o.pas15) angle = Math.round(brut / 15) * 15;
+        if (angle !== null) angle = ((angle % 360) + 360) % 360;
+      }
     }
-    if (meilleur) return { x: meilleur.x, y: meilleur.y, cible: { type: "point", id: meilleur.id } };
 
-    // 2) alignement horizontal ou vertical avec un point existant
-    let align = null;
-    dMin = Infinity;
+    // 3) angle retenu : on va à l'intersection avec un alignement proche, sans jamais quitter la direction
+    if (angle !== null) {
+      const c = Math.cos(angle * RAD), s = Math.sin(angle * RAD);
+      const t0 = (cx - depart[0]) * c - (cy - depart[1]) * s;
+      let croise = null, eMin = Infinity;
+      for (const p of liste) {
+        for (const axe of ["x", "y"]) {
+          const comp = axe === "x" ? c : -s; // composante de la direction, repère image
+          if (Math.abs(p[axe] - (axe === "x" ? cx : cy)) > sAlign || Math.abs(comp) < 1e-9) continue;
+          const t = (p[axe] - depart[axe === "x" ? 0 : 1]) / comp;
+          const e = Math.abs(t - t0);
+          if (t <= 0 || e > 2 * sAlign || e >= eMin) continue;
+          eMin = e;
+          croise = {
+            x: axe === "x" ? p.x : depart[0] + propre(t * c),
+            y: axe === "y" ? p.y : depart[1] - propre(t * s),
+            cible: { type: "alignement", axe, id: p.id },
+          };
+        }
+      }
+      return croise || { x: depart[0] + propre(longueur * c), y: depart[1] - propre(longueur * s), cible: { type: "angle", angle } };
+    }
+
+    // 4) sans angle : alignement horizontal ou vertical avec un point existant
+    let align = null, dMin = Infinity;
     for (const p of liste) {
       const dx = Math.abs(p.x - cx), dy = Math.abs(p.y - cy);
       if (dx <= sAlign && dx < dMin) { dMin = dx; align = { x: p.x, y: cy, cible: { type: "alignement", axe: "x", id: p.id } }; }
       if (dy <= sAlign && dy < dMin) { dMin = dy; align = { x: cx, y: p.y, cible: { type: "alignement", axe: "y", id: p.id } }; }
     }
-    if (align) return align;
-
-    // 3) angle par rapport au point de départ (longueur conservée) ; angle mesuré y vers le haut, de 0 à 360
-    if (Array.isArray(depart) && point(depart)) {
-      const dx = cx - depart[0], dy = -(cy - depart[1]);
-      const longueur = Math.hypot(dx, dy);
-      if (longueur > 0) {
-        const brut = ((Math.atan2(dy, dx) / RAD) % 360 + 360) % 360;
-        const droit = Math.round(brut / 90) * 90;
-        let angle = null;
-        if (Math.abs(brut - droit) <= sAngle) angle = droit;
-        else if (o.pas15) angle = Math.round(brut / 15) * 15;
-        if (angle !== null) {
-          angle = ((angle % 360) + 360) % 360;
-          return {
-            x: depart[0] + propre(longueur * Math.cos(angle * RAD)),
-            y: depart[1] - propre(longueur * Math.sin(angle * RAD)),
-            cible: { type: "angle", angle },
-          };
-        }
-      }
-    }
-    return { x: cx, y: cy, cible: null };
+    return align || { x: cx, y: cy, cible: null };
   }
 
   // ---------- boucle de cotes ----------
@@ -358,7 +404,7 @@
     return { points: (Array.isArray(points) ? points : []).filter((p) => !(p && ids.has(p.id))), jeu: jeuRetire ? null : (jeu || null), retirees };
   }
 
-  const api = { retirerElements, coteEtiquette, etalonner, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
+  const api = { retirerElements, coteEtiquette, etalonner, avertissementEtalonnage, avertissementJeu, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
   if (typeof App !== "undefined") App.libreCalc = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

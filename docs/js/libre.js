@@ -858,6 +858,17 @@
       return bc;
     }
 
+    // Jeu vertical ou oblique par rapport à l'axe choisi ; étalonnage trop court ('' sinon).
+    function avertJeu() {
+      const a = etat.jeu && pointPar(etat.jeu.de), b = etat.jeu && pointPar(etat.jeu.vers);
+      const t = a && b ? C.avertissementJeu(etat.axe, [a.x, a.y], [b.x, b.y]) : "";
+      return t && t.endsWith("?") ? t + " Voir le choix de l'axe." : t;
+    }
+    function avertEtalon() {
+      const q = etat.etalon;
+      return etat.echelle && q ? C.avertissementEtalonnage([q[0], q[1]], [q[2], q[3]]) : "";
+    }
+
     // Boucle de cotes, échelle et plan absent.
     function majEtat(bc) {
       if (!ui) return;
@@ -877,8 +888,11 @@
         e.textContent = `Boucle ouverte au point ${nomPoint(bc && bc.ouvertAu)}.`
           + (hors ? ` ${hors} flèche(s) hors boucle : comptées dans le calcul (en orange).` : "");
       }
+      const jeuDouteux = avertJeu();
+      if (jeuDouteux) { e.className = "libre-etat message avertissement"; e.textContent += " " + jeuDouteux; }
+      const court = avertEtalon();
       ui.echelle.textContent = etat.echelle
-        ? `Échelle : 1 px = ${fr(Number(etat.echelle.toPrecision(4)))} mm. Les cotes se calculent d'après le dessin.`
+        ? `Échelle : 1 px = ${fr(Number(etat.echelle.toPrecision(4)))} mm. Les cotes se calculent d'après le dessin.${court ? " " + court : ""}`
         : "Plan non étalonné : les cotes restent à saisir. Étalonnez le plan (E) pour les calculer.";
       ui.absent.hidden = !(imageAbsente && etat.image);
       ui.absent.textContent = etat.image ? `Plan absent de ce navigateur : réimportez ${etat.image.nom}.` : "";
@@ -1230,7 +1244,9 @@
       recalculerTout();
       dessiner(); majOrphelins();
       memoriser();
-      statut(`Jeu tracé de ${nomPoint(depId)} vers ${nomPoint(versId)}. Ses champs : fiche du jeu, « Ouvrir les champs du jeu ».`);
+      const douteux = avertJeu();
+      statut(`Jeu tracé de ${nomPoint(depId)} vers ${nomPoint(versId)}. Ses champs : fiche du jeu, « Ouvrir les champs du jeu ».${douteux ? " " + douteux : ""}`);
+      if (douteux) etude.message(douteux, "avertissement");
     }
 
     // Maillon de la flèche tracée à la souris ; plan non étalonné : la cote reste vide et l'étude demande de la compléter, on propose l'étalonnage tout de suite.
@@ -1359,7 +1375,9 @@
       outil = "dessiner";
       majUI(); dessiner(); majFiche();
       memoriser();
-      statut(`Plan étalonné : 1 px = ${fr(Number(etat.echelle.toPrecision(4)))} mm.`);
+      const court = avertEtalon();
+      statut(`Plan étalonné : 1 px = ${fr(Number(etat.echelle.toPrecision(4)))} mm.${court ? " " + court : ""}`);
+      if (court) etude.message(court, "avertissement");
     }
 
     // ----- cotes sur le plan : édition en place, cote pilotante, outil Cotation -----

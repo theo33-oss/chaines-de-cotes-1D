@@ -485,3 +485,34 @@ def _page_libre(fenetre):
     state.definirProbleme(p)
     fenetre.aller("libre")
     return fenetre.pages["libre"][1]
+
+
+# ---------- lot 8 : accroches et avertissements ----------
+
+def test_glisser_avec_maj_accroche_le_point_hors_axe(qtbot):
+    vue = _vierge(qtbot, echelle=0.25)
+    m = vue.modele
+    a, b = m.creerPoint(100, 300), m.creerPoint(500, 340)
+    vue.recharger()
+    vp, maj = vue.viewport(), Qt.KeyboardModifier.ShiftModifier
+    QTest.mousePress(vp, G, maj, _pos(vue, a["x"], a["y"]))
+    g = vue._geste
+    assert g is not None
+    with mock.patch.object(vue, "_options", lambda mods, avecAxe=True: {"zoom": vue.zoom(), "desactive": True, "axe": [1, 0]}):
+        for t in (0.5, 1.0):
+            QTest.mouseMove(vp, _pos(vue, 100 + 400 * t, 300 + 40 * t))
+    QTest.mouseRelease(vp, G, maj, _pos(vue, b["x"], b["y"]))
+    assert len(m.points) == 2 and m.fleches[0]["vers"] == b["id"]
+    _relu(vue)
+
+
+def test_page_avertit_jeu_vertical_et_etalonnage_court(fenetre):
+    page = _page_libre(fenetre)
+    assert page.avertPlan.isHidden()
+    m = page.modele
+    a, b = m.creerPoint(100, 300), m.creerPoint(100, 100)
+    m.poserJeu(a["id"], b["id"])
+    m.etalonner([0, 0], [11, 0], 5.0)
+    page._majOutils()
+    assert not page.avertPlan.isHidden()
+    assert "chaîne verticale ?" in page.avertPlan.text() and "9,1 %" in page.avertPlan.text()

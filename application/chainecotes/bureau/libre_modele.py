@@ -520,6 +520,20 @@ class ModeleLibre:
         if self.plan.get("image"):
             self._ecrire()["image"] = None
 
+    # ----- avertissements -----
+
+    def avertissementJeu(self) -> str:
+        """Jeu vertical ou oblique par rapport à l'axe du plan ('' sinon)."""
+        j = self.jeu
+        a = self.pointPar(j["de"]) if j else None
+        b = self.pointPar(j["vers"]) if j else None
+        return C.avertissementJeu(self.plan["axe"], [a["x"], a["y"]], [b["x"], b["y"]]) if a and b else ""
+
+    def avertissementEtalonnage(self) -> str:
+        """Étalonnage fait sur moins de 200 px ('' sinon)."""
+        q = self.plan.get("etalon")
+        return C.avertissementEtalonnage(q[0:2], q[2:4]) if self.echelle and q else ""
+
     # ----- étalonnage -----
 
     def etalonner(self, p1, p2, mm: float) -> float:

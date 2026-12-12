@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSplitter, QVBoxLayout,
                                QWidget)
 
-from chainecotes.bureau import editeur, planimage, state
+from chainecotes.bureau import editeur, planimage, state, widgets
 from chainecotes.bureau.libre_modele import ModeleLibre
 from chainecotes.bureau.vueplan import AIDE_OUTILS, OUTILS, TOUCHES_OUTILS, VuePlan
 from chainecotes.bureau.widgets import Page, Section, Zone, defilable
@@ -75,6 +75,10 @@ class PageLibre(Page):
         ligne.addWidget(self.boutonEtalonner)
         self.banniere.hide()
         colonne.addWidget(self.banniere)
+        self.avertPlan = QLabel()  # jeu vertical ou oblique, étalonnage trop court
+        self.avertPlan.setWordWrap(True)
+        self.avertPlan.hide()
+        colonne.addWidget(self.avertPlan)
         colonne.addWidget(self.vue, 1)
         self.aide = QLabel(AIDE_OUTILS[self.vue.outil])
         self.aide.setWordWrap(True)
@@ -236,6 +240,12 @@ class PageLibre(Page):
     def _majOutils(self) -> None:
         self.boutons[self.vue.outil].setChecked(True)
         self.banniere.setVisible(self.vue.proposeEtalon and self.modele is not None and not self.modele.echelle)
+        m = self.modele
+        texte = "\n".join(t for t in (m.avertissementJeu(), m.avertissementEtalonnage()) if t) if m else ""
+        self.avertPlan.setText(texte)
+        fond, encre = widgets.COULEURS_MESSAGE["avertissement"]
+        self.avertPlan.setStyleSheet(f"background:{fond};color:{encre};padding:8px;border-radius:5px;")
+        self.avertPlan.setVisible(bool(texte))
 
     def _apresGeste(self) -> None:
         """Le dessin a changé le plan : le tableau des maillons (et la cote condition) repartent du problème."""

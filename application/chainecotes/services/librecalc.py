@@ -14,6 +14,7 @@ import math
 
 RAD = math.pi / 180
 ECHELLE_MIN_PX = 10  # distance minimale entre les deux points d'étalonnage
+ECHELLE_SURE_PX = 200  # en dessous, l'étalonnage est accepté mais sa précision est annoncée
 
 _ABSENT = object()  # « undefined » du JS (None = « null »)
 
@@ -71,6 +72,40 @@ def etalonner(p1, p2, mm):
     if d < ECHELLE_MIN_PX:
         raise ValueError("Étalonnage impossible : les deux points sont trop proches (moins de 10 px).")
     return mm / d
+
+
+def avertissementEtalonnage(p1, p2):
+    """Avertissement d'un étalonnage trop court ('' à partir de 200 px) : erreur sur les cotes pour 1 px d'erreur."""
+    if not point(p1) or not point(p2):
+        return ""
+    d = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+    if d < ECHELLE_MIN_PX or d >= ECHELLE_SURE_PX:
+        return ""
+    pct = arrondi1(100 / d)
+    erreur = str(int(pct)) if pct == int(pct) else str(pct).replace(".", ",")
+    return (f"Étalonnage sur {math.floor(d)} px seulement : 1 px d'erreur = {erreur} % sur les cotes. "
+            "Prenez deux points plus éloignés (200 px ou plus).")
+
+
+def avertissementJeu(axe, p1, p2):
+    """Avertissement d'un jeu (p1 -> p2) vertical ou oblique par rapport à l'axe choisi ('' à moins de 5°)."""
+    if not point(p1) or not point(p2):
+        return ""
+    vx = abs(p2[0] - p1[0])
+    vy = abs(p2[1] - p1[1])
+    if math.hypot(vx, vy) < 1e-9:
+        return ""
+    v = axe == "v"
+    ecart = int(_arrondirJs(math.atan2(vx if v else vy, vy if v else vx) / RAD))
+    if ecart < 5:
+        return ""
+    nom = "vertical" if v else "horizontal"
+    autre = "horizontale" if v else "verticale"
+    if ecart >= 80:
+        return f"Le jeu est {'horizontal' if v else 'vertical'} alors que l'axe est {nom} : chaîne {autre} ?"
+    if ecart > 45:
+        return f"Le jeu est oblique ({ecart}° de l'axe {nom}) : chaîne {autre} ?"
+    return f"Le jeu est oblique ({ecart}° de l'axe {nom}) : les cotes sont calculées sur l'axe, pas dans la direction du jeu."
 
 
 def orienterAxe(axe, p1Jeu, p2Jeu, s):
@@ -300,8 +335,27 @@ def aimanter(curseur, depart, points, options=None):
     o = _dico(options)
     cx = curseur[0]
     cy = curseur[1]
+    zoom = o["zoom"] if fini(o.get("zoom")) and o["zoom"] > 0 else 1
+    sPoint = (o["seuilPoint"] if fini(o.get("seuilPoint")) else 10) / zoom
+    sAlign = (o["seuilAlignement"] if fini(o.get("seuilAlignement")) else 6) / zoom
+    sAngle = o["seuilAngle"] if fini(o.get("seuilAngle")) else 5
+    liste = [p for p in points if isinstance(p, dict) and fini(p.get("x")) and fini(p.get("y"))] if _liste(points) else []
+
+    def surPoint(x, y):  # point existant le plus proche, dans le seuil
+        meilleur = None
+        dMin = math.inf
+        for p in liste:
+            d = math.hypot(p["x"] - x, p["y"] - y)
+            if d <= sPoint and d < dMin:
+                dMin = d
+                meilleur = p
+        if meilleur is None:
+            return None
+        return {"x": meilleur["x"], "y": meilleur["y"], "cible": {"type": "point", "id": meilleur.get("id")}}
+
     axeO = o.get("axe")
     # Contrainte à l'axe (Maj) : le curseur est projeté sur la droite de direction o.axe passant par le point de départ.
+    # Les points existants restent accrocheurs (sous le curseur ou sous sa projection) : pas de point doublon.
     if _liste(axeO) and len(axeO) >= 2 and fini(axeO[0]) and fini(axeO[1]) and _liste(depart) and point(depart):
         n = math.hypot(axeO[0], axeO[1])
         if n > 0:
@@ -310,28 +364,60 @@ def aimanter(curseur, depart, points, options=None):
             t = (cx - depart[0]) * ux + (cy - depart[1]) * uy
             x = depart[0] + propre(t * ux)
             y = depart[1] + propre(t * uy)
+            pris = surPoint(cx, cy) or surPoint(x, y)
+            if pris:
+                return pris
             angle = _modJs(_modJs(math.atan2(-(y - depart[1]), x - depart[0]) / RAD, 360) + 360, 360)
             return {"x": x, "y": y, "cible": None if t == 0 else {"type": "angle", "angle": propre(angle)}}
+
+    # 1) point existant (même avec Maj)
+    pris = surPoint(cx, cy)
+    if pris:
+        return pris
     if o.get("desactive"):
         return {"x": cx, "y": cy, "cible": None}
-    zoom = o["zoom"] if fini(o.get("zoom")) and o["zoom"] > 0 else 1
-    sPoint = (o["seuilPoint"] if fini(o.get("seuilPoint")) else 10) / zoom
-    sAlign = (o["seuilAlignement"] if fini(o.get("seuilAlignement")) else 6) / zoom
-    sAngle = o["seuilAngle"] if fini(o.get("seuilAngle")) else 5
-    liste = [p for p in points if isinstance(p, dict) and fini(p.get("x")) and fini(p.get("y"))] if _liste(points) else []
 
-    # 1) point existant
-    meilleur = None
-    dMin = math.inf
-    for p in liste:
-        d = math.hypot(p["x"] - cx, p["y"] - cy)
-        if d <= sPoint and d < dMin:
-            dMin = d
-            meilleur = p
-    if meilleur is not None:
-        return {"x": meilleur["x"], "y": meilleur["y"], "cible": {"type": "point", "id": meilleur.get("id")}}
+    # 2) angle par rapport au point de départ (longueur conservée) ; angle mesuré y vers le haut, de 0 à 360
+    angle = None
+    longueur = 0
+    if _liste(depart) and point(depart):
+        dx = cx - depart[0]
+        dy = -(cy - depart[1])
+        longueur = math.hypot(dx, dy)
+        if longueur > 0:
+            brut = _modJs(_modJs(math.atan2(dy, dx) / RAD, 360) + 360, 360)
+            droit = _arrondirJs(brut / 90) * 90
+            if abs(brut - droit) <= sAngle:
+                angle = droit
+            elif o.get("pas15"):
+                angle = _arrondirJs(brut / 15) * 15
+            if angle is not None:
+                angle = _modJs(_modJs(angle, 360) + 360, 360)
 
-    # 2) alignement horizontal ou vertical avec un point existant
+    # 3) angle retenu : on va à l'intersection avec un alignement proche, sans jamais quitter la direction
+    if angle is not None:
+        c = math.cos(angle * RAD)
+        s = math.sin(angle * RAD)
+        t0 = (cx - depart[0]) * c - (cy - depart[1]) * s
+        croise = None
+        eMin = math.inf
+        for p in liste:
+            for axe in ("x", "y"):
+                comp = c if axe == "x" else -s  # composante de la direction, repère image
+                if abs(p[axe] - (cx if axe == "x" else cy)) > sAlign or abs(comp) < 1e-9:
+                    continue
+                t = (p[axe] - depart[0 if axe == "x" else 1]) / comp
+                e = abs(t - t0)
+                if t <= 0 or e > 2 * sAlign or e >= eMin:
+                    continue
+                eMin = e
+                croise = {"x": p["x"] if axe == "x" else depart[0] + propre(t * c),
+                          "y": p["y"] if axe == "y" else depart[1] - propre(t * s),
+                          "cible": {"type": "alignement", "axe": axe, "id": p.get("id")}}
+        return croise or {"x": depart[0] + propre(longueur * c), "y": depart[1] - propre(longueur * s),
+                          "cible": {"type": "angle", "angle": angle}}
+
+    # 4) sans angle : alignement horizontal ou vertical avec un point existant
     align = None
     dMin = math.inf
     for p in liste:
@@ -343,30 +429,7 @@ def aimanter(curseur, depart, points, options=None):
         if dy <= sAlign and dy < dMin:
             dMin = dy
             align = {"x": cx, "y": p["y"], "cible": {"type": "alignement", "axe": "y", "id": p.get("id")}}
-    if align is not None:
-        return align
-
-    # 3) angle par rapport au point de départ (longueur conservée) ; angle mesuré y vers le haut, de 0 à 360
-    if _liste(depart) and point(depart):
-        dx = cx - depart[0]
-        dy = -(cy - depart[1])
-        longueur = math.hypot(dx, dy)
-        if longueur > 0:
-            brut = _modJs(_modJs(math.atan2(dy, dx) / RAD, 360) + 360, 360)
-            droit = _arrondirJs(brut / 90) * 90
-            angle = None
-            if abs(brut - droit) <= sAngle:
-                angle = droit
-            elif o.get("pas15"):
-                angle = _arrondirJs(brut / 15) * 15
-            if angle is not None:
-                angle = _modJs(_modJs(angle, 360) + 360, 360)
-                return {
-                    "x": depart[0] + propre(longueur * math.cos(angle * RAD)),
-                    "y": depart[1] - propre(longueur * math.sin(angle * RAD)),
-                    "cible": {"type": "angle", "angle": angle},
-                }
-    return {"x": cx, "y": cy, "cible": None}
+    return align or {"x": cx, "y": cy, "cible": None}
 
 
 # ---------- boucle de cotes ----------
