@@ -63,7 +63,9 @@ def test_inverse_maillon_de_reglage_a_90_degres_sans_decalage_absurde():
     p = _chaine([("+", 100.0, 0.1), ("-", 40.0, 0.05), ("-", 59.0, 0.05), ("+", 5.0, 0.05)], 0.8, 1.2)
     p["maillons"][3]["angle"] = 90.0
     sortie = repartirTolerances(p, "egale", "pire_cas", [], 3)
-    assert sortie["decalage"] == 0.0
+    # lot 4 : la cote à 90° n'agit pas sur le jeu, elle n'absorbe rien ; le premier maillon utile la remplace
+    assert sortie["maillons"][3]["decalage"] == 0.0 and sortie["absorbeurs"] == [0]
+    assert abs(sortie["decalage"]) < 1e-12  # jeu déjà au milieu de [0,8 ; 1,2]
 
 
 def test_alpha_c45_du_calcul_differe_du_tableau():

@@ -212,7 +212,7 @@
     const cotes = noms.map((n, i) => [n, avant[i]?.cote, apres[i]?.cote]).filter(([, a, b]) => a !== undefined && String(a) !== String(b));
     dernier.signature = JSON.stringify(App.analyser.probleme());
     $("rp-appliquer").disabled = false;
-    App.message($("rp-appliquee"), "succes", "Tolérances appliquées à l'étude : la page Étude utilise maintenant ces écarts (la désignation ISO est vidée)."
+    App.message($("rp-appliquee"), "succes", "Tolérances appliquées à l'étude : la page Étude utilise maintenant ces écarts (la désignation ISO des maillons non figés est vidée)."
       + (cotes.length ? " Cote nominale modifiée : " + cotes.map(([n, a, b]) => `« ${n} » ${String(a).replace(".", ",")} → ${String(b).replace(".", ",")} mm`).join(" ; ") + "." : ""));
   }
 

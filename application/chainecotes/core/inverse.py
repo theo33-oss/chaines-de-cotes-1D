@@ -13,7 +13,11 @@ Méthodes de répartition entre les maillons non figés :
 - « iso »             : même qualité normalisée ISO 286 pour tous, la plus grossière qui tient le critère ;
 - « cout_minimal »    : minimise Σ c_i·(IT_i/IT_ref)^(-n_i) (voir cout.py) sous le même critère, avec les bornes
   de qualité de chaque procédé ; sortie supplémentaire « cout » (coût relatif, gains, qualités équivalentes).
-Les maillons figés gardent leurs écarts saisis. Les écarts des autres maillons sont centrés (± IT/2), puis un ou
+En statistique, un maillon à écart type mesuré compte pour |a_i|·σ mesuré, comme dans le solveur (son IT ne change
+pas le jeu). « Tenue » reprend les verdicts du calcul : pire des cas avec les cotes moyennes et les moyennes mesurées,
+ou ± k σ autour du jeu moyen et de la moyenne du procédé (décentrage compris).
+Les maillons figés gardent leurs écarts saisis ; une zone géométrique est toujours figée (pas de cote nominale). Les
+écarts des autres maillons sont centrés (± IT/2), puis un ou
 plusieurs « absorbeurs » se partagent à parts égales (en effet sur le jeu) le décalage qui amène le jeu moyen au milieu
 de [Jmin ; Jmax] : un maillon de réglage décale ses écarts (la cote nominale reste), un maillon modifiable décale sa
 cote nominale (ses écarts restent ± IT/2).
@@ -115,15 +119,16 @@ def repartirTolerances(
     écarts sont décalés, leur cote nominale reste ; un entier est accepté), modifiables (indices des maillons dont la
     cote nominale change, écarts centrés ; « modifiable » l'emporte sur « réglage »), reglage (ancien nom, déprécié :
     un seul indice, comme reglages). Les absorbeurs sont l'union des deux listes privée des maillons figés ou hors
-    plage ; à défaut, le premier maillon non figé. Le décalage D = milieu de [Jmin ; Jmax] − jeu nominal est réparti à
+    plage ou sans effet sur le jeu ; à défaut, le premier maillon non figé qui agit sur le jeu. Le décalage D = milieu de [Jmin ; Jmax] − jeu nominal est réparti à
     parts égales en effet sur le jeu entre les absorbeurs de coefficient non nul (decalage_i = D / m / coef_i). couts (« cout_minimal » seulement : une entrée par
     maillon, None ou dict procede / c / n / itmin / itmax, voir cout.modeleMaillon ; défaut : procédé générique),
     arrondi (« cout_minimal » : arrondit chaque IT à une qualité ISO en gardant le critère tenu).
     Sortie : dict methode, critere, budget (mm, Jmax − Jmin), facteur (IT d'un poids unité, mm ; qualité ISO
     pour « iso »), qualite (int ou None), maillons (liste de dict nom, cote, fige, poids, IT, es, ei (mm),
     designation, coteAvant, cote (nouvelle cote nominale), decalage (mm, 0 hors absorbeurs) ; pour « cout_minimal », « cout » : dict total (relatif), egale, proportionnelle (coûts de ces
-    répartitions soumises aux mêmes bornes de procédé que l'optimum, donc gains ≥ 0), gainEgale,
-    gainProportionnelle (fractions, > 0 = économie), procedes, arrondi),
+    répartitions soumises aux mêmes bornes de procédé que l'optimum, donc gains ≥ 0), continu (coût de l'optimum avant
+    arrondi), gainEgale, gainProportionnelle (fractions, > 0 = économie, calculées avant arrondi), surcoutArrondi
+    (fraction, total / continu − 1, 0 sans arrondi), procedes, arrondi),
     decalage (mm, décalage du premier absorbeur), reglage (indice du premier absorbeur), reglages (indices des
     absorbeurs de type réglage), modifiables (indices des absorbeurs de type modifiable), absorbeurs (tous, triés),
     jeuNominal (mm, jeu moyen avant ce décalage), decalageImportant (bool) et avertissement (texte français ou None, voir avertissementDecalage),
@@ -146,24 +151,46 @@ def repartirTolerances(
     if budget <= 0:
         raise ErreurChaine(_ID + "limites", "Jmax doit être strictement supérieur à Jmin.")
     n = len(res["Nom"])
-    figes = sorted({int(i) for i in (figes or []) if 0 <= int(i) < n})
+    # une zone de tolérance géométrique n'a pas de cote nominale : elle garde toujours sa tolérance (figée)
+    geometriques = {i for i, m in enumerate(res["maillons"]) if m.get("geometrie")}
+    figes = sorted({int(i) for i in (figes or []) if 0 <= int(i) < n} | geometriques)
     libres = [i for i in range(n) if i not in figes]
     if not libres:
-        raise ErreurChaine(_ID + "figes", "Tous les maillons sont figés : il ne reste aucune tolérance à répartir.")
+        raise ErreurChaine(
+            _ID + "figes",
+            "Tous les maillons sont figés (une zone géométrique garde toujours sa tolérance) : il ne reste aucune "
+            "tolérance à répartir.",
+        )
     a = np.abs(res["coef"])
-    if np.all(a[libres] == 0):
+    utiles = [i for i in libres if a[i] > 1e-9]  # cote à 90° : coef ≈ 6e-17, pas 0 exact
+    if not utiles:
         raise ErreurChaine(_ID + "figes", "Les maillons non figés n'ont aucune influence sur le jeu.")
     cs = np.array([coefficientSigma(loi, k) for loi in res["loi"]])
     it_fige = np.asarray(res["IT"])
+    mesure_sigma = np.asarray(res["sigma_reel"], dtype=float)
+    mesure = ~np.isnan(mesure_sigma)  # écart type mesuré : il remplace celui de la loi, quel que soit l'IT
+
+    def sigmas(it):
+        """σ de chaque maillon dans le jeu, comme le solveur : |a|·IT·c_σ, ou |a|·σ mesuré quand il est saisi."""
+        return np.where(mesure, a * np.nan_to_num(mesure_sigma), a * it * cs)
 
     def tient(it):
         """Écart au critère (≤ 0 : tenu) pour un vecteur complet d'IT."""
         if critere == "pire_cas":
             return float(np.sum(a * it)) - budget
-        return 2 * k * float(np.sqrt(np.sum((a * it * cs) ** 2))) - budget
+        return 2 * k * float(np.sqrt(np.sum(sigmas(it) ** 2))) - budget
 
     it = it_fige.copy()
     it[libres] = 0.0
+    fixe_pc = float(np.sum(a * it))  # part du pire des cas que les maillons libres ne changent pas
+    fixe_var = float(np.sum(sigmas(it) ** 2))  # variance que les maillons libres ne changent pas (figés, σ mesurés)
+    # en statistique, l'IT d'un maillon à σ mesuré ne change pas le jeu : il ne reçoit pas de part du budget
+    variables = [i for i in utiles if critere == "pire_cas" or not mesure[i]]
+    if not variables:
+        raise ErreurChaine(
+            _ID + "figes",
+            "Les maillons non figés ont tous un écart type mesuré : en statistique, leur IT ne change pas le jeu.",
+        )
     reste = -tient(it)
     if reste <= 0:
         raise ErreurChaine(
@@ -178,11 +205,10 @@ def repartirTolerances(
     w = np.ones(n) if methode != "proportionnelle" else np.array([uniteTolerance(max(d, 1e-9)) for d in cotes])
     if methode in ("egale", "proportionnelle"):
         if critere == "pire_cas":
-            facteur = (budget - float(np.sum(a[figes] * it_fige[figes]))) / float(np.sum(a[libres] * w[libres]))
+            facteur = (budget - fixe_pc) / float(np.sum(a[libres] * w[libres]))
         else:
-            s_fige = float(np.sum((a[figes] * it_fige[figes] * cs[figes]) ** 2))
-            facteur = math.sqrt((budget / (2 * k)) ** 2 - s_fige) / float(
-                np.sqrt(np.sum((a[libres] * w[libres] * cs[libres]) ** 2))
+            facteur = math.sqrt((budget / (2 * k)) ** 2 - fixe_var) / float(
+                np.sqrt(np.sum((a[variables] * w[variables] * cs[variables]) ** 2))
             )
         it[libres] = w[libres] * facteur
     elif methode == "cout_minimal":
@@ -196,18 +222,18 @@ def repartirTolerances(
         lo, hi = (
             np.array([iso286.toleranceIT(cotes[i], mod[i][k]) / 1000 for i in libres]) for k in ("itmin", "itmax")
         )
-        # sensibilité nulle : l'IT n'influe pas sur le jeu, on prend le plus lâche du procédé (coût minimal)
-        actifs = [j for j, i in enumerate(libres) if a[i] > 0]
+        # IT sans effet sur le critère (sensibilité nulle, ou σ mesuré en statistique) : le plus lâche du procédé
+        actifs = [j for j, i in enumerate(libres) if i in variables]
         p = 1 if critere == "pire_cas" else 2
         hh = a[libres] if p == 1 else (a[libres] * cs[libres]) ** 2
-        if p == 1:
-            cible = budget - float(np.sum(a[figes] * it_fige[figes]))
-        else:
-            cible = (budget / (2 * k)) ** 2 - float(np.sum((a[figes] * it_fige[figes] * cs[figes]) ** 2))
+        hh = np.where([i in variables for i in libres], hh, 0.0)
+        cible = budget - fixe_pc if p == 1 else (budget / (2 * k)) ** 2 - fixe_var
         x = hi.copy()
         x[actifs] = cout_mod.allouerCout(
             hh[actifs], p, cc[libres][actifs], nn[libres][actifs], lo[actifs], hi[actifs], cible
         )
+        # les gains se comparent sur l'optimum continu ; l'arrondi ISO a son propre surcoût (sinon gain parfois < 0)
+        continu = cout_mod.coutTotal(x, cc[libres], nn[libres])
         qs = None
         if arrondi:
             x, qs = cout_mod.arrondirIso(
@@ -229,10 +255,12 @@ def repartirTolerances(
         total = cout_mod.coutTotal(x, cc[libres], nn[libres])
         cout_info = {
             "total": total,
+            "continu": continu,
             "egale": ref["egale"],
             "proportionnelle": ref["proportionnelle"],
-            "gainEgale": 1 - total / ref["egale"],
-            "gainProportionnelle": 1 - total / ref["proportionnelle"],
+            "gainEgale": 1 - continu / ref["egale"],
+            "gainProportionnelle": 1 - continu / ref["proportionnelle"],
+            "surcoutArrondi": total / continu - 1 if arrondi else 0.0,
             "procedes": [mod[i]["procede"] for i in libres],
             "arrondi": bool(arrondi),
         }
@@ -255,14 +283,15 @@ def repartirTolerances(
     ei = np.asarray(res["EI"], dtype=float).copy()
     es[libres], ei[libres] = it[libres] / 2, -it[libres] / 2
     demande_reglages = _indices(reglages) + _indices(reglage)
-    modif = sorted({i for i in _indices(modifiables) if i in libres})
-    absorbeurs = sorted({i for i in demande_reglages if i in libres} | set(modif))
+    # un absorbeur doit agir sur le jeu (coefficient non nul) ; les zones géométriques, figées, n'en sont jamais
+    modif = sorted({i for i in _indices(modifiables) if i in utiles})
+    absorbeurs = sorted({i for i in demande_reglages if i in utiles} | set(modif))
     if not absorbeurs:
-        absorbeurs = [libres[0]]
+        absorbeurs = [utiles[0]]
     regl = [i for i in absorbeurs if i not in modif]
     jmoy = float(np.sum((cotes + (es + ei) / 2) * res["coef"]))
     cible = (c["jmin"] + c["jmax"]) / 2
-    actifs_abs = [i for i in absorbeurs if abs(res["coef"][i]) > 1e-9]  # cote à 90° : coef ≈ 6e-17, pas 0 exact
+    actifs_abs = absorbeurs
     decalages = np.zeros(n)
     for i in actifs_abs:
         decalages[i] = (cible - jmoy) / len(actifs_abs) / float(res["coef"][i])
@@ -287,13 +316,12 @@ def repartirTolerances(
             brut["cote"] = float(nouvelles[i])
         maillons.append(brut)
     verif = solveurChaine({**probleme, "maillons": maillons})
+    # mêmes verdicts que la page de calcul (plages statistiques bornées par le pire des cas) : « conforme » partout
+    v = verdicts(verif)
     if critere == "pire_cas":
-        tenue = verif["CF_min"] >= c["jmin"] - 1e-9 and verif["CF_max"] <= c["jmax"] + 1e-9
+        tenue = v["pireCas"]["ok"] and v["pireCasDecale"]["ok"]  # cotes moyennes, puis moyennes mesurées
     else:
-        tenue = (
-            verif["CF_moy"] - k * verif["CF_sigma"] >= c["jmin"] - 1e-9
-            and verif["CF_moy"] + k * verif["CF_sigma"] <= c["jmax"] + 1e-9
-        )
+        tenue = v["rssK"]["ok"] and v["rssProc"]["ok"]  # jeu moyen, puis moyenne du procédé (décentrage, mesures)
     lignes = []
     for i, m in enumerate(res["maillons"]):
         lignes.append(
@@ -325,7 +353,14 @@ def repartirTolerances(
         f"Tolérances réparties {nom_critere} sur {len(libres)} maillon(s) ; "
         f"{'le jeu est conforme' if tenue else 'le jeu est non conforme'}."
     )
-    if critere == "statistique" and verif["decentrage"] > 0:
+    if critere == "statistique" and v["rssK"]["ok"] and not v["rssProc"]["ok"]:
+        message += (
+            f" Avec la moyenne du procédé (décentrage ou moyennes mesurées), la plage ± {fr(k, 'g')} σ sort de "
+            f"[Jmin ; Jmax] : Cpk {fr(v['cpk'], '.2f')}. Recentrez le procédé ou resserrez les tolérances."
+        )
+    elif critere == "pire_cas" and v["pireCas"]["ok"] and not v["pireCasDecale"]["ok"]:
+        message += " Avec les moyennes mesurées, la plage du pire des cas sort de [Jmin ; Jmax]."
+    elif critere == "statistique" and verif["decentrage"] > 0:
         message += (
             f" Le critère suppose le procédé centré : avec le décentrage de {fr(verif['decentrage'], 'g')} σ saisi, "
             "la moyenne réelle du jeu s'écarte du milieu de [Jmin ; Jmax] (voir ppm et Cpk de la vérification)."

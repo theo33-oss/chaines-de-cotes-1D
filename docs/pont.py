@@ -1968,6 +1968,8 @@ def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglages
             ["Gain vs répartition égale", fr(info["gainEgale"] * 100, "+.1f") + " %"],
             ["Gain vs proportionnelle", fr(info["gainProportionnelle"] * 100, "+.1f") + " %"],
         ]
+        if info["arrondi"]:  # gains comparés avant arrondi ; l'arrondi ISO a son surcoût à part
+            metriquesCout.append(["Surcoût de l'arrondi ISO", fr(info["surcoutArrondi"] * 100, "+.1f") + " %"])
     pr = rep.tableProcedes(garde["specs"]) if info else None
     return json.dumps(
         {
@@ -1980,7 +1982,8 @@ def repartir(texte: str, methode: str, critere: str, figes: str = "[]", reglages
                 "legende": pr["legende"], "avertissement": pr["avertissement"],
                 "tableau": _table(list(pr["lignes"][0]), [[fr(v, "g") if isinstance(v, float) else v for v in x.values()] for x in pr["lignes"]]),
             },
-            "ecarts": [{"es": m["es"], "ei": m["ei"], "cote": m["cote"]} for m in lignes],
+            # None : maillon figé, « Appliquer » le laisse tel quel (désignation ISO comprise)
+            "ecarts": [None if m["fige"] else {"es": m["es"], "ei": m["ei"], "cote": m["cote"]} for m in lignes],
             "apres": apres,
         },
         allow_nan=False,

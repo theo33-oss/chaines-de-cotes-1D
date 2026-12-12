@@ -73,12 +73,15 @@ def repartir(
 
 
 def problemeRepartition(garde: dict) -> dict:
-    """Problème calculé avec les écarts de la répartition (ES / EI calculés, désignation ISO vidée).
+    """Problème calculé avec les écarts de la répartition (ES / EI calculés, désignation ISO vidée) ; un maillon figé
+    est gardé tel quel (désignation ISO comprise).
 
     Entrée : garde (sortie de repartir). Sortie : copie du problème.
     """
     apres = copy.deepcopy(garde["probleme"])
     for m, ligne in zip(apres["maillons"], garde["sortie"]["maillons"], strict=True):
+        if ligne["fige"]:
+            continue
         m.update({"iso": None, "es": ligne["es"], "ei": ligne["ei"]})
         if ligne["cote"] != ligne["coteAvant"]:  # maillon modifiable : nouvelle cote nominale
             m["cote"] = ligne["cote"]
@@ -209,6 +212,7 @@ def explicationRepartition(sortie: dict) -> list[dict]:
     c = v["condition"]
     a = [abs(float(x)) for x in v["coef"]]
     it = [float(x) for x in v["IT"]]
+    sigma_i = [float(x) for x in v["sigma_i"]]
     budget = f"J_{{max}} - J_{{min}} = {_tex(c['jmax'])} - {_tex(c['jmin'])} = {_tex(sortie['budget'])}"
     if sortie["critere"] == "pire_cas":
         texte = (
@@ -222,14 +226,11 @@ def explicationRepartition(sortie: dict) -> list[dict]:
         texte = (
             f"**Critère statistique** : avec des cotes indépendantes, les écarts types s'ajoutent en quadrature ; "
             f"l'intervalle ± {fr(k, 'g')} σ du jeu doit égaler l'intervalle autorisé. σᵢ = |aᵢ|·ITᵢ/(2k) en loi "
-            "normale, |aᵢ|·ITᵢ/√12 en loi uniforme."
+            "normale, |aᵢ|·ITᵢ/√12 en loi uniforme, |aᵢ|·ITᵢ/(2√6) en loi triangulaire, |aᵢ|·σ mesuré quand "
+            "l'atelier l'a saisi."
         )
-        sig = [
-            ai * x / (2 * k) if loi == "normale" else ai * x / math.sqrt(12)
-            for ai, x, loi in zip(a, it, v["loi"], strict=True)
-        ]
-        termes = " + ".join(f"{_tex(s, '.5f')}^2" for s in sig)
-        total = 2 * k * math.sqrt(sum(s * s for s in sig))
+        termes = " + ".join(f"{_tex(s, '.5f')}^2" for s in sigma_i)  # σ du solveur : loi de chaque maillon ou mesure
+        total = 2 * k * math.sqrt(sum(s * s for s in sigma_i))
         formules = [f"2k\\,\\sigma_J = 2 \\times {_tex(k, 'g')} \\times \\sqrt{{{termes}}} = {_tex(total)}"]
     blocs = [{"texte": texte, "formules": [*formules, budget]}]
     if sortie["methode"] == "egale":

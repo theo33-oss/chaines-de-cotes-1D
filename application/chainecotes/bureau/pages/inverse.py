@@ -323,6 +323,9 @@ class PageInverse(Page):
                      f"Coût d'une répartition égale : {fr(info['egale'], '.2f')}."),
                     ("Gain vs proportionnelle", fr(info["gainProportionnelle"] * 100, "+.1f") + " %",
                      f"Coût d'une répartition proportionnelle : {fr(info['proportionnelle'], '.2f')}."),
+                    *([("Surcoût de l'arrondi ISO", fr(info["surcoutArrondi"] * 100, "+.1f") + " %",
+                        ("Les gains comparent l'optimum avant arrondi ; l'arrondi aux qualités ISO coûte en plus "
+                         f"(coût avant arrondi : {fr(info['continu'], '.2f')})."))] if info["arrondi"] else []),
                 ],
                 3,
             )  # fmt: skip
