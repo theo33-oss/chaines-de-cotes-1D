@@ -9,6 +9,7 @@ import copy
 import math
 
 import plotly.graph_objects as go
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget
 
 from chainecotes.bureau import editeur, etude, ia, state, tache
@@ -125,6 +126,12 @@ def preparerAffichage(bundle: dict) -> dict:
 
 class PageCalcul(Page):
     def construire(self) -> None:
+        # saisies rapprochées (« ±0,1 » donne ES puis EI, case puis champ) : un seul dessin, juste après
+        self._minuteur = QTimer(self)
+        self._minuteur.setSingleShot(True)
+        self._minuteur.setInterval(0)
+        self._minuteur.timeout.connect(self._majMaintenant)
+        self._bundleAffiche: dict | None = None
         self.gauche, self.droite = self.deuxPanneaux(self._tete, self._saisie, self._visuel, self._assembler)
 
     def _assembler(self, saisie: QWidget, resultat: QWidget) -> VoletsEtude:
@@ -137,13 +144,36 @@ class PageCalcul(Page):
 
     def tout(self) -> None:
         """Redessine la saisie et la visualisation (problème remplacé, calcul terminé)."""
+        self._minuteur.stop()
         self.gauche.rafraichir()
         self.droite.rafraichir()
 
     def maj(self) -> None:
-        """Saisie modifiée : la visualisation suit, la colonne de saisie garde le curseur."""
-        self.droite.rafraichir()
+        """Saisie modifiée : la visualisation suit, la colonne de saisie garde le curseur.
+
+        Le dessin est regroupé par un minuteur (plusieurs saisies du même geste : un seul dessin) ; terminerMaj le
+        fait tout de suite (F5, Ctrl+S).
+        """
+        self._minuteur.start()
+
+    def terminerMaj(self) -> None:
+        """Fait le dessin en attente, s'il y en a un."""
+        if self._minuteur.isActive():
+            self._minuteur.stop()
+            self._majMaintenant()
+
+    def _majMaintenant(self) -> None:
+        """Ne redessine que ce qui suit la saisie : contrôles, verdict, schéma, bandeau « périmé ».
+
+        Les onglets de résultats ne dépendent que du calcul : ils restent tels quels (défilement et onglet compris)
+        tant que le calcul est le même.
+        """
         self.controles.rafraichir()
+        if state.resultat() is not self._bundleAffiche:
+            self.droite.rafraichir()
+            return
+        for s in self._sectionsSaisie:
+            s.rafraichir()
 
     def _tete(self, z: Zone) -> None:
         z.modes("calcul")
@@ -431,25 +461,31 @@ class PageCalcul(Page):
         z.metriques(jeu, 2)
 
     def _visuel(self, z: Zone) -> None:
-        probleme = state.probleme()
-        apercu = apercuChaine(probleme)
-        self._verdictEnTete(z, probleme, apercu, state.resultat())
-        z.schema(probleme, apercu)
+        """Zone de droite : les parties qui suivent la saisie sont des sections à part, redessinées seules par maj."""
+        self._sectionsSaisie = [
+            z.section(lambda s: self._verdictEnTete(s, state.probleme(), apercuChaine(state.probleme()), state.resultat())),
+            z.section(lambda s: s.schema(state.probleme(), apercuChaine(state.probleme()))),
+        ]
         if state.v.get(CLE_CURSEURS_DROITE, False):
-            self._moduleCurseurs(z)
-        bundle = state.resultat()
+            self._sectionsSaisie.append(z.section(self._moduleCurseurs))
+        bundle = self._bundleAffiche = state.resultat()
         if bundle is not None:
-            self._resultats(z, probleme, bundle)
+            self._sectionsSaisie.append(z.section(self._perime))
+            self._resultats(z, bundle)
         else:
             z.attente(
                 "Après « Calculer » (F5), les résultats s'affichent ici : verdict, Cpk et pièces hors tolérance, "
                 "statistiques, graphiques, sensibilité, explications et dossier de validation."
             )
 
-    def _resultats(self, z: Zone, probleme: dict, bundle: dict) -> None:
-        """Bandeau de résultat périmé, avertissements du calcul et onglets des résultats."""
-        if state.sansCartouche(bundle["probleme"]) != state.sansCartouche(probleme):
+    def _perime(self, z: Zone) -> None:
+        """Bandeau de résultat périmé : la saisie ne correspond plus au dernier calcul."""
+        bundle = state.resultat()
+        if bundle is not None and state.sansCartouche(bundle["probleme"]) != state.sansCartouche(state.probleme()):
             z.info("Le problème a changé depuis le dernier calcul : cliquez sur « Calculer » pour mettre à jour.")
+
+    def _resultats(self, z: Zone, bundle: dict) -> None:
+        """Avertissements du calcul et onglets des résultats (ils ne dépendent que du calcul)."""
         for a in bundle["avertissements"]:
             z.avertissement(a)
         # l'onglet « Dérive et réglage » est masqué quand aucun maillon ne dérive

@@ -21,6 +21,8 @@ from chainecotes.plots._common import fr
 from chainecotes.plots.materiaux import figureDilatation
 
 class PageMateriaux(Page):
+    statique = True  # ne dépend pas de l'étude : pas rebâtie à chaque visite
+
     def rendre(self, z: Zone) -> None:
         self.materiaux = [m for m in listeMateriaux() if m["nom"] != PERSONNALISE]
         self.noms = [m["nom"] for m in self.materiaux]

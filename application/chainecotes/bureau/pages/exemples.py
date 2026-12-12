@@ -16,6 +16,8 @@ def tableauMaillons(probleme: dict, apercu: dict) -> pd.DataFrame:
 
 
 class PageExemples(Page):
+    statique = True  # ne dépend pas de l'étude : pas rebâtie à chaque visite
+
     def rendre(self, z: Zone) -> None:
         z.titre("Bibliothèque d'exemples")
         z.texte(

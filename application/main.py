@@ -417,6 +417,9 @@ class Fenetre(QMainWindow):
         self._veille.stop()  # pas de seconde question « repasser en brouillon » pendant la première
         try:  # surChange est différé (QTimer 0) : le laisser passer, sans accepter d'autre clic ni touche
             QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+            terminer = getattr(self.pile.currentWidget(), "terminerMaj", None)
+            if terminer is not None:  # dessin regroupé encore en attente : l'écran suit la saisie avant le geste
+                terminer()
             self._surveiller()
         finally:
             self._veille.start()

@@ -7,6 +7,7 @@ leur clé : une section reconstruite les retrouve, comme une page rouverte.
 from __future__ import annotations
 
 import atexit
+import json
 import math
 import re
 import shutil
@@ -284,11 +285,34 @@ def _renforce(fig: Any) -> None:
     fig.update_yaxes(gridcolor="#8E86AA", linecolor=TEXTE, zerolinecolor=TEXTE, tickfont_size=14)
 
 
-class VueFigure(QWebEngineView):
-    """Figure Plotly interactive, sans Internet : plotly.min.js est écrit une fois dans le dossier temporaire."""
+_CONFIG_FIGURE = {"displaylogo": False, "scrollZoom": False, "modeBarButtonsToRemove": ["lasso2d", "select2d"]}
 
-    def __init__(self, fig: Any) -> None:
+
+def _versSombre(texte: str) -> str:
+    """Couleurs d'une figure (page ou JSON) passées à la palette sombre, comme sur le site."""
+    texte = re.sub(r"#[0-9A-Fa-f]{6}", lambda m: FIGURE_SOMBRE.get(m[0].upper(), m[0]), texte)
+    return texte.replace("rgba(255,255,255,0.8)", "rgba(26,22,38,0.8)")
+
+
+class VueFigure(QWebEngineView):
+    """Figure Plotly interactive, sans Internet : plotly.min.js est écrit une fois dans le dossier temporaire.
+
+    Avec une clé (ex. « schema »), la vue est gardée quand sa section est redessinée : la figure suivante y est
+    dessinée par Plotly.react, sans recharger la page, donc sans disparaître le temps du chargement.
+    """
+
+    def __init__(self, fig: Any, cle: str | None = None) -> None:
         super().__init__()
+        self.cle, self.signature, self.prete = cle, None, False
+        self.loadFinished.connect(self._chargee)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.montrer(fig)
+
+    def _chargee(self, ok: bool) -> None:
+        self.prete = ok
+
+    def montrer(self, fig: Any) -> None:
+        """Dessine fig : par Plotly.react si la page est chargée avec le même thème, sinon en rechargeant la page."""
         fig.update_layout(paper_bgcolor=FOND_FIGURE, plot_bgcolor=FOND_FIGURE)
         if contrasteEleve():
             _renforce(fig)
@@ -296,22 +320,26 @@ class VueFigure(QWebEngineView):
         if sombre:
             fig.update_layout(hoverlabel={"bgcolor": "#241F36", "font": {"color": "#EDE6F7"}})
         hauteur = int(fig.layout.height or 450)
+        self.setFixedHeight(px(hauteur + 2))
+        signature = (sombre, contrasteEleve(), facteur())  # thème, contraste ou taille changés : page rechargée
+        if self.prete and signature == self.signature:
+            donnees = fig.to_json()
+            if sombre:
+                donnees = _versSombre(donnees)
+            self.page().runJavaScript(
+                "(function(){var g=document.querySelector('.plotly-graph-div');if(!g||!window.Plotly)return;"
+                f"var f={donnees};g.style.height='{hauteur}px';"
+                f"Plotly.react(g,f.data,f.layout,{json.dumps(_CONFIG_FIGURE)});}})();"
+            )
+            return
+        self.signature, self.prete = signature, False
         chemin = _DOSSIER_FIGURES / f"{uuid.uuid4().hex}.html"
-        fig.write_html(
-            chemin,
-            include_plotlyjs="directory",
-            full_html=True,
-            default_width="100%",
-            default_height=f"{hauteur}px",
-            config={"displaylogo": False, "scrollZoom": False, "modeBarButtonsToRemove": ["lasso2d", "select2d"]},
-        )
+        fig.write_html(chemin, include_plotlyjs="directory", full_html=True, default_width="100%",
+                       default_height=f"{hauteur}px", config=_CONFIG_FIGURE)  # fmt: skip
         html = chemin.read_text(encoding="utf-8").replace("<body>", '<body style="margin:0;overflow:hidden">', 1)
         if sombre:  # la page ne contient que la figure : ses couleurs passent à la palette sombre, comme sur le site
-            html = re.sub(r"#[0-9A-Fa-f]{6}", lambda m: FIGURE_SOMBRE.get(m[0].upper(), m[0]), html)
-            html = html.replace("rgba(255,255,255,0.8)", "rgba(26,22,38,0.8)").replace("<body style=\"", "<body style=\"background:#1A1626;", 1)
+            html = _versSombre(html).replace("<body style=\"", "<body style=\"background:#1A1626;", 1)
         chemin.write_text(html, encoding="utf-8")
-        self.setFixedHeight(px(hauteur + 2))
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.page().setBackgroundColor(QColor("#1A1626" if sombre else FOND_FIGURE))  # pas de flash blanc avant le dessin
         self.setZoomFactor(facteur())  # taille d'affichage : la figure entière (textes, traits, marges) est zoomée
         self.load(QUrl.fromLocalFile(str(chemin)))
@@ -687,15 +715,24 @@ class Zone:
         self._ajouter(barreImage(t, self.page.fenetre))
         self._ajouter(t)
 
-    def figure(self, fig: Any, legende: str | None = None) -> None:
-        vue = VueFigure(fig)
+    def figure(self, fig: Any, legende: str | None = None, cle: str | None = None) -> None:
+        """Figure Plotly. Avec cle, la vue de même clé gardée par la section redessinée est reprise (voir VueFigure)."""
+        gardees = getattr(self.page, "vuesGardees", {}).get(cle) if cle else None
+        if gardees:
+            vue = gardees.pop(0)
+            vue.montrer(fig)
+        else:
+            vue = VueFigure(fig, cle)
         self._ajouter(barreImage(vue, self.page.fenetre))
         self._ajouter(vue)
         if legende:
             self.legende(legende)
 
-    def schema(self, probleme: dict, apercu: dict | None = None) -> None:
-        """Schéma de la chaîne avec le bouton « à l'échelle / pas à l'échelle » (choix gardé pour tous les schémas)."""
+    def schema(self, probleme: dict, apercu: dict | None = None) -> "Section":
+        """Schéma de la chaîne avec le bouton « à l'échelle / pas à l'échelle » (choix gardé pour tous les schémas).
+
+        La vue du schéma est gardée d'un dessin à l'autre : le schéma ne disparaît pas pendant la saisie.
+        """
         from chainecotes.plots.schema import figureSchema
 
         def rendu(s: "Zone") -> None:
@@ -703,13 +740,14 @@ class Zone:
             s.bouton("Schéma : à l'échelle" if echelle else "Schéma : pas à l'échelle", bascule,
                      aide="À l'échelle : flèches proportionnelles aux cotes. Pas à l'échelle : « schéma lisible », "
                      "longueurs en racine carrée de la cote quand les cotes sont très différentes.")  # fmt: skip
-            s.figure(*figureSchema(probleme, apercu, echelle))
+            s.figure(*figureSchema(probleme, apercu, echelle), cle="schema")
 
         def bascule() -> None:
             state.v[CLE_ECHELLE] = not state.v.get(CLE_ECHELLE, True)
             section.rafraichir()
 
         section = self.section(rendu)
+        return section
 
     def formule(self, tex: str) -> None:
         """Formule en vrais caractères (indices, exposants, fractions en petit tableau) : texte, sans image."""
@@ -788,7 +826,9 @@ class Zone:
             w = QWidget()
             v = QVBoxLayout(w)
             v.setAlignment(Qt.AlignmentFlag.AlignTop)
-            tabs.addTab(defilable(w), nom)
+            aire = defilable(w)
+            _garderDefilement(aire)
+            tabs.addTab(aire, nom)
             zones.append(Zone(self.page, v, self.section_))
         noms, faits = list(rendus), set()
 
@@ -1051,9 +1091,51 @@ class Section(QWidget):
 
     def rafraichir(self) -> None:
         self.setUpdatesEnabled(False)
+        # les figures à clé sont mises de côté (rattachées à la page, cachées) pour être reprises par le rendu
+        gardees = getattr(self.page, "vuesGardees", None)
+        miseDeCote: list[VueFigure] = []
+        if gardees is not None:
+            for vue in self.findChildren(VueFigure):
+                if vue.cle:
+                    vue.setParent(self.page)
+                    vue.hide()
+                    gardees.setdefault(vue.cle, []).append(vue)
+                    miseDeCote.append(vue)
         vider(self.disposition)
-        self.rendu(Zone(self.page, self.disposition, self))
-        self.setUpdatesEnabled(True)
+        try:
+            self.rendu(Zone(self.page, self.disposition, self))
+        finally:
+            for vue in miseDeCote:  # non reprise : détruite comme avant
+                reste = gardees.get(vue.cle, [])
+                if vue in reste:
+                    reste.remove(vue)
+                    vue.deleteLater()
+            self.setUpdatesEnabled(True)
+
+
+def _garderDefilement(aire: QScrollArea) -> None:
+    """Le défilement choisi survit à un changement de taille passager (partie voisine redessinée pendant la saisie).
+
+    Qt ramène la valeur dans la nouvelle plage quand celle-ci rétrécit ; la position voulue est gardée à part et
+    rendue dès que la plage le permet de nouveau.
+    """
+    barre = aire.verticalScrollBar()
+    etat = {"voulu": barre.value(), "borne": False}
+
+    def valeur(v: int) -> None:
+        if etat["borne"]:  # valeur ramenée par Qt dans une plage passagèrement plus courte : le choix reste
+            etat["borne"] = False
+            return
+        etat["voulu"] = v
+
+    def plage(_mini: int, maxi: int) -> None:
+        if barre.value() > maxi:
+            etat["borne"] = True
+        elif etat["voulu"] <= maxi and barre.value() != etat["voulu"]:
+            barre.setValue(etat["voulu"])
+
+    barre.valueChanged.connect(valeur)
+    barre.rangeChanged.connect(plage)
 
 
 def defilable(contenu: QWidget) -> QScrollArea:
@@ -1075,15 +1157,24 @@ class Page(QWidget):
         self.d.setContentsMargins(16, 10, 8, 8)
         self.sections: list[Section] = []
         self.bati = False
+        self.vuesGardees: dict[str, list[VueFigure]] = {}  # figures à clé, le temps qu'une section se redessine
+        self._apparence: tuple | None = None
+
+    # page qui ne dépend pas de l'étude (tables, matériaux, exemples) : rebâtie seulement si l'apparence change
+    statique = False
 
     def aller(self, page: str) -> None:
         self.fenetre.aller(page)
 
     def afficher(self) -> None:
-        """Appelée à chaque ouverture de la page : tout repart de l'état courant."""
+        """Appelée à chaque ouverture de la page : tout repart de l'état courant (page statique : apparence seule)."""
+        apparence = (state.v.get("taille"), bool(state.v.get("sombre")), contrasteEleve())
         if not self.bati:
             self.bati = True
             self.construire()
+        elif self.statique and apparence == self._apparence:
+            return
+        self._apparence = apparence
         for s in self.sections:
             s.rafraichir()
 

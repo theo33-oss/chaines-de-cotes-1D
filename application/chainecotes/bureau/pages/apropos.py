@@ -5,6 +5,8 @@ from chainecotes.bureau.widgets import Page, Zone
 
 
 class PageAPropos(Page):
+    statique = True  # ne dépend pas de l'étude : pas rebâtie à chaque visite
+
     def rendre(self, z: Zone) -> None:
         z.titre("À propos")
         z.texte(

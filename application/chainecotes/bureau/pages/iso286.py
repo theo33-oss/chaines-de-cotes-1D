@@ -43,6 +43,8 @@ def afficherEcarts(z: Zone, r: dict, titre: str) -> None:
 
 
 class PageIso286(Page):
+    statique = True  # ne dépend pas de l'étude : pas rebâtie à chaque visite
+
     def rendre(self, z: Zone) -> None:
         self.table = chargerJson("iso286.json")
         table = self.table
