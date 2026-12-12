@@ -412,8 +412,10 @@ def ppmHorsTolerance(mu: float, sigma: float, jmin: float, jmax: float) -> float
     """Parties par million hors de [jmin ; jmax] pour un jeu de loi normale (port de ppm_hors_tol).
 
     Entrées : mu, sigma (mm), jmin, jmax (mm, infinis acceptés).
-    Sortie : ppm (nan si sigma = 0).
+    Sortie : ppm. Si sigma = 0, le jeu vaut toujours mu : 0 dans les limites, 10⁶ hors limites (nan si sigma est nan).
     """
+    if sigma == 0:
+        return 0.0 if jmin - TOL_COMPARAISON <= mu <= jmax + TOL_COMPARAISON else 1e6
     if not sigma > 0:
         return math.nan
     ppm = 0.0
@@ -424,28 +426,166 @@ def ppmHorsTolerance(mu: float, sigma: float, jmin: float, jmax: float) -> float
     return ppm
 
 
-def _masseCellules(loi: str, h: float, pas: float) -> np.ndarray:
-    """Masses de probabilité d'une loi centrée (uniforme ou triangulaire sur [−h ; h]) par cellule de largeur pas.
+LIMITE_TERMES_EXACTS = 20_000  # termes de la formule exacte au-delà desquels la grille prend le relais
+_CELLULES_MAX = 2**18  # finesse maximale de la grille (cellules sur l'étendue du jeu)
+
+
+def _masseCellules(h: float, pas: float) -> np.ndarray:
+    """Masses de probabilité d'une loi uniforme sur [−h ; h] par cellule de largeur pas centrée sur un multiple de pas.
 
     Les masses sont des différences de fonction de répartition exactes : aucune erreur d'échantillonnage.
     """
     K = int(math.ceil(h / pas))
-    bords = (np.arange(-K, K + 2) - 0.5) * pas
-    x = np.clip(bords, -h, h)
-    if loi == "uniforme":
-        F = (x + h) / (2 * h)
-    else:  # triangulaire symétrique de sommet 0
-        F = np.where(x <= 0, (x + h) ** 2 / (2 * h * h), 1 - (h - x) ** 2 / (2 * h * h))
-    return np.diff(F)
+    x = np.clip((np.arange(-K, K + 2) - 0.5) * pas, -h, h)
+    return np.diff((x + h) / (2 * h))
+
+
+def loiJeu(res: dict, it=None) -> dict | None:
+    """Loi du jeu centré J − μ = N + S, pour calculer les ppm selon la loi de chaque maillon.
+
+    N regroupe les maillons normaux et ceux à σ mesuré (loi normale, comme dans le Monte-Carlo) ; S est la somme de
+    lois uniformes élémentaires U[−c_j ; c_j] : un maillon uniforme en donne une (c = |a|·IT/2), un maillon
+    triangulaire deux (c = |a|·IT/4 chacune : la somme de deux uniformes égales est triangulaire). Une uniforme
+    plus étroite que 10⁻⁷ fois l'étendue de S est négligée (elle déplace le jeu de moins de 10⁻⁷ fois cette étendue).
+    Entrées : res (sortie de solveurChaine), it (IT de remplacement, mm, pour simuler une tolérance resserrée).
+    Sortie : dict c (np.ndarray des c_j, mm), sigmaN (mm), etendue (Σ c_j) ; None si aucun maillon n'est uniforme
+    ou triangulaire (la formule normale ppmHorsTolerance est alors exacte).
+    """
+    k, a = res["k_sigma"], np.abs(np.asarray(res["coef"], dtype=float))
+    it = np.asarray(res["IT"] if it is None else it, dtype=float)
+    mesure = np.asarray(res["sigma_reel"], dtype=float)
+    varN, c = 0.0, []
+    for i, loi in enumerate(res["loi"]):
+        if not np.isnan(mesure[i]):
+            varN += (a[i] * mesure[i]) ** 2
+        elif loi == "normale":
+            varN += (a[i] * it[i] / (2 * k)) ** 2
+        elif a[i] * it[i] > 0:
+            h = a[i] * it[i] / 2
+            c += [h] if loi == "uniforme" else [h / 2, h / 2]
+    if not c:
+        return None
+    etendue = sum(c)
+    c = np.array([x for x in c if x > 1e-7 * etendue])
+    return {"c": c, "sigmaN": math.sqrt(varN), "etendue": float(c.sum())}
+
+
+def _queueBasseExacte(c: np.ndarray, y: float) -> float | None:
+    """P(Y ≤ y) pour Y = Σ U[0 ; 2c_j], 0 ≤ y ≤ Σ c_j, par la formule exacte des sommes de lois uniformes.
+
+    P(Y ≤ y) = Σ_A (−1)^|A| (y − w_A)₊^m / (m! Π w_j), w_j = 2c_j, sur les sous-ensembles A des maillons
+    (w_A : somme de leurs w). Seuls les A de somme < y comptent ; les largeurs égales sont groupées (coefficients
+    binomiaux). Sortie : probabilité, ou None si la formule demande trop de termes ou perd sa précision.
+    """
+    w, nb = np.unique(2 * c, return_counts=True)
+    sommes, coefs = np.zeros(1), np.ones(1)
+    for wg, ng in zip(w[::-1], nb[::-1], strict=True):  # largeurs décroissantes : on écarte vite les sommes trop grandes
+        s_tout, c_tout = [], []
+        for j in range(int(ng) + 1):
+            s = sommes + j * wg
+            garde = s < y
+            s_tout.append(s[garde])
+            c_tout.append(coefs[garde] * ((-1) ** j * math.comb(int(ng), j)))
+        sommes, coefs = np.concatenate(s_tout), np.concatenate(c_tout)
+        if len(sommes) > LIMITE_TERMES_EXACTS:
+            return None
+    m = len(c)
+    log_termes = m * np.log(y - sommes) - float(np.sum(nb * np.log(w))) - math.lgamma(m + 1)
+    termes = coefs * np.exp(log_termes)
+    p = float(np.sum(termes))
+    if np.max(np.abs(termes)) * 1e-12 > max(p, 0.0):  # compensation trop forte : résultat douteux
+        return None
+    return min(max(p, 0.0), 1.0)
+
+
+def _grille(loi: dict) -> dict:
+    """Grille de S (calculée une fois, gardée dans loi) : S = R + E, R discrète (convolution exacte des masses de cellule
+    de chaque uniforme), E somme des écarts dans la cellule, de variance m·pas²/12, approchée par une loi normale.
+
+    Le pas est aligné sur la plus large uniforme (elle est alors représentée exactement) et, quand N existe, pris assez
+    fin devant σ_N pour que N lisse la grille.
+    """
+    if "grille" not in loi:
+        c, sN, E = loi["c"], loi["sigmaN"], loi["etendue"]
+        pas = E / 4096
+        if sN > 0:
+            pas = min(pas, sN / 8)
+        pas = max(pas, 2 * E / _CELLULES_MAX)
+        cmax = float(c.max())
+        pas = cmax / (math.ceil(cmax / pas - 0.5) + 0.5)  # cmax = (K + ½)·pas : cellules entières
+        masses = np.ones(1)
+        for h in c:
+            masses = fftconvolve(masses, _masseCellules(float(h), pas))
+        masses = np.clip(masses, 0.0, None)
+        masses /= masses.sum()
+        s = (np.arange(len(masses)) - (len(masses) - 1) / 2) * pas  # support centré : la grille est symétrique
+        loi["grille"] = {"masses": masses, "s": s, "sigma": math.sqrt(sN**2 + len(c) * pas**2 / 12)}
+    return loi["grille"]
+
+
+def _probaSous(loi: dict, u: float) -> float:
+    """P(N + S ≤ u) : formule exacte quand N est absent (et qu'elle reste précise), grille sinon."""
+    E = loi["etendue"]
+    if loi["sigmaN"] == 0:
+        y = u + E
+        if y <= 0:
+            return 0.0
+        if y >= 2 * E:
+            return 1.0
+        p = _queueBasseExacte(loi["c"], y) if y <= E else _queueBasseExacte(loi["c"], 2 * E - y)
+        if p is not None:
+            return p if y <= E else 1.0 - p
+    g = _grille(loi)
+    return float(np.sum(g["masses"] * phi((u - g["s"]) / g["sigma"])))
+
+
+def ppmLoi(loi: dict, mu: float, jmin: float, jmax: float) -> float:
+    """ppm hors [jmin ; jmax] du jeu J = mu + N + S (loi : sortie de loiJeu). N + S est symétrique : P(J > jmax) =
+    P(N + S ≤ mu − jmax)."""
+    ppm = 0.0
+    if math.isfinite(jmin):
+        ppm += 1e6 * _probaSous(loi, jmin - mu)
+    if math.isfinite(jmax):
+        ppm += 1e6 * _probaSous(loi, mu - jmax)
+    return min(ppm, 1e6)
+
+
+def fonctionPpm(res: dict, it=None):
+    """Fonction mu ↦ ppm hors tolérance, selon la loi de chaque maillon (exacte) ; la grille éventuelle est gardée
+    d'un appel à l'autre (séries de dérive, recherche de seuil).
+
+    Entrées : res (sortie de solveurChaine), it (IT de remplacement, mm, sinon res["IT"]).
+    Sortie : fonction d'un réel mu (mm) ; formule normale ppmHorsTolerance si tous les maillons sont normaux.
+    """
+    c = res["condition"]
+    loi = loiJeu(res, it)
+    if loi is None or not loi["etendue"] > 0:
+        sigma = res["CF_sigma"] if it is None else float(np.sqrt(np.sum(_sigmaIt(res, it) ** 2)))
+        return lambda mu: ppmHorsTolerance(mu, sigma, c["jmin"], c["jmax"])
+    return lambda mu: ppmLoi(loi, mu, c["jmin"], c["jmax"])
+
+
+def _sigmaIt(res: dict, it) -> np.ndarray:
+    """σ de chaque maillon dans le jeu pour des IT de remplacement (σ mesurés inchangés)."""
+    c_sigma = np.array([coefficientSigma(loi, res["k_sigma"]) for loi in res["loi"]])
+    return _sigmaMaillons(res["coef"], np.asarray(it, dtype=float), c_sigma, np.asarray(res["sigma_reel"], dtype=float))
+
+
+def ppmRetenu(res: dict, mu: float | None = None) -> float:
+    """ppm hors tolérance à retenir : selon la loi de chaque maillon s'il y a des lois bornées, formule normale sinon.
+
+    Entrées : res (sortie de solveurChaine), mu (moyenne du jeu, mm ; défaut : moyenne du procédé CF_moy_proc).
+    Sortie : ppm (nan sans limite ni dispersion définie).
+    """
+    return fonctionPpm(res)(res["CF_moy_proc"] if mu is None else mu)
 
 
 def ppmExact(res: dict) -> float | None:
     """ppm hors [jmin ; jmax] en tenant compte de la loi de chaque maillon (la formule normale n'est exacte qu'en normal).
 
-    Le jeu vaut J = μ + N + S : N regroupe les maillons normaux et ceux à σ mesuré (loi normale, comme dans le
-    Monte-Carlo), traités analytiquement ; S, somme centrée des maillons uniformes et triangulaires, a un support
-    borné et se calcule par convolution de leurs masses de probabilité. La queue reste exacte même pour des ppm
-    minuscules. μ est la moyenne du procédé (décentrage et moyennes mesurées compris).
+    Le jeu vaut J = μ + N + S (voir loiJeu). Sans maillon normal, la probabilité est calculée par la formule exacte
+    des sommes de lois uniformes ; sinon (ou si cette formule demande trop de termes) par une grille fine de S
+    lissée par N. μ est la moyenne du procédé (décentrage et moyennes mesurées compris).
 
     Entrée : res (sortie de solveurChaine). Sortie : ppm, ou None si tous les maillons sont normaux (la formule
     ppmHorsTolerance est alors exacte), s'il n'y a aucune limite ou si le jeu ne varie pas.
@@ -453,36 +593,10 @@ def ppmExact(res: dict) -> float | None:
     c = res["condition"]
     if not (math.isfinite(c["jmin"]) or math.isfinite(c["jmax"])) or not res["CF_sigma"] > 0:
         return None
-    k, a, it = res["k_sigma"], np.abs(np.asarray(res["coef"], dtype=float)), np.asarray(res["IT"], dtype=float)
-    mesure = np.asarray(res["sigma_reel"], dtype=float)
-    varN, bornees = 0.0, []
-    for i, loi in enumerate(res["loi"]):
-        if not np.isnan(mesure[i]):
-            varN += (a[i] * mesure[i]) ** 2
-        elif loi == "normale":
-            varN += (a[i] * it[i] / (2 * k)) ** 2
-        elif a[i] * it[i] > 0:
-            bornees.append((loi, a[i] * it[i] / 2))
-    if not bornees:
+    loi = loiJeu(res)
+    if loi is None:
         return None
-    etendue = sum(h for _, h in bornees)
-    pas = etendue / 4000
-    masses = np.ones(1)
-    for loi, h in bornees:
-        masses = fftconvolve(masses, _masseCellules(loi, h, pas))
-    masses = np.clip(masses, 0.0, None)
-    masses /= masses.sum()
-    s = (np.arange(len(masses)) - (len(masses) - 1) / 2) * pas  # support centré : la grille est symétrique
-    mu, sigmaN = res["CF_moy_proc"], math.sqrt(varN)
-    if sigmaN > 0:
-        p = np.zeros_like(s)
-        if math.isfinite(c["jmin"]):
-            p += phi((c["jmin"] - mu - s) / sigmaN)
-        if math.isfinite(c["jmax"]):
-            p += phi((mu + s - c["jmax"]) / sigmaN)
-        return float(1e6 * np.sum(masses * p))
-    x = mu + s
-    return float(1e6 * np.sum(masses[(x < c["jmin"] - TOL_COMPARAISON) | (x > c["jmax"] + TOL_COMPARAISON)]))
+    return ppmLoi(loi, res["CF_moy_proc"], c["jmin"], c["jmax"])
 
 
 def capabilites(mu: float, sigma: float, jmin: float, jmax: float) -> dict:

@@ -265,7 +265,9 @@ def exporterFeuilleChaine(probleme: dict, bundle: dict | None = None) -> bytes:
     resultat(
         "ppm",
         "Hors tolérance (ppm, loi normale)",
-        f'=IF({s}<=0,"",1E6*(IF(ISNUMBER({jmin}),NORMSDIST(({jmin}-{mu})/{s}),0)'
+        # σ = 0 : le jeu vaut toujours sa moyenne, 0 ppm dans les limites et 10⁶ dehors (même tolérance que le site)
+        f"=IF({s}<=0,IF(AND(OR(NOT(ISNUMBER({jmin})),{mu}>={jmin}-1E-9),OR(NOT(ISNUMBER({jmax})),{mu}<={jmax}+1E-9)),"
+        f"0,1E6),1E6*(IF(ISNUMBER({jmin}),NORMSDIST(({jmin}-{mu})/{s}),0)"
         f"+IF(ISNUMBER({jmax}),NORMSDIST(({mu}-{jmax})/{s}),0)))",
         v and v["ppm"],
         "0.00",

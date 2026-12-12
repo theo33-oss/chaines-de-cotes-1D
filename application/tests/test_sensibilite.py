@@ -87,3 +87,22 @@ def test_sigma_nul():
     assert [i["indice"] for i in indicesSensibilite(res)] == [0.0, 0.0, 0.0]
     assert verifierSensibiliteMonteCarlo(res, n=10) == [0.0, 0.0, 0.0]
     assert all(x["gainSigmaPct"] == 0.0 for x in gainSiResserre(res))
+
+
+def test_gain_selon_la_loi_et_sigma_mesure():
+    """Deux uniformes A, B ± 0,1 (J = 5), limites [4,9 ; 5,1]. A resserrée de moitié : U(± 0,05) + U(± 0,1),
+    P(S > 0,1) = (0,15 − 0,1)² / (2 · 0,1 · 0,2) = 0,0625 par côté → 125 000 ppm (formule normale : 121 300).
+    Un maillon à σ mesuré garde son σ : gain nul (avant : 10 % annoncés)."""
+    lois = {"loi": "uniforme"}
+    p = {
+        "condition": {"nom": "J", "jmin": 4.9, "jmax": 5.1},
+        "reglages": {"kSigma": 3, "tref": 20.0, "modeT": "uniforme", "tservice": 20.0},
+        "maillons": [{"nom": "A", "sens": "+", "cote": 10.0, "es": 0.1, "ei": -0.1, **lois},
+                     {"nom": "B", "sens": "-", "cote": 5.0, "es": 0.1, "ei": -0.1, **lois}],
+    }
+    gA = gainSiResserre(solveurChaine(p), 0.5)[0]
+    assert gA["ppm"] == pytest.approx(125_000, rel=1e-9) and not gA["mesure"]
+    p["maillons"][0].update(loi="normale", sigma_reel=0.02)
+    res = solveurChaine(p)
+    gA = gainSiResserre(res, 0.5)[0]
+    assert gA["mesure"] and gA["gainSigma"] == 0.0 and gA["sigma"] == res["CF_sigma"]

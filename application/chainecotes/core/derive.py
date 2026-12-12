@@ -10,7 +10,7 @@ import math
 import numpy as np
 from chainecotes.core.numerique import brentq
 
-from chainecotes.core.chaine import capabilites, ppmHorsTolerance, solveurChaine
+from chainecotes.core.chaine import capabilites, fonctionPpm, solveurChaine
 from chainecotes.core.errors import ErreurChaine
 
 
@@ -25,11 +25,12 @@ def _piecesAvantMoyenne(mu0: float, v: float, jmin: float, jmax: float):
     return None
 
 
-def _piecesAvantPpm(mu0: float, v: float, sigma: float, jmin: float, jmax: float, seuil: float):
-    """Pièces avant que les ppm dépassent `seuil` (0 si déjà dépassé, None si jamais ou σ = 0)."""
+def _piecesAvantPpm(mu0: float, v: float, sigma: float, jmin: float, jmax: float, seuil: float, ppm):
+    """Pièces avant que les ppm (fonction ppm de la moyenne) dépassent `seuil` (0 si déjà dépassé, None si jamais ou
+    σ = 0). Les lois des maillons étant log-concaves, les ppm baissent puis montent quand la moyenne glisse."""
     if not sigma > 0 or v == 0:
         return None
-    if ppmHorsTolerance(mu0, sigma, jmin, jmax) > seuil:
+    if ppm(mu0) > seuil:
         return 0.0
     lim = jmax if v > 0 else jmin
     if not math.isfinite(lim):
@@ -37,7 +38,7 @@ def _piecesAvantPpm(mu0: float, v: float, sigma: float, jmin: float, jmax: float
     fin = lim + (1 if v > 0 else -1) * 10 * sigma
 
     def f(mu):
-        return ppmHorsTolerance(mu, sigma, jmin, jmax) - seuil
+        return ppm(mu) - seuil
 
     if f(fin) <= 0:
         return None
@@ -50,7 +51,8 @@ def deriveSerie(probleme: dict, nPieces: int, pas: int, seuilPpm: float | None =
 
     Entrées : probleme (dict condition, reglages, maillons ; champ maillon « derive » en µm / 1000 pièces),
     nPieces (entier ≥ 0, dernière pièce de la série), pas (entier > 0), seuilPpm (≥ 0 ou None).
-    Sortie : dict n (pièces : 0, pas, 2·pas, … ≤ nPieces), mu (mm), ppm (loi normale, ppmHorsTolerance), cpk,
+    Sortie : dict n (pièces : 0, pas, 2·pas, … ≤ nPieces), mu (mm), ppm (selon la loi de chaque maillon, comme
+    ppmExact ; formule normale si tous sont normaux), cpk (formule normale),
     vitesse (mm / 1000 pièces), piecesSortieMoyenne (pièces avant sortie de la moyenne hors [Jmin ; Jmax], 0 si
     déjà dehors), piecesSeuilPpm (pièces avant dépassement de seuilPpm), intervalleRecalage (le plus petit des
     deux, arrondi à l'entier inférieur : cadence maximale de re-réglage). Ces trois valeurs valent None si
@@ -71,10 +73,11 @@ def deriveSerie(probleme: dict, nPieces: int, pas: int, seuilPpm: float | None =
     mu0 = res["CF_moy_proc"]
     n = np.arange(0, nPieces + 1, pas)
     mu = mu0 + v * n / 1000
-    ppm = [ppmHorsTolerance(float(m), sg, c["jmin"], c["jmax"]) for m in mu]
+    fppm = fonctionPpm(res)
+    ppm = [fppm(float(m)) for m in mu]
     cpk = [capabilites(float(m), sg, c["jmin"], c["jmax"])["cpk"] for m in mu]
     pm = _piecesAvantMoyenne(mu0, v, c["jmin"], c["jmax"])
-    pp = None if seuilPpm is None else _piecesAvantPpm(mu0, v, sg, c["jmin"], c["jmax"], seuilPpm)
+    pp = None if seuilPpm is None else _piecesAvantPpm(mu0, v, sg, c["jmin"], c["jmax"], seuilPpm, fppm)
     connus = [x for x in (pm, pp) if x is not None]
     return {
         "n": [int(x) for x in n],

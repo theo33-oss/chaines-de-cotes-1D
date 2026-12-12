@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from chainecotes.core.chaine import capabilites, ppmHorsTolerance
+from chainecotes.core.chaine import capabilites, fonctionPpm
 from chainecotes.core.errors import ErreurChaine
 
 
@@ -42,10 +42,12 @@ def gainSiResserre(res: dict, facteur: float = 0.5) -> list[dict]:
     """Effet de la réduction d'une seule tolérance (IT_i · facteur), maillon par maillon.
 
     Entrées : res (sortie de solveurChaine), facteur (0 ≤ facteur < 1, défaut 0,5 : tolérance divisée par deux).
-    σ_i est proportionnel à IT_i pour toutes les lois : σ_J'² = σ_J² − (1 − facteur²) σ_i². La moyenne du procédé
+    σ_i est proportionnel à IT_i pour toutes les lois : σ_J'² = σ_J² − (1 − facteur²) σ_i². Un maillon à écart type
+    mesuré garde son σ (resserrer sa tolérance ne change pas le procédé) : gain nul. La moyenne du procédé
     (CF_moy_proc) et les limites de la cote condition restent inchangées.
-    Sortie : liste (ordre des maillons) de dict nom, sigma (mm, après), gainSigma (mm, ≥ 0), gainSigmaPct (%),
-    cpk (après), gainCpk (après − avant, nan sans limite finie ou si σ = 0), ppm (après, nan si σ = 0).
+    Sortie : liste (ordre des maillons) de dict nom, mesure (bool : σ mesuré, gain nul), sigma (mm, après),
+    gainSigma (mm, ≥ 0), gainSigmaPct (%), cpk (après, formule normale), gainCpk (après − avant, nan sans limite finie
+    ou si σ = 0), ppm (après, selon la loi de chaque maillon comme ppmExact ; formule normale si tous sont normaux).
     Erreur : ErreurChaine si facteur n'est pas dans [0 ; 1[.
     """
     if not (math.isfinite(facteur) and 0 <= facteur < 1):
@@ -53,18 +55,25 @@ def gainSiResserre(res: dict, facteur: float = 0.5) -> list[dict]:
     c, mu, s0 = res["condition"], res["CF_moy_proc"], res["CF_sigma"]
     cpk0 = capabilites(mu, s0, c["jmin"], c["jmax"])["cpk"]
     sortie = []
-    for nom, si in zip(res["Nom"], np.asarray(res["sigma_i"], dtype=float), strict=True):
-        s1 = math.sqrt(max(s0**2 - (1 - facteur**2) * si**2, 0.0))
+    mesure = np.asarray(res["sigma_reel"], dtype=float)
+    it0 = np.asarray(res["IT"], dtype=float)
+    for i, (nom, si) in enumerate(zip(res["Nom"], np.asarray(res["sigma_i"], dtype=float), strict=True)):
+        mesuree = not np.isnan(mesure[i])
+        s1 = s0 if mesuree else math.sqrt(max(s0**2 - (1 - facteur**2) * si**2, 0.0))
         cpk1 = capabilites(mu, s1, c["jmin"], c["jmax"])["cpk"]
+        it = it0.copy()
+        if not mesuree:
+            it[i] *= facteur
         sortie.append(
             {
                 "nom": nom,
+                "mesure": mesuree,
                 "sigma": s1,
                 "gainSigma": s0 - s1,
                 "gainSigmaPct": 100 * (s0 - s1) / s0 if s0 > 0 else 0.0,
                 "cpk": cpk1,
                 "gainCpk": cpk1 - cpk0,
-                "ppm": ppmHorsTolerance(mu, s1, c["jmin"], c["jmax"]),
+                "ppm": fonctionPpm({**res, "CF_sigma": s1}, it)(mu),
             }
         )
     return sortie

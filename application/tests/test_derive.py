@@ -93,7 +93,8 @@ def test_pas_superieur_a_nPieces_et_sigma_nul():
     for m in p["maillons"]:
         m["es"] = m["ei"] = 0.0
     s = deriveSerie(p, 20000, 10000, seuilPpm=1e5)
-    assert all(math.isnan(x) for x in s["ppm"]) and s["piecesSeuilPpm"] is None
+    # σ = 0 : le jeu vaut sa moyenne, dans les limites (0) puis dehors (10⁶) après 15 000 pièces (ppm « — » avant)
+    assert s["ppm"] == [0.0, 0.0, 1e6] and s["piecesSeuilPpm"] is None
     assert s["piecesSortieMoyenne"] == pytest.approx(15000)
 
 
@@ -104,3 +105,19 @@ def test_pas_superieur_a_nPieces_et_sigma_nul():
 def test_parametres_invalides(n, pas, seuil):
     with pytest.raises(ErreurChaine):
         deriveSerie(_probleme(), n, pas, seuil)
+
+
+def test_derive_selon_la_loi_des_maillons():
+    """Preuve de l'audit (10 112 ppm contre 0) : deux uniformes ± 0,1, J ∈ [4,8 ; 5,2] : 0 ppm à la pièce 0 (avant :
+    formule normale, 14 306 ppm). A dérive de 20 µm / 1000 pièces ; seuil 1 250 ppm vers Jmax = 5,3 :
+    (0,2 − d)² / 0,08 = 1,25·10⁻³ → d = 0,19 → moyenne 5,11 → 0,11 / 0,02 × 1000 = 5 500 pièces."""
+    p = {
+        "condition": {"jmin": 4.8, "jmax": 5.3},
+        "reglages": {"kSigma": 3},
+        "maillons": [{"nom": "A", "sens": "+", "cote": 10.0, "es": 0.1, "ei": -0.1, "loi": "uniforme", "derive": 20.0},
+                     {"nom": "B", "sens": "-", "cote": 5.0, "es": 0.1, "ei": -0.1, "loi": "uniforme"}],
+    }
+    s = deriveSerie(p, 5000, 5000, seuilPpm=1250.0)
+    assert s["ppm"][0] == 0.0
+    assert s["ppm"][1] == pytest.approx(1e6 * (0.2 - 0.2) ** 2 / 0.08, abs=1e-9)  # moyenne 5,1 : J ≤ 5,3
+    assert s["piecesSeuilPpm"] == pytest.approx(5500, rel=1e-6)

@@ -227,6 +227,8 @@ class _Liste:
 
 
 def _ppm(mu: float, sg: float, jmin: float, jmax: float) -> float:
+    if sg == 0:  # le jeu vaut toujours mu : aucun jeu hors limites, ou tous (tolérance d'arrondi 1e-9 mm)
+        return 0.0 if jmin - 1e-9 <= mu <= jmax + 1e-9 else 1e6
     if not sg > 0:
         return _NAN
     p = 0.0
