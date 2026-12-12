@@ -35,7 +35,8 @@
         if (cle === "loi") {
           champ = App.remplir(document.createElement("select"), LOIS.map((l) => [l, l]), c.loi || "normale");
         } else {
-          champ = Object.assign(document.createElement("input"), { type: "text", value: c[cle] ?? "", maxLength: 200 });
+          const v = c[cle] ?? "";
+          champ = Object.assign(document.createElement("input"), { type: "text", value: typeof v === "number" ? App.virgule(v) : v, maxLength: 200 });
           if (["cote", "es", "ei"].includes(cle)) champ.inputMode = "decimal";
         }
         champ.dataset.cle = cle;
@@ -44,7 +45,7 @@
         td.append(champ);
         tr.append(td);
       }
-      tr.append(boutonRetrait(`Retirer la cote ${i + 1}`, () => { cotes.splice(i, 1); tableaux(); noter(); maj(); }));
+      tr.append(boutonRetrait(`Retirer la cote ${i + 1}`, () => { cotes.splice(i, 1); tableaux(); rendreFocus("cotes", i, "button", "ajout-cote"); noter(); maj(); }));
       return tr;
     }
 
@@ -60,8 +61,14 @@
         td.append(s);
         tr.append(td);
       }
-      tr.append(boutonRetrait(`Retirer le contact ${i + 1}`, () => { contacts.splice(i, 1); tableaux(); noter(); maj(); }));
+      tr.append(boutonRetrait(`Retirer le contact ${i + 1}`, () => { contacts.splice(i, 1); tableaux(); rendreFocus("contacts", i, "button", "ajout-contact"); noter(); maj(); }));
       return tr;
+    }
+
+    // Tableau refait : le focus revient à la ligne de même rang (ou à la dernière), sinon au bouton d'ajout.
+    function rendreFocus(nom, i, selecteur, ajout) {
+      const lignes = id(nom).tBodies[0].rows;
+      (lignes[Math.min(i, lignes.length - 1)]?.querySelector(selecteur) || id(ajout)).focus();
     }
 
     function boutonRetrait(libelle, action) {
@@ -154,8 +161,8 @@
     return {
       brancher(p) {
         pont = p;
-        id("ajout-cote").addEventListener("click", () => { cotes.push({ loi: "normale" }); tableaux(); noter(); differe(); });
-        id("ajout-contact").addEventListener("click", () => { contacts.push({}); tableaux(); noter(); differe(); });
+        id("ajout-cote").addEventListener("click", () => { cotes.push({ loi: "normale" }); tableaux(); rendreFocus("cotes", cotes.length - 1, "input", "ajout-cote"); noter(); differe(); });
+        id("ajout-contact").addEventListener("click", () => { contacts.push({}); tableaux(); rendreFocus("contacts", contacts.length - 1, "select", "ajout-contact"); noter(); differe(); });
         for (const nom of ["depart", "arrivee"]) id(nom).addEventListener("input", () => {
           if (fixes) { voulu[nom] = id(nom).value; choisi = 0; }
           noter();

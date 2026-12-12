@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="57a49629">
-<meta name="zip" content="5060d298">
+<meta name="build" content="10319e38">
+<meta name="zip" content="6945a6ec">
 <meta name="pont" content="30198f84">
 <meta name="moteur" content="076f16ce">
 <meta name="plotly" content="paquets/plotly-6.9.0-0a76ddca.zip">
@@ -26,7 +26,7 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=c8529fb2">
+<link rel="stylesheet" href="style.css?v=80342737">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
@@ -80,6 +80,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       </div>
       <p id="description" class="legende"></p>
       <div class="ligne boutons">
+        <button data-aide="Repart d'une chaîne sans aucune cote ; « Annuler » rend la précédente." id="vierge" type="button" class="secondaire">Étude vierge</button>
         <button data-aide="Reprend une étude .json, faite ici ou dans l'application de bureau (Ctrl+O)." id="ouvrir" type="button" class="secondaire">Ouvrir une étude (.json)</button>
         <button data-aide="Télécharge l'étude dans un fichier .json, à rouvrir plus tard (Ctrl+S)." id="enregistrer" data-simple type="button" class="secondaire">Enregistrer l'étude</button>
         <button data-aide="Garde une copie nommée de l'étude dans ce navigateur (Mes études, sur l'accueil) : à rouvrir ou à comparer avec d'autres." id="mes-etudes-enregistrer" type="button" class="secondaire">Enregistrer dans Mes études</button>
@@ -286,6 +287,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <label data-aide="Limite basse du jeu que les nouvelles tolérances doivent tenir.">Jmin (mm)<input id="rp-jmin" type="text" inputmode="decimal"></label>
         <label data-aide="Limite haute du jeu que les nouvelles tolérances doivent tenir.">Jmax (mm)<input id="rp-jmax" type="text" inputmode="decimal"></label>
       </div>
+      <p class="legende">Limites de l'étude : les modifier ici change l'étude.</p>
       <fieldset class="familles"><legend>Critère</legend><div>
         <label data-aide="Les tolérances tiennent le jeu même si toutes les cotes sont au plus défavorable : sûr, mais serré." class="case"><input type="radio" name="rp-critere" value="pire_cas" checked> Pire des cas (100 % garanti)</label>
         <label data-aide="Les tolérances tiennent le jeu pour presque tous les assemblages : elles sont plus larges, donc moins chères." class="case"><input type="radio" name="rp-critere" value="statistique"> Statistique (± k σ)</label>
@@ -1083,24 +1085,24 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 </footer>
 
 <script src="js/poignees.js?v=6ff12415"></script>
-<script src="app.js?v=e9cab38b"></script>
+<script src="app.js?v=99e9f797"></script>
 <script src="js/copie.js?v=737f9e9a"></script>
 <script src="js/jauge.js?v=c069328a"></script>
 <script src="js/accueil.js?v=e16b3800"></script>
-<script src="js/saisiepieces.js?v=729ba873"></script>
-<script src="js/piecesetude.js?v=f6baf207"></script>
+<script src="js/saisiepieces.js?v=87ea35c5"></script>
+<script src="js/piecesetude.js?v=87a737ee"></script>
 <script src="js/defautgeo.js?v=2a0a9514"></script>
 <script src="js/importmaillons.js?v=cffb4b35"></script>
 <script src="js/projection.js?v=96093d3c"></script>
 <script src="js/librecalc.js?v=5647ba98"></script>
 <script src="js/libremodeles.js?v=713ea59e"></script>
 <script src="js/libre.js?v=83917d12"></script>
-<script src="js/chaine.js?v=7a5d0dc5"></script>
+<script src="js/chaine.js?v=3cbb208c"></script>
 <script src="js/repartir.js?v=1d01a989"></script>
 <script src="js/comparer.js?v=9723aee3"></script>
 <script src="js/mecanisme.js?v=387a1edc"></script>
 <script src="js/dossier.js?v=ac2a99c6"></script>
-<script src="js/assistant.js?v=ff7672b0"></script>
+<script src="js/assistant.js?v=60829c58"></script>
 <script src="js/exemples.js?v=efd459f3"></script>
 <script src="js/arbrealesage.js?v=64672b03"></script>
 <script src="js/ajustement.js?v=21232c80"></script>

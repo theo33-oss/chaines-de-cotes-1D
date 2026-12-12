@@ -1249,6 +1249,8 @@ button.libre-danger { border-color: var(--err-texte); color: var(--err-texte); }
    Pas de refonte : quelques garde-fous à la suite des règles existantes. */
 /* tableau des maillons : sur écran étroit il défile de côté (.defile), la colonne « Nom » reste visible */
 #maillons th:first-child, #maillons td:first-child { position: sticky; left: 0; box-shadow: 1px 0 0 var(--trait); }
+/* téléphone : la colonne « Nom », toujours visible, laisse de la place aux cotes */
+@media screen and (max-width: 640px) { #maillons th:first-child, #maillons td:first-child { width: 7rem; min-width: 7rem; } #maillons td:first-child input { width: 6.5rem; min-width: 0; } }
 #maillons td:first-child { background: var(--carte); }
 #maillons tbody tr:nth-child(even) td:first-child { background: var(--alt); }
 #maillons th:first-child { z-index: 3; }

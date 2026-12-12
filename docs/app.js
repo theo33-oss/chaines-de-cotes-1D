@@ -55,6 +55,9 @@ const App = (() => {
   const MILLIERS_POINT = /^[-+−]?[1-9]\d{0,2}(?:(?:\.\d{3})+,\d+|(?:\.\d{3}){2,})$/;
   const sansMilliers = (c) => (MILLIERS_ESPACE.test(c) ? c.replace(/[ \u00a0\u202f]/g, "") : MILLIERS_POINT.test(c) ? c.replace(/\./g, "") : c);
 
+  // Valeur écrite par la page dans un champ : virgule décimale, sans arrondi (« nombre » relit les deux).
+  const virgule = (v) => (typeof v === "number" || /^-?\d*\.\d+$/.test(v) ? String(v).replace(".", ",") : v);
+
   // « 0,25 » ou « 0.25 » devient un nombre ; un texte qui n'en est pas un reste texte (le calcul le signalera).
   function nombre(v) {
     if (v === null || v === undefined) return "";
@@ -1821,7 +1824,7 @@ const App = (() => {
 
   const calcul = lancerMoteur();
 
-  const exposition = { $, versTableur, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, sansMilliers, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, allerSection, noterAdresse, majPrimaire, majBlocs, demarrer, allerBandeau, accesSections, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
+  const exposition = { $, versTableur, mesures, pont, python, actualiserSite, verifierMiseAJour, sombre, icone, copier, copierDiffere, copierImage, boutonImage, retourImage, menuDeroulant, messageFlottant, retour, confirmer, etat, nombre, virgule, sansMilliers, fr, echapper, markdown, message, tableau, metriques, titre, legende, tracer, onglets, remplir, matrice, telecharger, paquets, pip, enregistrerPage, afficherPage, allerSection, noterAdresse, majPrimaire, majBlocs, demarrer, allerBandeau, accesSections, etudeCote, suivreLargeur, SEUIL_VOLETS, SEUIL_SCHEMA_COTE };
   return exposition; // les pages ajoutent leurs propres points d'entrée (App.analyser)
 })();
 

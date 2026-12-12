@@ -26,12 +26,20 @@
   async function charger() {
     const d = JSON.parse(await pont.assistantExemple());
     $("as-nom").value = d.condition.nom;
-    $("as-jmin").value = d.condition.jmin;
-    $("as-jmax").value = d.condition.jmax;
+    $("as-jmin").value = App.virgule(d.condition.jmin);
+    $("as-jmax").value = App.virgule(d.condition.jmax);
     await saisie.poser({
       cotes: d.cotes.map((c) => ({ ...c, iso: c.iso ?? "", es: c.es ?? "", ei: c.ei ?? "", nom: c.nom ?? "" })),
       contacts: d.contacts, depart: d.depart, arrivee: d.arrivee,
     });
+  }
+
+  // « Tout effacer » : la saisie d'avant revient par le message « Annuler ».
+  function vider() {
+    const { cotes, contacts, choix } = saisie.donnees();
+    const avant = { cotes, contacts, choix, depart: $("as-depart").value, arrivee: $("as-arrivee").value };
+    saisie.vider();
+    if (cotes.length || contacts.length) App.messageFlottant("Saisie effacée", "info", { libelle: "Annuler", agir: () => saisie.poser(avant) });
   }
 
   function utiliser() {
@@ -47,7 +55,7 @@
     saisie = App.saisiePieces({ prefixe: "as", condition, afficher });
     saisie.brancher(p);
     $("as-exemple").addEventListener("click", () => charger().catch((e) => App.message($("as-erreur"), "erreur", "Erreur inattendue : " + e)));
-    $("as-vider").addEventListener("click", () => saisie.vider());
+    $("as-vider").addEventListener("click", vider);
     for (const id of ["as-nom", "as-jmin", "as-jmax"]) $(id).addEventListener("input", () => saisie.maj());
     $("as-utiliser").addEventListener("click", utiliser);
     await charger();

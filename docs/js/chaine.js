@@ -115,12 +115,14 @@
     ],
   };
 
+  const ETUDE_VIERGE = { condition: { nom: "Jeu J" }, maillons: [{ nom: "", sens: "+" }] };
+
   // ---------- tableau des maillons ----------
 
   function champ(valeur, classe, numerique) {
     const el = document.createElement("input");
     el.type = "text";
-    el.value = valeur ?? "";
+    el.value = typeof valeur === "number" ? App.virgule(valeur) : valeur ?? "";
     el.className = classe;
     if (numerique) el.inputMode = "decimal";
     return el;
@@ -300,10 +302,12 @@
       b.setAttribute("aria-label", `${libelle}, maillon ${numero}`);
       if (!action) b.dataset.simple = ""; // un double-clic ne supprime pas aussi la ligne suivante
       b.addEventListener("click", () => {
-        if (!action) return supprimerMaillon(numero);
+        if (!action) { supprimerMaillon(numero); return focusLigne(numero - 1, ".actions [title=Supprimer]"); }
         const lignes = lireMaillons();
         action(lignes);
         afficherMaillons(lignes);
+        if (libelle === "Dupliquer") focusLigne(numero, ".m-nom");
+        else focusLigne(libelle === "Monter" ? numero - 2 : numero, `.actions [title=${libelle}]`);
         apercuDiffere();
       });
       return b;
@@ -316,6 +320,12 @@
     );
     tr.append(td);
     return tr;
+  }
+
+  // Le tableau vient d'être réécrit : le focus va sur la ligne de rang `i` (bornée), sinon sur « Ajouter un maillon ».
+  function focusLigne(i, selecteur) {
+    const lignes = $("maillons").tBodies[0].rows;
+    (lignes[Math.max(0, Math.min(i, lignes.length - 1))]?.querySelector(selecteur) || $("ajouter")).focus();
   }
 
   // Une ligne dont le nom commence par « <nom de la ligne précédente non liée> : » est un défaut rattaché à cette pièce
@@ -566,7 +576,7 @@
     return r;
   }
 
-  const ecartsEcrits = (r) => (r.genre === "ecarts" ? { iso: "", es: String(r.es), ei: String(r.ei) } : r.genre === "vide" ? { iso: "", es: "", ei: "" } : { iso: r.iso });
+  const ecartsEcrits = (r) => (r.genre === "ecarts" ? { iso: "", es: App.virgule(r.es), ei: App.virgule(r.ei) } : r.genre === "vide" ? { iso: "", es: "", ei: "" } : { iso: r.iso });
 
   // doux : pendant la frappe. Saisie vide ou refusée : rien n'est signalé ni écrasé, et le champ n'est pas réécrit.
   function appliquerTolerance(tr, doux) {
@@ -644,12 +654,17 @@
     if (iso.value.trim() !== d || nombre(champCote.value) !== c) return; // saisie changée entre-temps : la nouvelle demande décide
     if (r.erreur) return signaler(r.erreur);
     const es = tr.querySelector(".m-es"), ei = tr.querySelector(".m-ei");
-    if (es.value === String(r.es) && ei.value === String(r.ei)) return;
+    if (nombre(es.value) === r.es && nombre(ei.value) === r.ei) return;
     // écarts ajoutés à l'état affiché de l'historique, sans nouvelle entrée : sinon « Annuler » reviendrait sans cesse ici
     const complete = JSON.stringify(lireCommun()) === pile[position];
-    es.value = String(r.es);
-    ei.value = String(r.ei);
-    if (complete) { pile[position] = JSON.stringify(lireCommun()); garderEtude(pile[position]); }
+    es.value = App.virgule(r.es);
+    ei.value = App.virgule(r.ei);
+    if (complete) {
+      const avant = pile[position];
+      pile[position] = JSON.stringify(lireCommun());
+      if (suppression && suppression.etat === avant) suppression.etat = pile[position]; // le message « Annuler » reste valable
+      garderEtude(pile[position]);
+    }
     apercuDiffere(); // un aperçu déjà lancé avait les anciens écarts
   }
 
@@ -786,12 +801,14 @@
       const octets = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
       const p = JSON.parse(await lireLimite(new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw"))));
       if (!p || !Array.isArray(p.maillons) || p.maillons.length > 200) throw new Error("contenu inattendu");
+      const annuler = avantRemplacement();
       etude = { cartouche: p.cartouche || null, revisions: [], pieces: p.pieces || null, plan: null };
       poserProbleme(p);
       poserPlan(p.plan);
       $("resultats").hidden = true;
       apercu();
       messageFichier("succes", "Étude ouverte depuis un lien. Cliquez sur Calculer.");
+      annuler("Étude remplacée par celle du lien");
     } catch (e) { console.warn("Lien d'étude :", e); messageFichier("erreur", "Lien illisible : il est incomplet ou abîmé. Copiez-le de nouveau en entier."); }
     App.afficherPage("analyser", { remplacer: true }); // l'adresse du lien devient celle de l'étude
   }
@@ -857,19 +874,20 @@
   function poserProbleme(p) {
     const c = p.condition || {}, r = p.reglages || {};
     $("c-nom").value = c.nom ?? "Jeu J";
-    $("c-jmin").value = c.jmin ?? "";
-    $("c-jmax").value = c.jmax ?? "";
-    $("r-k").value = r.kSigma ?? 3;
-    $("r-tref").value = r.tref ?? 20;
-    $("r-tserv").value = r.tservice ?? r.tref ?? 20;
+    const v = App.virgule;
+    $("c-jmin").value = v(c.jmin ?? "");
+    $("c-jmax").value = v(c.jmax ?? "");
+    $("r-k").value = v(r.kSigma ?? 3);
+    $("r-tref").value = v(r.tref ?? 20);
+    $("r-tserv").value = v(r.tservice ?? r.tref ?? 20);
     $("r-mode").value = r.modeT ?? "uniforme";
-    $("r-dec").value = r.decentrage ?? 0;
+    $("r-dec").value = v(r.decentrage ?? 0);
     $("r-tolgen").value = r.tolGenerale ?? "";
     const c2 = p.condition2;
     $("deux-cf").checked = Boolean(c2);
     $("c2-nom").value = c2 ? c2.nom ?? "Jeu J2" : "Jeu J2";
-    $("c2-jmin").value = c2 ? c2.jmin ?? "" : "";
-    $("c2-jmax").value = c2 ? c2.jmax ?? "" : "";
+    $("c2-jmin").value = c2 ? v(c2.jmin ?? "") : "";
+    $("c2-jmax").value = c2 ? v(c2.jmax ?? "") : "";
     document.querySelector('input[name="cf-actif"][value="1"]').checked = true;
     const maillons = (p.maillons || []).map(versLigne);
     afficherMaillons(maillons, true);
@@ -950,7 +968,8 @@
   function etudeLibre() {
     const num = (v) => { const n = nombre(v); return typeof n === "number" ? n : null; };
     const poser = (tr, classe, valeur) => { // écrit dans le vrai champ, comme une saisie (« input » puis « change ») ; faux : rien n'a changé
-      const el = tr.querySelector("." + classe), texte = valeur === null || valeur === undefined ? "" : String(valeur);
+      const el = tr.querySelector("." + classe), brut = valeur === null || valeur === undefined ? "" : String(valeur);
+      const texte = ["nom", "sens", "loi", "iso"].some((c) => classe === "m-" + c) ? brut : App.virgule(brut);
       if (el.value === texte) return false;
       el.value = texte;
       el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -973,7 +992,7 @@
       },
       creerLigne({ nom = "", sens = "+", cote = "", angle = 0 } = {}) {
         const a = num(angle) ?? 0, plus = sens === "-" ? "-" : "+";
-        const ligne = { ...MAILLON_VIDE, nom, sens: plus, sens2: plus, cote: cote === null ? "" : String(cote), extra: a !== 0 ? { angle: a } : {} };
+        const ligne = { ...MAILLON_VIDE, nom, sens: plus, sens2: plus, cote: cote === null ? "" : App.virgule(String(cote)), extra: a !== 0 ? { angle: a } : {} };
         afficherMaillons([...lireMaillons(), ligne]);
         const nouvelle = lignesTableau().at(-1);
         const id = reperer(nouvelle);
@@ -1031,7 +1050,7 @@
         let change = false;
         for (const [valeur, id] of [[nom, "c-nom"], [jmin, "c-jmin"], [jmax, "c-jmax"]]) {
           if (valeur === undefined) continue;
-          const el = $(id), t = valeur === null ? "" : String(valeur);
+          const el = $(id), brut = valeur === null ? "" : String(valeur), t = id === "c-nom" ? brut : App.virgule(brut);
           if (el.value === t) continue;
           el.value = t;
           el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1093,12 +1112,30 @@
     afficherMaillons(lignes);
     memoriser();
     apercuDiffere();
-    const etat = pile[position], nom = retiree.nom.trim();
+    const nom = retiree.nom.trim();
+    proposerAnnuler(nom ? `Ligne « ${nom} » supprimée` : `Ligne ${numero} supprimée`);
+  }
+
+  // Message avec « Annuler », valable tant que l'étude reste celle qu'il suit. avantRetour : ce que l'historique ne garde pas.
+  function proposerAnnuler(texte, avantRetour) {
+    if (suppression) suppression.fermer();
+    const suivi = { etat: pile[position] };
     const agir = () => {
-      if (JSON.stringify(lireCommun()) === etat) aller(-1); // jamais une autre action faite entre-temps
-      else App.messageFlottant("L'étude a changé depuis : utilisez « ↶ Annuler ».", "erreur");
+      if (JSON.stringify(lireCommun()) !== suivi.etat) return App.messageFlottant("L'étude a changé depuis : utilisez « ↶ Annuler ».", "erreur"); // jamais une autre action faite entre-temps
+      if (avantRetour) avantRetour();
+      aller(-1);
     };
-    suppression = { etat, fermer: App.messageFlottant(nom ? `Ligne « ${nom} » supprimée` : `Ligne ${numero} supprimée`, "info", { libelle: "Annuler", agir }) };
+    suivi.fermer = App.messageFlottant(texte, "info", { libelle: "Annuler", agir });
+    suppression = suivi;
+  }
+
+  // À appeler juste avant de remplacer toute l'étude (fichier, exemple, lien, étude vierge…) ; la fonction rendue, appelée après
+  // l'aperçu, propose « Annuler ». Les pièces ne sont pas dans l'historique : elles sont gardées ici.
+  function avantRemplacement() {
+    clearTimeout(minuterie);
+    memoriser();
+    const avant = pile[position], pieces = etude.pieces;
+    return (texte) => { if (pile[position] !== avant) proposerAnnuler(texte, () => { etude.pieces = pieces; }); };
   }
 
   function majHistorique() {
@@ -1458,17 +1495,12 @@
     vue.basculer(false); // la cote se change dans le tableau
     memoriser(); // l'état d'avant est gardé : « Annuler » y revient exactement
     const tr = document.querySelectorAll("#maillons tbody tr")[recentrage.lignes[p.indice]];
-    tr.querySelector(".m-cote").value = String(p.nouvelleCote);
+    tr.querySelector(".m-cote").value = App.virgule(p.nouvelleCote);
     $("recentrage").hidden = true;
     apercu();
     calculer();
-    const etat = pile[position], nom = p.nom.trim() || "ligne " + (recentrage.lignes[p.indice] + 1);
-    const agir = () => {
-      if (JSON.stringify(lireCommun()) === etat) aller(-1);
-      else App.messageFlottant("L'étude a changé depuis : utilisez « ↶ Annuler ».", "erreur");
-    };
-    if (suppression) suppression.fermer();
-    suppression = { etat, fermer: App.messageFlottant(`Cote de « ${nom} » : ${String(p.cote).replace(".", ",")} → ${String(p.nouvelleCote).replace(".", ",")} mm`, "info", { libelle: "Annuler", agir }) };
+    const nom = p.nom.trim() || "ligne " + (recentrage.lignes[p.indice] + 1);
+    proposerAnnuler(`Cote de « ${nom} » : ${App.virgule(p.cote)} → ${App.virgule(p.nouvelleCote)} mm`);
   }
 
   // Le calcul se fait dans le moteur (la page reste fluide) ; pendant ce temps les boutons « Calculer » sont désactivés et,
@@ -1728,6 +1760,18 @@
     if (i === 3) Promise.resolve(premier).then(() => { if (guide.actif && guide.etape === 3 && !ETAPE_VALIDE[3]()) calculer(); }, () => {});
   }
 
+  function remplacerPar(probleme, texte) {
+    const annuler = avantRemplacement();
+    etude = { cartouche: null, revisions: [], plan: null };
+    poserProbleme(probleme);
+    poserPlan(null);
+    $("resultats").hidden = true;
+    App.message($("erreur"), "erreur", "");
+    messageFichier("info", "");
+    apercu();
+    annuler(texte);
+  }
+
   async function ouvrirFichier(fichier) {
     if (!fichier) return;
     let o;
@@ -1740,6 +1784,7 @@
         else if (!m.erreur && m.chaines && m.chaines.length === 2) {
           const f = JSON.parse(await pont.cfFusionner(JSON.stringify({ chaines: m.chaines })));
           if (f.erreur) return messageFichier("erreur", f.erreur);
+          const annuler = avantRemplacement();
           etude = { cartouche: f.commun.cartouche || null, revisions: [], plan: null };
           poserProbleme(f.commun);
           poserPlan(null);
@@ -1747,6 +1792,7 @@
           App.message($("erreur"), "erreur", "");
           messageFichier(f.avertissement ? "avertissement" : "succes", `Mécanisme « ${fichier.name} » ouvert comme étude à deux cotes condition. ${f.avertissement}`.trim());
           apercu();
+          annuler("Étude remplacée par le fichier");
           return;
         } else if (!m.erreur && m.chaines) return messageFichier("erreur", `Ce mécanisme contient ${m.chaines.length} chaînes : ouvrez-le dans la page Mécanisme (l'étude en accepte 2 au plus).`);
       }
@@ -1758,6 +1804,7 @@
       messageFichier("erreur", o.erreur);
       return;
     }
+    const annuler = avantRemplacement();
     etude = { cartouche: o.probleme.cartouche || null, revisions: o.revisions || [], pieces: o.probleme.pieces || null, plan: null };
     poserProbleme(o.probleme);
     poserPlan(o.probleme.plan);
@@ -1765,6 +1812,7 @@
     App.message($("erreur"), "erreur", "");
     messageFichier("succes", `Étude « ${fichier.name} » ouverte : ${o.probleme.maillons.length} maillon(s)${o.probleme.pieces ? ", avec ses pièces" : ""}${o.probleme.plan ? ", avec son dessin libre" : ""}. Cliquez sur Calculer.`);
     apercu();
+    annuler("Étude remplacée par le fichier");
   }
 
   // L'étude et son nom de fichier sont lus au clic ; le téléchargement suit la réponse du calcul.
@@ -1854,13 +1902,11 @@
     let jetonExemple = 0;
     $("charger").addEventListener("click", async () => {
       const mien = ++jetonExemple;
-      if (!choix.value) { // retour au cas de base, sans le cartouche ni les révisions de l'étude quittée
-        etude = { cartouche: null, revisions: [], plan: null };
-        return poserProbleme(CAS_DE_BASE), poserPlan(null), $("resultats").hidden = true, apercu();
-      }
+      if (!choix.value) return remplacerPar(CAS_DE_BASE, "Étude remplacée par le cas de base"); // retour au cas de base
       let probleme;
       try { probleme = JSON.parse(await pont.charger(choix.value)); } catch (e) { return messageFichier("erreur", "Exemple illisible : " + e); }
       if (mien !== jetonExemple) return; // un autre chargement a été demandé entre-temps
+      const annuler = avantRemplacement();
       etude = { cartouche: null, revisions: [], plan: null };
       poserProbleme(probleme);
       poserPlan(null);
@@ -1870,6 +1916,13 @@
       $("b-depart").open = false;
       calculer();
       apercu();
+      annuler("Étude remplacée par l'exemple");
+    });
+    $("vierge").addEventListener("click", () => {
+      jetonExemple++; // un exemple encore attendu ne la remplacera pas
+      choix.value = "";
+      decrire();
+      remplacerPar(ETUDE_VIERGE, "Étude vierge : la précédente est effacée");
     });
     $("ouvrir").addEventListener("click", () => $("fichier").click());
     $("fichier").addEventListener("change", async (e) => { await ouvrirFichier(e.target.files[0]); e.target.value = ""; });
@@ -1879,9 +1932,10 @@
     document.addEventListener("keydown", (e) => {
       if ($("page-analyser").hidden || e.altKey) return;
       const touche = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
-      // champs qui ne sont pas la saisie de l'étude (recherche, comparer, répartir, cartouche) : annulation du navigateur
-      if (ctrl && (touche === "z" || touche === "y") && e.target.matches("input, textarea")
-        && e.target.closest("#recherche, #page-comparer, #page-dossier, #page-repartir")) return;
+      // champs de texte qui ne sont pas la saisie de l'étude (recherche, comparer, répartir, cartouche, pièces, petits formulaires) :
+      // annulation du navigateur
+      if (ctrl && (touche === "z" || touche === "y") && e.target.matches("textarea, input:not([type=checkbox], [type=radio])")
+        && e.target.closest("#recherche, #page-comparer, #page-dossier, #page-repartir, .vue-pieces, #levier-aide, #defaut-geo, #import-csv")) return;
       if (ctrl && touche === "z") aller(e.shiftKey ? 1 : -1);
       else if (ctrl && touche === "y") aller(1);
       else if (ctrl && touche === "s") { if (!e.repeat) enregistrer(); } // touches maintenues : un seul fichier
@@ -1891,7 +1945,11 @@
       } else return;
       e.preventDefault();
     });
-    $("ajouter").addEventListener("click", () => { afficherMaillons([...lireMaillons(), { ...MAILLON_VIDE }]); apercuDiffere(); });
+    $("ajouter").addEventListener("click", () => {
+      afficherMaillons([...lireMaillons(), { ...MAILLON_VIDE }]);
+      focusLigne($("maillons").tBodies[0].rows.length - 1, ".m-nom");
+      apercuDiffere();
+    });
     $("calculer").addEventListener("click", calculer);
     $("recalculer").addEventListener("click", calculer);
     // place du schéma par rapport au tableau des maillons : droite, gauche, dessus ou dessous (choix gardé dans ce navigateur)
@@ -2300,6 +2358,7 @@
     ouvrirFichier: () => $("fichier").click(),
     // Remplace l'étude par un problème (dict du pont) et lance le calcul.
     charger(probleme) {
+      const annuler = avantRemplacement();
       etude = { cartouche: null, revisions: [], plan: null };
       poserProbleme(probleme);
       poserPlan(null);
@@ -2308,6 +2367,7 @@
       messageFichier("info", "");
       apercu();
       calculer();
+      annuler("Étude remplacée");
     },
     // Ajoute des maillons (dicts du pont) à la suite de ceux de la chaîne.
     ajouterMaillons(liste) {
@@ -2344,6 +2404,7 @@
       return plan ? { ...commun, plan } : commun;
     },
     ouvrirEtude(probleme) {
+      const annuler = avantRemplacement();
       etude = { cartouche: probleme.cartouche || null, revisions: [], plan: null };
       poserProbleme(probleme);
       poserPlan(probleme.plan);
@@ -2351,6 +2412,7 @@
       App.message($("erreur"), "erreur", "");
       messageFichier("info", "");
       apercu();
+      annuler("Étude remplacée");
     },
     ouvrirLien, // appelé dès que la page est prête (avant Python) : un lien « #etude=… » ouvre l'étude partagée
     premierApercu: () => premier,
@@ -2376,11 +2438,11 @@
         if (!ecarts[i]) return;
         tr.querySelector(".m-iso").value = "";
         // valeurs exactes, sans arrondi : un jeu qui tombe pile sur une limite deviendrait « non conforme » d'un millionième
-        tr.querySelector(".m-es").value = String(ecarts[i].es);
-        tr.querySelector(".m-ei").value = String(ecarts[i].ei);
+        tr.querySelector(".m-es").value = App.virgule(ecarts[i].es);
+        tr.querySelector(".m-ei").value = App.virgule(ecarts[i].ei);
         // cote nominale : écrite seulement si elle change (maillon « modifiable »), valeur exacte
         const cote = ecarts[i].cote, champ = tr.querySelector(".m-cote");
-        if (typeof cote === "number" && champ && nombre(champ.value) !== cote) champ.value = String(cote);
+        if (typeof cote === "number" && champ && nombre(champ.value) !== cote) champ.value = App.virgule(cote);
         afficherTolerance(tr);
       });
       $("resultats").hidden = true;

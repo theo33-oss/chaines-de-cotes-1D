@@ -190,7 +190,7 @@
       return maillons.map((m) => {
         const i = reste.findIndex(([nom]) => nom === m.nom);
         const l = i < 0 ? { ...etude.vide, extra: {} } : reste.splice(i, 1)[0][1];
-        const ecrit = (ancien, nouveau) => (nouveau == null ? "" : meme(ancien, nouveau) ? ancien : String(nouveau)); // « 0,05 » reste écrit ainsi
+        const ecrit = (ancien, nouveau) => (nouveau == null ? "" : meme(ancien, nouveau) ? ancien : App.virgule(String(nouveau))); // « 0,05 » reste écrit ainsi
         const iso = m.iso ?? "";
         const normalise = iso && texte(l.iso) === iso && meme(l.cote, m.cote); // mêmes écarts ISO : gardés en attendant la norme
         return {
