@@ -743,3 +743,41 @@ def test_avertissement_etalonnage_court():
     assert av(200) == "" and av(500) == ""
     assert "11 px" in av(11) and "9,1 %" in av(11)
     assert "199 px" in av(199.7)
+
+
+# ---------- lot 9 : cote parallèle à l'axe, points entraînés, jeu du tableau contre jeu dessiné ----------
+
+def test_cote_oblique_parallele_a_l_axe():
+    """Flèche oblique, cotes parallèles : ligne de cote horizontale (elle porte la projection), rappels verticaux depuis chaque point."""
+    g = node("return l.geometrieCoteAxe([100, 200], [300, 120], [1, 0], 24, {ecart: 3, depassement: 5});")
+    assert g["longueur"] == 200 and g["u"] == [1, 0] and g["n"] == [0, -1]
+    x1, y1, x2, y2 = g["ligne"]
+    assert y1 == y2 == 96 and (x1, x2) == (100, 300)  # 24 px au-dessus du point le plus haut (y = 120)
+    (a, b, c, d), (e, f, h, k) = g["rappels"]
+    assert a == c == 100 and e == h == 300 and (b, d) == (197, 91) and (f, k) == (117, 91)
+    # axe vertical : ligne de cote verticale à gauche des deux points ; projection nulle : pas de cote
+    g = node("return l.geometrieCoteAxe([50, 250], [90, 50], [0, 1], 20);")
+    assert g["ligne"][0] == g["ligne"][2] == 30 and g["longueur"] == 200
+    assert node("return l.geometrieCoteAxe([5, 5], [5, 80], [1, 0], 10);") is None
+    # flèche parallèle à l'axe : même dessin que geometrieCote
+    assert node("return [l.geometrieCoteAxe([100, 200], [300, 200], [1, 0], 24, {boite: [40, 18]}), l.geometrieCote([100, 200], [300, 200], 24, {boite: [40, 18]})];") \
+        == node("const g = l.geometrieCote([100, 200], [300, 200], 24, {boite: [40, 18]}); return [g, g];")
+
+
+def test_points_entraines_par_une_cote():
+    fl = "[{de: 'P1', vers: 'P2'}, {de: 'P2', vers: 'P3'}, {de: 'P4', vers: 'P3'}, {de: 'P4', vers: 'P5'}]"
+    assert node(f"return l.pointsEntraines({fl}, 1);") == {"ids": ["P3", "P4", "P5"], "boucle": False}
+    assert node(f"return l.pointsEntraines({fl}, 3);") == {"ids": ["P5"], "boucle": False}
+    # une autre suite de flèches relie les deux bouts : seule l'arrivée bouge
+    assert node(f"const f = {fl}; f.push({{de: 'P5', vers: 'P2'}}); return l.pointsEntraines(f, 1);") == {"ids": ["P3"], "boucle": True}
+
+
+def test_avertissement_jeu_du_tableau_et_jeu_dessine():
+    t = "[{sens: '+', cote: 40}, {sens: '-', cote: 25}, {sens: '-', cote: 14}]"
+    assert node(f"return l.avertissementSomme({t}, 1, 0.06, 0);") == ""
+    r = node(f"return l.avertissementSomme([...{t}, {{sens: '+', cote: 15}}], 1, 0.06, 1);")
+    assert r.startswith("Le tableau donne un jeu de 16 mm, le dessin 1 mm") and "1 flèche(s) hors boucle" in r
+    assert "ne correspond pas au dessin" in node(f"return l.avertissementSomme({t}, 1.5, 0.06, 0);")
+    assert node(f"return l.avertissementSomme({t}, null, 0.06, 0);") == ""  # plan non étalonné : pas de jeu dessiné
+    # cote non parallèle : seule sa projection compte (40 mm à 60° = 20 mm)
+    assert node("return l.avertissementSomme([{sens: '+', cote: 40, angle: 60}, {sens: '-', cote: 19}], 1, 0.06, 0);") == ""

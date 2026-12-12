@@ -516,3 +516,39 @@ def test_page_avertit_jeu_vertical_et_etalonnage_court(fenetre):
     page._majOutils()
     assert not page.avertPlan.isHidden()
     assert "chaîne verticale ?" in page.avertPlan.text() and "9,1 %" in page.avertPlan.text()
+
+
+# ---------- lot 9 ----------
+
+def test_cote_mesuree_marquee_et_cote_oblique_le_long_de_l_axe(qtbot):
+    vue = _vierge(qtbot, echelle=0.25)
+    _clic(vue, 100, 300)
+    _clic(vue, 400, 220)  # flèche oblique, cotes parallèles : la valeur est la projection (75 mm)
+    QTest.keyClick(vue, Qt.Key.Key_Escape)
+    m = vue.modele
+    assert m.maillons[0]["cote"] == 75.0 and m.estMesuree(m.fleches[0])
+    item = _zone(vue, "cote")
+    assert item.texte == "≈ 75"
+    assert item.pos().y() < 220  # ligne de cote horizontale, posée au-dessus du point le plus haut
+    vue.setOutil("selection")
+    item = _zone(vue, "cote")
+    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(80.0, True)):
+        _dclic(vue, item.pos().x(), item.pos().y())
+    assert m.maillons[0]["cote"] == 80.0 and _zone(vue, "cote").texte == "80"  # saisie : plus de « ≈ »
+    _relu(vue)
+
+
+def test_page_avertit_tableau_et_dessin_en_desaccord(fenetre):
+    page = _page_libre(fenetre)
+    m = page.modele
+    a, b, c, d = m.creerPoint(100, 300), m.creerPoint(500, 300), m.creerPoint(504, 300), m.creerPoint(100, 100)
+    m.etalonner([100, 600], [500, 600], 40.0)
+    m.poserJeu(b["id"], c["id"])
+    m.finirMaillon(a["id"], b["id"])
+    m.finirMaillon(a["id"], c["id"])
+    page._majOutils()  # le tableau de la page a déjà une ligne sans flèche : elle compte, le dessin non
+    assert "le dessin 0,4 mm" in page.avertPlan.text() and "maillon sans flèche" in page.avertPlan.text()
+    m.finirMaillon(a["id"], d["id"])  # A -> D, hors boucle mais au tableau
+    m.deplacerPoint(d["id"], 250, 300)
+    page._majOutils()
+    assert "le dessin 0,4 mm" in page.avertPlan.text() and "1 flèche(s) hors boucle" in page.avertPlan.text()

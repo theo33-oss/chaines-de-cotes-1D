@@ -78,8 +78,10 @@ _PLAN = {"axe": (("h", "v"), False), "echelle": ("nombre", True), "etalon": ("li
 _PLAN_IMAGE = {"nom": ("texte", False), "largeur": ("entier", False), "hauteur": ("entier", False),
                "empreinte": ("texte", False)}  # fmt: skip
 _PLAN_POINT = {"id": ("texte", False), "nom": ("texte", True), "x": ("nombre", False), "y": ("nombre", False)}
+# mesuree (facultatif) : la cote de la ligne a été mesurée sur le dessin, et non saisie.
 _PLAN_FLECHE = {"de": ("texte", False), "vers": ("texte", False), "lien": ("entier", True),
-                "coteEcrite": ("nombre", True), "liaison": ("booleen", True), "theorique": ("nombre", True)}  # fmt: skip
+                "coteEcrite": ("nombre", True), "liaison": ("booleen", True), "theorique": ("nombre", True),
+                "mesuree": ("booleen", True)}  # fmt: skip
 _PLAN_JEU = {"de": ("texte", False), "vers": ("texte", False)}
 
 

@@ -170,6 +170,7 @@
     let edition = null; // cote en cours de saisie sur le plan : { f, input }
     let derniereTapeCote = null; // dernier appui sur une valeur de cote (double clic ou double appui)
     const vuCote = new WeakMap(); // flèche -> texte de la cote de sa ligne à la dernière mise d'aplomb (détecte une saisie dans le tableau)
+    const vuSensAngle = new WeakMap(); // flèche -> { sens, angle } de sa ligne à la dernière mise d'aplomb (sens ou angle retapé : signalé)
 
     // ----- accès au plan et au tableau -----
 
@@ -248,8 +249,8 @@
         const tient = libre && !vide && m.longueurMm !== null && Math.abs(m.longueurMm - f.coteEcrite) <= tolCote();
         if (libre && !tient) {
           if (nombre(l.cote) !== m.cote) champs.cote = String(m.cote);
-          f.coteEcrite = m.cote;
-        } else if (!libre) f.coteEcrite = null; // cote retapée à la main : le dessin ne l'écrase plus
+          f.coteEcrite = m.cote; f.mesuree = true; // cote mesurée sur le dessin
+        } else if (!libre) { f.coteEcrite = null; f.mesuree = false; } // cote retapée à la main : le dessin ne l'écrase plus
       }
       if (Object.keys(champs).length) etude.ecrireLigne(f.lien, champs);
       return m;
@@ -272,7 +273,7 @@
       const l = ligneDe(f);
       if (l) f.memoire = { nom: l.nom, cote: l.cote, coteEcrite: f.coteEcrite, loi: l.loi, es: l.es, ei: l.ei, iso: l.iso }; // pour la retrouver
       if (aLigne(f)) etude.supprimerLignes([f.lien]);
-      f.lien = null; f.liaison = true; f.liaisonAuto = auto; f.coteEcrite = null;
+      f.lien = null; f.liaison = true; f.liaisonAuto = auto; f.coteEcrite = null; f.mesuree = false;
       lireTableau();
     }
     function cesserLiaison(f, m) {
@@ -286,6 +287,7 @@
       for (const cle of ["loi", "es", "ei", "iso"]) if (mem[cle] !== undefined && mem[cle] !== "" && mem[cle] !== null) autres[cle] = mem[cle];
       if (Object.keys(autres).length) etude.ecrireLigne(f.lien, autres);
       f.coteEcrite = gardee || m.cote === null ? null : m.cote;
+      f.mesuree = f.coteEcrite !== null;
       f.liaison = false; f.liaisonAuto = undefined; f.memoire = null;
       lireTableau();
       return true;
@@ -303,8 +305,14 @@
       noterCotes();
     }
     function noterCotes() {
-      for (const f of etat.fleches) { const l = aLigne(f) ? ligneDe(f) : null; if (l) vuCote.set(f, texte(l.cote)); else vuCote.delete(f); }
+      for (const f of etat.fleches) {
+        const l = aLigne(f) ? ligneDe(f) : null;
+        if (l) { vuCote.set(f, texte(l.cote)); vuSensAngle.set(f, { sens: l.sens, angle: angleNombre(l.angle) }); } else { vuCote.delete(f); vuSensAngle.delete(f); }
+      }
     }
+    function angleNombre(x) { const v = nombre(x); return typeof v === "number" && fini(v) ? v : 0; }
+    // La cote affichée vient de la mesure du dessin (et non d'une saisie) : elle s'écrit « ≈ ».
+    function estMesuree(f) { const l = aLigne(f) ? ligneDe(f) : null; return !!(l && f.mesuree && fini(f.coteEcrite) && nombre(l.cote) === f.coteEcrite); }
 
     function nomMaillonDefaut() {
       const pris = new Set(cache.lignes.map((l) => texte(l.nom)));
@@ -356,7 +364,7 @@
         try {
           f.lien = etude.creerLigne({ nom: nomMaillonDefaut(), sens: m.sens, cote: m.cote !== null ? String(m.cote) : "", angle: texteAngle(m) });
         } catch (err) { etude.message("Maillon non créé : " + (err && err.message ? err.message : "erreur"), "erreur"); return null; }
-        f.coteEcrite = m.cote;
+        f.coteEcrite = m.cote; f.mesuree = m.cote !== null;
         etat.fleches.push(f);
       }
       lireTableau();
@@ -624,7 +632,7 @@
     // Valeur écrite sur la cote d'un maillon : texte de la ligne du tableau, sinon cote calculée par l'échelle, sinon « ? ».
     function valeurCote(f) {
       const l = ligneDe(f), saisie = l ? texte(l.cote) : "";
-      if (saisie) return { affiche: fr(saisie).slice(0, 14), editable: saisie, saisie: true };
+      if (saisie) { const mesuree = estMesuree(f); return { affiche: (mesuree ? "≈ " : "") + fr(saisie).slice(0, 14), editable: saisie, saisie: true, mesuree }; }
       const m = pointPar(f.de) && pointPar(f.vers) ? calculer(f) : null;
       return m && m.cote !== null ? { affiche: fr(m.cote), editable: String(m.cote), saisie: false } : { affiche: "?", editable: "", saisie: false };
     }
@@ -633,7 +641,9 @@
       const a = pointPar(f.de), b = pointPar(f.vers);
       if (!a || !b) return null;
       const larg = Math.max(34, affiche.length * 7.2 + 12) * k, haut = 18 * k;
-      const g = C.geometrieCote([a.x, a.y], [b.x, b.y], DECALAGE_COTE * k, { ecart: 3 * k, depassement: 5 * k, boite: [larg, haut], espace: 2 * k });
+      const opts = { ecart: 3 * k, depassement: 5 * k, boite: [larg, haut], espace: 2 * k };
+      // cotes parallèles : la ligne de cote suit l'axe et porte la projection ; sinon elle suit la flèche et porte sa longueur
+      const g = etat.parallele !== false ? C.geometrieCoteAxe([a.x, a.y], [b.x, b.y], axeU(), DECALAGE_COTE * k, opts) : C.geometrieCote([a.x, a.y], [b.x, b.y], DECALAGE_COTE * k, opts);
       return g ? { ...g, larg, haut } : null;
     }
     const tactile = () => typeof matchMedia === "function" && matchMedia("(any-pointer: coarse)").matches;
@@ -644,9 +654,9 @@
       if (!geo) return null;
       const lt = ligneTexte(f);
       const g = s("g", {
-        class: "libre-cote" + (hors ? " libre-hors" : "") + (sel ? " libre-select" : "") + (val.saisie ? "" : " libre-cote-calculee"),
+        class: "libre-cote" + (hors ? " libre-hors" : "") + (sel ? " libre-select" : "") + (val.saisie ? "" : " libre-cote-calculee") + (val.mesuree ? " libre-cote-mesuree" : ""),
         "data-k": exp ? null : "c:" + i, tabindex: exp ? null : "0", role: exp ? null : "button",
-        "aria-label": exp ? null : `Cote ${lt.nom} ${val.affiche === "?" ? "à saisir" : val.affiche + " mm"}, Entrée pour modifier`,
+        "aria-label": exp ? null : `Cote ${lt.nom} ${val.affiche === "?" ? "à saisir" : fr(val.editable) + " mm" + (val.mesuree ? ", mesurée sur le plan" : "")}, Entrée pour modifier`,
       });
       const [x1, y1, x2, y2] = geo.ligne, [ux, uy] = geo.u, sw = 1.25 * k;
       for (const r of geo.rappels) g.append(s("line", { class: "libre-cote-trait", x1: r[0], y1: r[1], x2: r[2], y2: r[3], "stroke-width": sw }));
@@ -864,6 +874,20 @@
       const t = a && b ? C.avertissementJeu(etat.axe, [a.x, a.y], [b.x, b.y]) : "";
       return t && t.endsWith("?") ? t + " Voir le choix de l'axe." : t;
     }
+    // Jeu dessiné en mm, projeté sur l'axe (null : plan non étalonné, jeu absent ou perpendiculaire à l'axe).
+    function jeuDessine(u) {
+      const a = etat.jeu && pointPar(etat.jeu.de), b = etat.jeu && pointPar(etat.jeu.vers);
+      if (!a || !b || !etat.echelle) return null;
+      const m = C.maillonDeFleche([a.x, a.y], [b.x, b.y], etat.echelle, u || axeU(), { parallele: true, arrondi: null });
+      return m.compte ? (m.sens === "+" ? 1 : -1) * m.longueurMm : null;
+    }
+    // Boucle fermée dont le tableau ne donne pas le jeu dessiné (flèches hors boucle, cote retapée...) ; '' sinon.
+    function avertSomme(bc) {
+      if (!(bc && bc.ferme)) return "";
+      const hors = bc.horsBoucle.filter((i) => etat.fleches[i] && !etat.fleches[i].liaison).length;
+      const termes = cache.lignes.map((l) => ({ sens: l.sens, cote: nombre(l.cote), angle: angleNombre(l.angle) }));
+      return C.avertissementSomme(termes, jeuDessine(), tolCote(), hors);
+    }
     function avertEtalon() {
       const q = etat.etalon;
       return etat.echelle && q ? C.avertissementEtalonnage([q[0], q[1]], [q[2], q[3]]) : "";
@@ -890,6 +914,8 @@
       }
       const jeuDouteux = avertJeu();
       if (jeuDouteux) { e.className = "libre-etat message avertissement"; e.textContent += " " + jeuDouteux; }
+      const somme = avertSomme(bc);
+      if (somme) { e.className = "libre-etat message avertissement"; e.textContent += " " + somme; }
       const court = avertEtalon();
       ui.echelle.textContent = etat.echelle
         ? `Échelle : 1 px = ${fr(Number(etat.echelle.toPrecision(4)))} mm. Les cotes se calculent d'après le dessin.${court ? " " + court : ""}`
@@ -1506,6 +1532,25 @@
       return { nouveau };
     }
 
+    // L'arrivée de f va en `nouveau` et emporte, de la même translation, les points qui en dépendent (pointsEntraines).
+    // { positions: Map id -> [x, y], boucle } ou { raison } si un point entraîné sortirait du plan.
+    function entrainer(f, nouveau) {
+      const b = pointPar(f.vers), dx = nouveau[0] - b.x, dy = nouveau[1] - b.y;
+      const e = C.pointsEntraines(etat.fleches, etat.fleches.indexOf(f));
+      const { L, H } = dimensions(), positions = new Map();
+      for (const id of e.ids) {
+        const p = pointPar(id);
+        if (!p) continue;
+        const q = id === f.vers ? [nouveau[0], nouveau[1]] : [r2(p.x + dx), r2(p.y + dy)];
+        if (q[0] < 0 || q[0] > L || q[1] < 0 || q[1] > H) return { raison: `le point ${nomPoint(id)}, entraîné, sortirait du plan : le dessin n'est pas déplacé` };
+        positions.set(id, q);
+      }
+      return { positions, boucle: e.boucle };
+    }
+    function poser(positions) { for (const [id, q] of positions) { const p = pointPar(id); p.x = q[0]; p.y = q[1]; } }
+    const texteEntraines = (r) => (r.positions && r.positions.size > 1 ? ` avec ${r.positions.size - 1} point(s) qui en dépendent`
+      : r.boucle ? " (une boucle de flèches relie ses deux bouts : la flèche voisine absorbe le changement)" : "");
+
     const empreinteLigne = (g) => { const l = !g.liaison && aLigne(g) ? ligneDe(g) : null; return l ? [g.liaison, texte(l.cote), texte(l.sens), texte(l.angle)].join("|") : "liaison:" + !!g.liaison; };
 
     // Cote pilotante : la ligne du tableau reçoit n (mm) et le point d'arrivée de la flèche est déplacé pour qu'elle mesure n, dans la même direction
@@ -1519,19 +1564,21 @@
       const m0 = etat.echelle ? calculer(f) : null;
       const dejaBon = !!(m0 && m0.longueurMm !== null && Math.abs(m0.longueurMm - n) <= tolCote());
       if (!depuisTableau && dejaBon && nombre(l.cote) === n) { statut(nom + " : inchangée."); return { deplace: false, autres: 0 }; }
-      const viser = dejaBon ? null : viserCote(f, n);
-      const deplace = !!(viser && viser.nouveau);
+      let viser = dejaBon ? null : viserCote(f, n);
+      if (viser && viser.nouveau) viser = entrainer(f, viser.nouveau); // les points qui dépendent de l'arrivée suivent : le jeu bouge
+      const deplace = !!(viser && viser.positions);
       const avant = new Map(etat.fleches.map((g) => [g, empreinteLigne(g)]));
       if (!depuisTableau) etude.ecrireLigne(f.lien, { cote: String(n) });
-      if (deplace) { b.x = viser.nouveau[0]; b.y = viser.nouveau[1]; }
+      if (deplace) poser(viser.positions);
       f.coteEcrite = deplace || dejaBon ? n : null; // saisie telle quelle (sans arrondi) ; si le dessin ne suit pas, la cote reste « tapée à la main »
+      f.mesuree = false; // cote saisie
       recalculerTout();
       let autres = 0;
       for (const [g, cle] of avant) if (g !== f && empreinteLigne(g) !== cle) autres++;
       selection = { type: "fleche", f }; multi = [];
       dessiner(); majOrphelins(); majFiche();
       memoriser();
-      statut(deplace ? `${nom}, point ${nomPoint(f.vers)} déplacé.${autres ? ` ${autres} autre(s) maillon(s) modifié(s).` : ""}`
+      statut(deplace ? `${nom}, point ${nomPoint(f.vers)} déplacé${texteEntraines(viser)}.${autres ? ` ${autres} autre(s) maillon(s) modifié(s).` : ""}`
         : dejaBon ? `${nom}.` : `${nom} ${depuisTableau ? "dans le tableau" : "écrite dans le tableau"} ; ${viser.raison}.`);
       return { deplace, autres };
     }
@@ -1555,21 +1602,32 @@
       if (!q) { statut("Angle non modifié : flèche de longueur nulle."); return null; }
       const { L, H } = dimensions(), nouveau = [r2(q[0]), r2(q[1])];
       if (nouveau[0] < 0 || nouveau[0] > L || nouveau[1] < 0 || nouveau[1] > H) { statut(nom + " : le point sortirait du plan, rien n'est modifié."); return null; }
+      const ent = entrainer(f, nouveau);
+      if (ent.raison) { statut(`${nom} : ${ent.raison}.`); return null; }
       const avant = new Map(etat.fleches.map((g) => [g, empreinteLigne(g)]));
-      b.x = nouveau[0]; b.y = nouveau[1];
+      poser(ent.positions);
       recalculerTout();
       let autres = 0;
       for (const [g, cle] of avant) if (g !== f && empreinteLigne(g) !== cle) autres++;
       selection = { type: "fleche", f }; multi = [];
       dessiner(); majOrphelins(); majFiche();
       memoriser();
-      statut(`${nom}, point ${nomPoint(f.vers)} déplacé.${autres ? ` ${autres} autre(s) maillon(s) modifié(s).` : ""}`);
+      statut(`${nom}, point ${nomPoint(f.vers)} déplacé${texteEntraines(ent)}.${autres ? ` ${autres} autre(s) maillon(s) modifié(s).` : ""}`);
       return { autres };
     }
 
     // Une cote retapée dans le tableau (plan étalonné) redessine la flèche ; une seule tentative par saisie, jamais pendant un geste de dessin.
     function synchroniserTableau() {
-      if (!etat.echelle || geste) return;
+      if (geste) return;
+      const remis = []; // sens ou angle retapé sur une ligne dessinée : le dessin les remet d'aplomb (recalculerTout), on le dit
+      for (const f of etat.fleches) {
+        const vu = vuSensAngle.get(f), l = aLigne(f) ? ligneDe(f) : null;
+        if (!vu || !l) continue;
+        const angle = angleNombre(l.angle);
+        if (l.sens !== vu.sens || (angle !== vu.angle && angle !== 0)) { remis.push(`« ${ligneTexte(f).nom} »`); vuSensAngle.set(f, { sens: l.sens, angle }); }
+      }
+      if (remis.length) statut(`Le sens et l'angle d'un maillon dessiné suivent sa flèche : ${remis.join(", ")} remis d'aplomb. Pour les changer, déplacez les points sur le plan (l'angle : double-clic sur sa cote d'angle).`);
+      if (!etat.echelle) return;
       for (const f of [...etat.fleches]) {
         if (!aLigne(f) || !pointPar(f.de) || !pointPar(f.vers) || !vuCote.has(f)) continue;
         const t = texte(ligneDe(f).cote);
@@ -1872,7 +1930,7 @@
         etalon: etat.etalon ? [...etat.etalon] : null,
         image: etat.image ? { ...etat.image } : null,
         points: etat.points.map((p) => ({ id: p.id, nom: p.nom, x: p.x, y: p.y })),
-        fleches: etat.fleches.map((f) => ({ de: f.de, vers: f.vers, lien: !f.liaison && f.lien !== null && f.lien !== undefined && rang.has(f.lien) ? rang.get(f.lien) : null, coteEcrite: fini(f.coteEcrite) ? f.coteEcrite : null, ...(f.liaison ? { liaison: true } : {}), ...(fini(f.theorique) ? { theorique: f.theorique } : {}) })),
+        fleches: etat.fleches.map((f) => ({ de: f.de, vers: f.vers, lien: !f.liaison && f.lien !== null && f.lien !== undefined && rang.has(f.lien) ? rang.get(f.lien) : null, coteEcrite: fini(f.coteEcrite) ? f.coteEcrite : null, ...(f.liaison ? { liaison: true } : {}), ...(fini(f.theorique) ? { theorique: f.theorique } : {}), ...(!f.liaison && f.mesuree && fini(f.coteEcrite) ? { mesuree: true } : {}) })),
         jeu: etat.jeu ? { de: etat.jeu.de, vers: etat.jeu.vers } : null,
         ...(etat.parallele === false ? { parallele: false } : {}), // absent = vrai
         ...(etat.arrondi !== 0.1 ? { arrondi: etat.arrondi } : {}), // absent = 0,1 mm ; null = aucun arrondi
@@ -1911,7 +1969,7 @@
         const liaison = f.liaison === true;
         const lien = liaison ? null : idDe(f.lien);
         if (lien !== null) { if (liees.has(lien)) continue; liees.add(lien); }
-        res.fleches.push({ de: f.de, vers: f.vers, lien, coteEcrite: fini(f.coteEcrite) ? f.coteEcrite : null, liaison, theorique: fini(f.theorique) ? f.theorique : null });
+        res.fleches.push({ de: f.de, vers: f.vers, lien, coteEcrite: fini(f.coteEcrite) ? f.coteEcrite : null, liaison, theorique: fini(f.theorique) ? f.theorique : null, mesuree: !liaison && f.mesuree === true });
       }
       res.parallele = p.parallele !== false;
       if (p.arrondi === null || p.arrondi === 0) res.arrondi = null;

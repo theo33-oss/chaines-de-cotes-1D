@@ -140,6 +140,22 @@ def _cas():
     c += [("aimanter", [[200, 103], [0, 100], proches, {}]), ("aimanter", [[200, 148], [100, 100], [{"id": "P1", "x": 190, "y": 5}], {"pas15": True}]),
           ("aimanter", [[101, 60], [100, 200], [{"id": "P1", "x": 30, "y": 62}], {}]), ("aimanter", [[301, 107], [100, 100], PTS, {"axe": [1, 0], "desactive": True}]),
           ("aimanter", [[105, 104], [0, 0], PTS, {"desactive": True, "zoom": 2}])]
+    # lot 9 : cote parallèle à l'axe, points entraînés, jeu du tableau contre jeu dessiné
+    oc = {"ecart": 3, "depassement": 5, "boite": [40, 18], "espace": 2}
+    c += [("geometrieCoteAxe", [[100, 200], [300, 120], [1, 0], 24, oc]), ("geometrieCoteAxe", [[300, 120], [100, 200], [-1, 0], -24, oc]),
+          ("geometrieCoteAxe", [[50, 50], [90, 250], [0, 1], 20, oc]), ("geometrieCoteAxe", [[50, 250], [10, 50], [0, -1], 20]),
+          ("geometrieCoteAxe", [[100, 200], [300, 200], [1, 0], 24, oc]), ("geometrieCoteAxe", [[0, 0], [100, 60], [1, 1], 10, {}]),
+          ("geometrieCoteAxe", [[5, 5], [5, 80], [1, 0], 10]), ("geometrieCoteAxe", [[0, 0], [100, 0], "x", None]),
+          ("geometrieCoteAxe", [None, [100, 0], [1, 0], 10])]
+    fe = [{"de": "P1", "vers": "P2"}, {"de": "P2", "vers": "P3"}, {"de": "P4", "vers": "P3"}, {"de": "P4", "vers": "P5"}, {"de": "P6", "vers": "P6"}]
+    c += [("pointsEntraines", [fe, i]) for i in range(-1, 6)]
+    c += [("pointsEntraines", [fe + [{"de": "P5", "vers": "P2"}], 1]), ("pointsEntraines", [None, 0])]
+    termes = [{"sens": "+", "cote": 40}, {"sens": "-", "cote": 25}, {"sens": "-", "cote": 14, "angle": 0}]
+    c += [("avertissementSomme", [termes, 1, 0.06, 0]), ("avertissementSomme", [termes + [{"sens": "+", "cote": 15}], 1, 0.06, 1]),
+          ("avertissementSomme", [termes, 1.2, 0.06, 0]), ("avertissementSomme", [termes, "@NaN", 0.06, 0]), ("avertissementSomme", [termes, None, 0.06, 0]),
+          ("avertissementSomme", [[{"sens": "+", "cote": 40 / 0.866025, "angle": 30}, {"sens": "-", "cote": 39}], 1, 0.06, 0]),
+          ("avertissementSomme", [[{"sens": "+", "cote": 0}, {"sens": "-", "cote": "", "angle": 5}], 3, 0.06, 0]),
+          ("avertissementSomme", [[{"sens": "-", "cote": 12.3456}], 1.25, None, 2.7])]
     c += [("avertissementJeu", [a, [0, 0], p]) for a in ("h", "v") for p in ([100, 0], [0, -100], [86.6, -50], [50, -86.6], [-3, 100], [0, 0])]
     c += [("avertissementJeu", ["h", None, [1, 1]])]
     c += [("avertissementEtalonnage", [[0, 0], [d, 0]]) for d in (5, 10, 11, 37.4, 100, 199.7, 200, 640)]

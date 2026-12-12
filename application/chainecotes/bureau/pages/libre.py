@@ -233,15 +233,18 @@ class PageLibre(Page):
             avant = copy.deepcopy(self.modele.probleme["maillons"])
             if not self.modele.synchroniserTableau():
                 self.modele.recalculerTout(False)
+            if self.modele.remarque:  # sens ou angle retapé sur une ligne dessinée : remis d'aplomb, on le dit
+                self.aide.setText(self.modele.remarque)
             if self.modele.probleme["maillons"] != avant:  # le dessin a réécrit des cases : le tableau est rebâti hors de son propre rappel
                 QTimer.singleShot(0, self.droite.rafraichir)
         self._synchroniser()
+        self._majOutils()
 
     def _majOutils(self) -> None:
         self.boutons[self.vue.outil].setChecked(True)
         self.banniere.setVisible(self.vue.proposeEtalon and self.modele is not None and not self.modele.echelle)
         m = self.modele
-        texte = "\n".join(t for t in (m.avertissementJeu(), m.avertissementEtalonnage()) if t) if m else ""
+        texte = "\n".join(t for t in (m.avertissementJeu(), m.avertissementSomme(), m.avertissementEtalonnage()) if t) if m else ""
         self.avertPlan.setText(texte)
         fond, encre = widgets.COULEURS_MESSAGE["avertissement"]
         self.avertPlan.setStyleSheet(f"background:{fond};color:{encre};padding:8px;border-radius:5px;")

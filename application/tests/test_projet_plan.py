@@ -196,6 +196,17 @@ def test_cote_theorique_conservee_et_controlee():
             projet_io.importerProjet(_texte(_plan(fleches=[{"de": "a", "vers": "b", "lien": None, "liaison": True, "theorique": mauvaise}])))
 
 
+def test_drapeau_mesuree_facultatif():
+    """Lot 9 : « mesuree » (cote mesurée sur le dessin) est relu ; absent, l'ancien fichier se relit inchangé ; mal typé, refusé."""
+    fl = [{"de": "a", "vers": "b", "lien": 1, "coteEcrite": 9.5, "mesuree": True}, {"de": "b", "vers": "a", "lien": None, "coteEcrite": None}]
+    plan = _plan(fleches=fl)
+    assert projet_io.importerProjet(_texte(plan))["probleme"]["plan"] == plan
+    assert all("mesuree" not in f for f in projet_io.importerProjet(_texte(PLAN))["probleme"]["plan"]["fleches"])
+    for mauvaise in ("oui", 1, []):
+        with pytest.raises(ErreurChaine):
+            projet_io.importerProjet(_texte(_plan(fleches=[{"de": "a", "vers": "b", "lien": None, "mesuree": mauvaise}])))
+
+
 @pytest.mark.parametrize("valeur", ["NaN", "Infinity"])
 def test_nouvelles_cles_non_finies_refusees(valeur):
     plan = _plan(arrondi=0.5, fleches=[{"de": "a", "vers": "b", "lien": None, "liaison": True, "theorique": 7.25}])

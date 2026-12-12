@@ -50,6 +50,8 @@ class ModeleLibre:
         self._vierge = {"axe": "h", "points": [], "fleches": []}  # plan non encore écrit dans l'étude
         self._interne: dict[int, tuple[dict, dict]] = {}  # id(flèche) -> (flèche, {"liaisonAuto", "memoire"})
         self._vu: dict[int, float | None] = {}  # id(flèche) -> cote du tableau à la dernière mise d'aplomb
+        self._vuSA: dict[int, tuple] = {}  # id(flèche) -> (sens, angle) du tableau à la dernière mise d'aplomb
+        self.remarque = ""  # compte rendu de la dernière synchronisation du tableau (sens ou angle remis d'aplomb)
         self.ligneADessiner: int | None = None  # rang de la ligne à laquelle la prochaine flèche sera rattachée
 
     # ----- accès au plan et au tableau -----
@@ -252,8 +254,10 @@ class ModeleLibre:
                 if ligne.get("cote") != m["cote"]:
                     ligne["cote"] = float(m["cote"])
                 f["coteEcrite"] = m["cote"]
+                f["mesuree"] = True  # cote mesurée sur le dessin
             elif not libre:
                 f["coteEcrite"] = None  # cote retapée à la main : le dessin ne l'écrase plus
+                f.pop("mesuree", None)
         return m
 
     def majLiaisons(self, u=None) -> bool:
@@ -285,6 +289,7 @@ class ModeleLibre:
         f["lien"] = None
         f["liaison"] = True
         f["coteEcrite"] = None
+        f.pop("mesuree", None)
         i["liaisonAuto"] = auto
 
     def cesserLiaison(self, f: dict, m: dict) -> bool:
@@ -299,6 +304,7 @@ class ModeleLibre:
         self.maillons.append(ligne)
         f["lien"] = len(self.maillons) - 1
         f["coteEcrite"] = None if gardee or m["cote"] is None else m["cote"]
+        self._marquerMesuree(f, f["coteEcrite"] is not None)
         f["liaison"] = False
         i["liaisonAuto"] = None
         i["memoire"] = None
@@ -318,10 +324,37 @@ class ModeleLibre:
 
     def _noterCotes(self) -> None:
         self._vu = {id(f): (self.ligneDe(f) or {}).get("cote") if self.aLigne(f) else None for f in self.fleches}
+        self._vuSA = {id(f): (self.ligneDe(f).get("sens"), self.ligneDe(f).get("angle") or 0) for f in self.fleches if self.aLigne(f)}
+
+    @staticmethod
+    def _marquerMesuree(f: dict, oui: bool) -> None:
+        """Drapeau « mesuree » du fichier : la cote de la ligne a été mesurée sur le dessin (absent : saisie)."""
+        if oui:
+            f["mesuree"] = True
+        else:
+            f.pop("mesuree", None)
+
+    def estMesuree(self, f: dict) -> bool:
+        """La cote affichée vient de la mesure du dessin (et non d'une saisie) : on l'écrit « ≈ »."""
+        ligne = self.ligneDe(f) if self.aLigne(f) else None
+        return bool(ligne and f.get("mesuree") and f.get("coteEcrite") is not None and ligne.get("cote") == f["coteEcrite"])
 
     def synchroniserTableau(self) -> list[dict]:
-        """Une cote retapée dans le tableau (plan étalonné) redessine la flèche. Sortie : flèches modifiées."""
+        """Une cote retapée dans le tableau (plan étalonné) redessine la flèche. Sortie : flèches modifiées.
+
+        Un sens ou un angle retapé sur une ligne dessinée ne pilote pas le dessin : il sera remis d'aplomb, ce que dit `remarque`."""
         modifiees = []
+        remis = []
+        for f in self.fleches:
+            if self.aLigne(f) and id(f) in self._vuSA:
+                ligne = self.ligneDe(f)
+                sens0, angle0 = self._vuSA[id(f)]
+                angle = ligne.get("angle") or 0
+                if ligne.get("sens") != sens0 or (angle != angle0 and angle != 0):
+                    remis.append(ligne.get("nom") or f"M{f['lien'] + 1}")
+                    self._vuSA[id(f)] = (ligne.get("sens"), angle)
+        self.remarque = (f"Le sens et l'angle d'un maillon dessiné suivent sa flèche : {', '.join(f'« {n} »' for n in remis)} remis "
+                         "d'aplomb. Pour les changer, déplacez les points sur le plan (l'angle : double-clic sur sa cote d'angle).") if remis else ""
         if not self.echelle:
             return modifiees
         for f in list(self.fleches):
@@ -384,6 +417,7 @@ class ModeleLibre:
             self.maillons.append(self._ligneNeuve(self.nomMaillonDefaut(), m["sens"], m["cote"], m["angle"]))
             f["lien"] = len(self.maillons) - 1
             f["coteEcrite"] = m["cote"]
+            self._marquerMesuree(f, m["cote"] is not None)
         plan["fleches"].append(f)
         return f, m
 
@@ -402,6 +436,7 @@ class ModeleLibre:
         for f in liste:
             self._interne.pop(id(f), None)
             self._vu.pop(id(f), None)
+            self._vuSA.pop(id(f), None)
         if rangs:
             self.retirerMaillons(rangs)
 
@@ -448,6 +483,7 @@ class ModeleLibre:
         plan["etalon"] = None
         self._interne.clear()
         self._vu.clear()
+        self._vuSA.clear()
         self.recalculerTout()
 
     def poserJeu(self, deId: str, versId: str) -> None:
@@ -529,6 +565,26 @@ class ModeleLibre:
         b = self.pointPar(j["vers"]) if j else None
         return C.avertissementJeu(self.plan["axe"], [a["x"], a["y"]], [b["x"], b["y"]]) if a and b else ""
 
+    def jeuDessine(self, u=None):
+        """Jeu dessiné en mm, projeté sur l'axe (None : plan non étalonné, jeu absent ou perpendiculaire à l'axe)."""
+        j = self.jeu
+        a = self.pointPar(j["de"]) if j else None
+        b = self.pointPar(j["vers"]) if j else None
+        if not (a and b and self.echelle):
+            return None
+        m = C.maillonDeFleche([a["x"], a["y"]], [b["x"], b["y"]], self.echelle, u or self.axeU(), {"parallele": True, "arrondi": None})
+        return (1 if m["sens"] == "+" else -1) * m["longueurMm"] if m["compte"] else None
+
+    def avertissementSomme(self) -> str:
+        """Boucle fermée dont le tableau ne donne pas le jeu dessiné (flèches hors boucle, cote retapée...) ; '' sinon."""
+        u = self.axeU()
+        bc = self.boucleCourante(u)
+        if not (bc and bc["ferme"]):
+            return ""
+        hors = sum(1 for i in bc["horsBoucle"] if i < len(self.fleches) and not self.fleches[i].get("liaison"))
+        termes = [{"sens": x.get("sens"), "cote": x.get("cote"), "angle": x.get("angle") or 0} for x in self.maillons]
+        return C.avertissementSomme(termes, self.jeuDessine(u), self.tolCote(), hors)
+
     def avertissementEtalonnage(self) -> str:
         """Étalonnage fait sur moins de 200 px ('' sinon)."""
         q = self.plan.get("etalon")
@@ -564,6 +620,31 @@ class ModeleLibre:
             return {"raison": "la flèche deviendrait perpendiculaire à l'axe (liaison) : le dessin n'est pas déplacé"}
         return {"nouveau": nouveau}
 
+    def _entrainer(self, f: dict, nouveau) -> dict:
+        """L'arrivée de f va en `nouveau` et emporte, de la même translation, les points qui en dépendent (pointsEntraines).
+
+        Sortie : {"positions": {id: [x, y]}, "boucle"} ou {"raison"} si un point entraîné sortirait du plan."""
+        b = self.pointPar(f["vers"])
+        dx, dy = nouveau[0] - b["x"], nouveau[1] - b["y"]
+        i = next(k for k, g in enumerate(self.fleches) if g is f)
+        e = C.pointsEntraines(self.fleches, i)
+        L, H = self.dimensions()
+        positions = {}
+        for ident in e["ids"]:
+            p = self.pointPar(ident)
+            if p is None:
+                continue
+            q = list(nouveau) if ident == f["vers"] else [_r2(p["x"] + dx), _r2(p["y"] + dy)]
+            if q[0] < 0 or q[0] > L or q[1] < 0 or q[1] > H:
+                return {"raison": f"le point {self.nomPoint(ident)}, entraîné, sortirait du plan : le dessin n'est pas déplacé"}
+            positions[ident] = q
+        return {"positions": positions, "boucle": e["boucle"]}
+
+    def _poser(self, positions: dict) -> None:
+        for ident, q in positions.items():
+            p = self.pointPar(ident)
+            p["x"], p["y"] = q
+
     def _empreinte(self, g: dict):
         ligne = self.ligneDe(g) if not g.get("liaison") else None
         return (g.get("liaison"), ligne.get("cote"), ligne.get("sens"), ligne.get("angle") or 0) if ligne else ("liaison", bool(g.get("liaison")))
@@ -580,17 +661,21 @@ class ModeleLibre:
         if not depuisTableau and dejaBon and ligne.get("cote") == n:
             return {"deplace": False, "autres": 0, "raison": "inchangée"}
         viser = {} if dejaBon else self.viserCote(f, n)
-        deplace = bool(viser.get("nouveau"))
+        if viser.get("nouveau"):
+            viser = self._entrainer(f, viser["nouveau"])  # les points qui dépendent de l'arrivée suivent : le jeu bouge
+        deplace = bool(viser.get("positions"))
         avant = [(g, self._empreinte(g)) for g in self.fleches]
         self._ecrire()
         if not depuisTableau:
             ligne["cote"] = float(n)
         if deplace:
-            b["x"], b["y"] = viser["nouveau"]
+            self._poser(viser["positions"])
         f["coteEcrite"] = n if (deplace or dejaBon) else None  # si le dessin ne suit pas, la cote reste « tapée à la main »
+        f.pop("mesuree", None)  # cote saisie
         self.recalculerTout()
         autres = sum(1 for g, cle in avant if g is not f and self._empreinte(g) != cle)
-        return {"deplace": deplace, "autres": autres, "raison": viser.get("raison", "")}
+        return {"deplace": deplace, "autres": autres, "raison": viser.get("raison", ""),
+                "entraines": len(viser["positions"]) - 1 if deplace else 0, "boucle": bool(viser.get("boucle"))}
 
     def appliquerAngle(self, f: dict, n: float) -> dict | None:
         """Angle saisi : la flèche pivote autour de son départ en gardant sa longueur. None si rien n'est modifié."""
@@ -606,8 +691,12 @@ class ModeleLibre:
         nouveau = [_r2(q[0]), _r2(q[1])]
         if nouveau[0] < 0 or nouveau[0] > L or nouveau[1] < 0 or nouveau[1] > H:
             return None
+        ent = self._entrainer(f, nouveau)
+        if "raison" in ent:
+            return None
         avant = [(g, self._empreinte(g)) for g in self.fleches]
         self._ecrire()
-        b["x"], b["y"] = nouveau
+        self._poser(ent["positions"])
         self.recalculerTout()
-        return {"autres": sum(1 for g, cle in avant if g is not f and self._empreinte(g) != cle)}
+        return {"autres": sum(1 for g, cle in avant if g is not f and self._empreinte(g) != cle),
+                "entraines": len(ent["positions"]) - 1, "boucle": ent["boucle"]}

@@ -1291,6 +1291,7 @@ button.libre-danger { border-color: var(--err-texte); color: var(--err-texte); }
 .libre-cote-fond { fill: var(--figure-fond); fill-opacity: .85; stroke: var(--bord); cursor: pointer; }
 .libre-cote-valeur { fill: var(--encre); font-family: inherit; font-variant-numeric: tabular-nums; pointer-events: none; }
 .libre-cote-calculee .libre-cote-valeur { fill: var(--discret); font-style: italic; }
+.libre-cote-mesuree .libre-cote-valeur { font-style: italic; } /* mesurée sur le plan (« ≈ ») et non saisie */
 .libre-cote-prise { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; }
 .libre-angle-trait { stroke: var(--discret); fill: none; pointer-events: none; }
 .libre-angle-fond { fill: var(--figure-fond); fill-opacity: .85; stroke: var(--bord); cursor: pointer; }

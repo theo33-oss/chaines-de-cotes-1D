@@ -66,6 +66,13 @@ def _nombre(x) -> str:
     return f"{x:g}".replace(".", ",")
 
 
+def _entraines(r: dict) -> str:
+    """Compte rendu des points emportés avec l'arrivée d'une flèche (cote ou angle piloté)."""
+    if r.get("entraines"):
+        return f" avec {r['entraines']} point(s) qui en dépendent"
+    return " (une boucle de flèches relie ses deux bouts : la flèche voisine absorbe le changement)" if r.get("boucle") else ""
+
+
 class _Etiquette(QGraphicsItem):
     """Texte de taille constante à l'écran, centré sur (position de scène + décalage en pixels écran), sur un fond léger."""
 
@@ -349,10 +356,14 @@ class VuePlan(QGraphicsView):
             ligne = m.ligneDe(f)
             valeur = ligne.get("cote") if ligne is not None and not (ligne.get("cote") in (None, 0)) else r.get("cote")
             texte = _nombre(valeur) if C.fini(valeur) else None
+            if texte and m.estMesuree(f):
+                texte = "≈ " + texte  # cote mesurée sur le dessin, pas saisie
             boite = None
             if texte:
                 boite = [(police.horizontalAdvance(texte) + 6) / z, (police.height() + 2) / z]
-            g = C.geometrieCote(a, b, 26 / z, {"ecart": 3 / z, "depassement": 5 / z, "boite": boite, "espace": 3 / z})
+            options = {"ecart": 3 / z, "depassement": 5 / z, "boite": boite, "espace": 3 / z}
+            # cotes parallèles : la ligne de cote suit l'axe et porte la projection ; sinon elle suit la flèche et porte sa longueur
+            g = C.geometrieCoteAxe(a, b, axe, 26 / z, options) if m.parallele else C.geometrieCote(a, b, 26 / z, options)
             if g is None:
                 continue
             plume = self._plume(c["cote"], 1.2)
@@ -896,7 +907,7 @@ class VuePlan(QGraphicsView):
             if r is None:
                 self.statut.emit(f"Angle « {nom} » non modifié (inchangé, flèche nulle ou point hors du plan).")
                 return False
-            self._modifie(f"Angle « {nom} » : {_nombre(n)}°, point {self.nom(f['vers'])} déplacé."
+            self._modifie(f"Angle « {nom} » : {_nombre(n)}°, point {self.nom(f['vers'])} déplacé{_entraines(r)}."
                           + (f" {r['autres']} autre(s) maillon(s) modifié(s)." if r["autres"] else ""))
             return True
         courante = ligne.get("cote") if C.fini(ligne.get("cote")) else (calc["cote"] if C.fini(calc["cote"]) else 0.0)
@@ -910,7 +921,7 @@ class VuePlan(QGraphicsView):
         if r["raison"] == "inchangée":
             self.statut.emit(f"Cote « {nom} » : {_nombre(n)} mm, inchangée.")
             return False
-        suite = f", point {self.nom(f['vers'])} déplacé" if r["deplace"] else (f" : {r['raison']}" if r["raison"] else "")
+        suite = f", point {self.nom(f['vers'])} déplacé{_entraines(r)}" if r["deplace"] else (f" : {r['raison']}" if r["raison"] else "")
         self._modifie(f"Cote « {nom} » : {_nombre(n)} mm{suite}." + (f" {r['autres']} autre(s) maillon(s) modifié(s)." if r["autres"] else ""))
         return True
 

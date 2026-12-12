@@ -259,6 +259,124 @@ def geometrieCote(p1, p2, decalage, options=None):
             "rappels": [rappel(p1), rappel(p2)], "milieu": m, "texte": texte}
 
 
+def geometrieCoteAxe(p1, p2, axe, decalage, options=None):
+    """Cote parallèle à l'axe de la chaîne (axe : y vers le haut) pour une flèche p1 -> p2 qui peut être oblique.
+
+    Traits de rappel perpendiculaires à l'axe, ligne de cote parallèle à l'axe posée au-delà du plus avancé des deux points :
+    elle porte la projection, comme la valeur écrite. Même sortie que geometrieCote (longueur : projection en pixels).
+    None si la projection est nulle ou les points invalides.
+    """
+    if not point(p1) or not point(p2):
+        return None
+    o = _dico(options)
+    u = axe if _liste(axe) and len(axe) >= 2 and fini(axe[0]) and fini(axe[1]) and math.hypot(axe[0], axe[1]) > 0 else [1, 0]
+    k = math.hypot(u[0], u[1])
+    ex = u[0] / k
+    ey = -u[1] / k  # direction de l'axe, repère image
+    t = (p2[0] - p1[0]) * ex + (p2[1] - p1[1]) * ey
+    if abs(t) < 1e-9:
+        return None
+    if t < 0:  # ligne orientée de p1 vers p2
+        ex, ey = -ex, -ey
+    nx, ny = -ey, ex  # normale ; orientée vers le haut de l'écran (à gauche si l'axe est vertical)
+    if ny > 1e-9 or (abs(ny) <= 1e-9 and nx > 0):
+        nx, ny = -nx, -ny
+    nx = propre(nx)
+    ny = propre(ny)
+    d = decalage if fini(decalage) else 0
+    sg = -1 if d < 0 else 1
+    ecart = o["ecart"] if fini(o.get("ecart")) else 0
+    depassement = o["depassement"] if fini(o.get("depassement")) else 0
+    s1 = p1[0] * nx + p1[1] * ny
+    s2 = p2[0] * nx + p2[1] * ny
+    base = max(s1, s2) if sg > 0 else min(s1, s2)
+    h1 = base - s1 + d  # distance de chaque point à la ligne de cote, le long de la normale
+    h2 = base - s2 + d
+
+    def au(p, h):
+        return [p[0] + nx * h, p[1] + ny * h]
+
+    a = au(p1, h1)
+    b = au(p2, h2)
+    m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+
+    def rappel(p, h):
+        de = au(p, sg * ecart)
+        vers = au(p, h + sg * depassement)
+        return [de[0], de[1], vers[0], vers[1]]
+
+    texte = None
+    boite = o.get("boite")
+    if _liste(boite) and len(boite) >= 2 and fini(boite[0]) and fini(boite[1]):
+        espace = o["espace"] if fini(o.get("espace")) else 2
+        decal = abs(nx) * boite[0] / 2 + abs(ny) * boite[1] / 2 + espace
+        texte = [m[0] + nx * decal, m[1] + ny * decal]
+    return {"longueur": abs(t), "u": [propre(ex), propre(ey)], "n": [nx, ny], "ligne": [a[0], a[1], b[0], b[1]],
+            "rappels": [rappel(p1, h1), rappel(p2, h2)], "milieu": m, "texte": texte}
+
+
+def pointsEntraines(fleches, indice):
+    """Points qui suivent l'arrivée de la flèche n° indice quand sa cote ou son angle change.
+
+    Ceux qu'on atteint depuis cette arrivée par les autres flèches (liaisons comprises ; le jeu n'en est pas une), dans l'ordre
+    du parcours. boucle vrai : le départ est atteint aussi (une autre suite de flèches relie les deux bouts) ; seule l'arrivée
+    bouge alors, et une flèche voisine absorbe le changement.
+    """
+    liste = list(fleches) if _liste(fleches) else []
+    f = liste[indice] if isinstance(indice, int) and 0 <= indice < len(liste) else None
+    if not f or f.get("de") == f.get("vers"):
+        return {"ids": [], "boucle": False}
+    voisins = {}
+    for i, g in enumerate(liste):
+        if i != indice and g and g.get("de") != g.get("vers"):
+            voisins.setdefault(g.get("de"), []).append(g.get("vers"))
+            voisins.setdefault(g.get("vers"), []).append(g.get("de"))
+    vus = {f["vers"]}
+    file = [f["vers"]]
+    t = 0
+    while t < len(file):
+        for v in voisins.get(file[t], []):
+            if v not in vus:
+                vus.add(v)
+                file.append(v)
+        t += 1
+    return {"ids": [f["vers"]], "boucle": True} if f["de"] in vus else {"ids": file, "boucle": False}
+
+
+def _texteMm(x):
+    v = propre(_arrondirJs(x * 1000) / 1000)
+    return (str(int(v)) if v == int(v) else repr(v)).replace(".", ",")
+
+
+def avertissementSomme(termes, jeuMm, tol, hors):
+    """Le tableau et le dessin donnent-ils le même jeu ?
+
+    termes : lignes du tableau {sens, cote (mm), angle (°)} ; les cotes vides ne comptent pas. jeuMm : jeu dessiné, projeté sur
+    l'axe ; tol : écart toléré par cote (arrondi) ; hors : flèches hors boucle qui ont une ligne. '' s'ils sont d'accord ou si
+    le jeu dessiné est inconnu (plan non étalonné).
+    """
+    if not fini(jeuMm) or not _liste(termes):
+        return ""
+    t0 = tol if fini(tol) and tol > 0 else 0
+    somme = 0
+    marge = t0
+    n = 0
+    for t in termes:
+        if not isinstance(t, dict) or not fini(t.get("cote")) or t["cote"] <= 0:
+            continue
+        a = t["angle"] * RAD if fini(t.get("angle")) else 0
+        somme += (-1 if t.get("sens") == "-" else 1) * t["cote"] * math.cos(a)
+        marge += t0 + abs(t["cote"] * math.sin(a)) * 0.05 * RAD  # angle écrit au dixième de degré
+        n += 1
+    if not n or abs(somme - jeuMm) <= marge:
+        return ""
+    h = math.floor(hors) if fini(hors) and hors > 0 else 0
+    return (f"Le tableau donne un jeu de {_texteMm(somme)} mm, le dessin {_texteMm(jeuMm)} mm : "
+            + (f"{h} flèche(s) hors boucle comptent dans le tableau ; supprimez-les, ou retirez-les du tableau, "
+               "si elles ne font pas partie de la chaîne." if h else
+               "une cote ou une ligne du tableau ne correspond pas au dessin (cote retapée, maillon sans flèche ?)."))
+
+
 # ---------- cote d'angle (arc entre l'axe de la chaîne et la flèche) ----------
 
 def directionAngle(dep, fin, axe):

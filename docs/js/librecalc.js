@@ -162,6 +162,75 @@
     return { longueur, u: [ux, uy], n: [nx, ny], ligne: [a[0], a[1], b[0], b[1]], rappels: [rappel(p1), rappel(p2)], milieu: m, texte };
   }
 
+  // Cote parallèle à l'axe de la chaîne (axe : y vers le haut) pour une flèche p1 → p2 qui peut être oblique : traits de rappel perpendiculaires
+  // à l'axe, ligne de cote parallèle à l'axe posée au-delà du plus avancé des deux points. Elle porte donc la projection, comme la valeur écrite.
+  // Même sortie que geometrieCote (longueur : projection en pixels). null si la projection est nulle ou les points invalides.
+  function geometrieCoteAxe(p1, p2, axe, decalage, options) {
+    if (!point(p1) || !point(p2)) return null;
+    const o = options || {};
+    const u = Array.isArray(axe) && fini(axe[0]) && fini(axe[1]) && Math.hypot(axe[0], axe[1]) > 0 ? axe : [1, 0];
+    const k = Math.hypot(u[0], u[1]);
+    let ex = u[0] / k, ey = -u[1] / k; // direction de l'axe, repère image
+    const t = (p2[0] - p1[0]) * ex + (p2[1] - p1[1]) * ey;
+    if (Math.abs(t) < 1e-9) return null;
+    if (t < 0) { ex = -ex; ey = -ey; } // ligne orientée de p1 vers p2
+    let nx = -ey, ny = ex; // normale ; orientée vers le haut de l'écran (à gauche si l'axe est vertical)
+    if (ny > 1e-9 || (Math.abs(ny) <= 1e-9 && nx > 0)) { nx = -nx; ny = -ny; }
+    nx = propre(nx); ny = propre(ny);
+    const d = fini(decalage) ? decalage : 0, sg = d < 0 ? -1 : 1;
+    const ecart = fini(o.ecart) ? o.ecart : 0, depassement = fini(o.depassement) ? o.depassement : 0;
+    const s1 = p1[0] * nx + p1[1] * ny, s2 = p2[0] * nx + p2[1] * ny;
+    const base = sg > 0 ? Math.max(s1, s2) : Math.min(s1, s2);
+    const h1 = base - s1 + d, h2 = base - s2 + d; // distance de chaque point à la ligne de cote, le long de la normale
+    const au = (p, h) => [p[0] + nx * h, p[1] + ny * h];
+    const a = au(p1, h1), b = au(p2, h2), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const rappel = (p, h) => { const de = au(p, sg * ecart), vers = au(p, h + sg * depassement); return [de[0], de[1], vers[0], vers[1]]; };
+    let texte = null;
+    if (Array.isArray(o.boite) && fini(o.boite[0]) && fini(o.boite[1])) {
+      const espace = fini(o.espace) ? o.espace : 2;
+      const decal = Math.abs(nx) * o.boite[0] / 2 + Math.abs(ny) * o.boite[1] / 2 + espace;
+      texte = [m[0] + nx * decal, m[1] + ny * decal];
+    }
+    return { longueur: Math.abs(t), u: [propre(ex), propre(ey)], n: [nx, ny], ligne: [a[0], a[1], b[0], b[1]], rappels: [rappel(p1, h1), rappel(p2, h2)], milieu: m, texte };
+  }
+
+  // Points qui suivent l'arrivée de la flèche n° indice quand sa cote ou son angle change : ceux qu'on atteint depuis cette arrivée par les
+  // autres flèches (liaisons comprises ; le jeu n'en est pas une), dans l'ordre du parcours. boucle vrai : le départ est atteint aussi (une autre
+  // suite de flèches relie les deux bouts) ; seule l'arrivée bouge alors, et une flèche voisine absorbe le changement.
+  function pointsEntraines(fleches, indice) {
+    const liste = Array.isArray(fleches) ? fleches : [];
+    const f = liste[indice];
+    if (!f || f.de === f.vers) return { ids: [], boucle: false };
+    const voisins = new Map();
+    const lier = (a, b) => { if (!voisins.has(a)) voisins.set(a, []); voisins.get(a).push(b); };
+    liste.forEach((g, i) => { if (i !== indice && g && g.de !== g.vers) { lier(g.de, g.vers); lier(g.vers, g.de); } });
+    const vus = new Set([f.vers]), file = [f.vers];
+    for (let t = 0; t < file.length; t++) for (const v of voisins.get(file[t]) || []) if (!vus.has(v)) { vus.add(v); file.push(v); }
+    return vus.has(f.de) ? { ids: [f.vers], boucle: true } : { ids: file, boucle: false };
+  }
+
+  // Le tableau et le dessin donnent-ils le même jeu ? termes : lignes du tableau { sens, cote (mm), angle (°) } ; les cotes vides ne comptent
+  // pas. jeuMm : jeu dessiné, projeté sur l'axe ; tol : écart toléré par cote (arrondi) ; hors : flèches hors boucle qui ont une ligne.
+  // '' s'ils sont d'accord ou si le jeu dessiné est inconnu (plan non étalonné).
+  const texteMm = (x) => String(propre(Math.round(x * 1000) / 1000)).replace(".", ",");
+  function avertissementSomme(termes, jeuMm, tol, hors) {
+    if (!fini(jeuMm) || !Array.isArray(termes)) return "";
+    const t0 = fini(tol) && tol > 0 ? tol : 0;
+    let somme = 0, marge = t0, n = 0;
+    for (const t of termes) {
+      if (!t || !fini(t.cote) || t.cote <= 0) continue;
+      const a = fini(t.angle) ? t.angle * RAD : 0;
+      somme += (t.sens === "-" ? -1 : 1) * t.cote * Math.cos(a);
+      marge += t0 + Math.abs(t.cote * Math.sin(a)) * 0.05 * RAD; // angle écrit au dixième de degré
+      n++;
+    }
+    if (!n || Math.abs(somme - jeuMm) <= marge) return "";
+    const h = fini(hors) && hors > 0 ? Math.floor(hors) : 0;
+    return `Le tableau donne un jeu de ${texteMm(somme)} mm, le dessin ${texteMm(jeuMm)} mm : `
+      + (h ? `${h} flèche(s) hors boucle comptent dans le tableau ; supprimez-les, ou retirez-les du tableau, si elles ne font pas partie de la chaîne.`
+        : "une cote ou une ligne du tableau ne correspond pas au dessin (cote retapée, maillon sans flèche ?).");
+  }
+
   // ---------- cote d'angle (arc entre l'axe de la chaîne et la flèche) ----------
 
   // Direction de la flèche dep → fin par rapport à l'axe u : longueur en pixels, sens (+1 / -1) et angle ramené dans ]−90 ; 90[ (même convention que maillonDeFleche).
@@ -404,7 +473,7 @@
     return { points: (Array.isArray(points) ? points : []).filter((p) => !(p && ids.has(p.id))), jeu: jeuRetire ? null : (jeu || null), retirees };
   }
 
-  const api = { retirerElements, coteEtiquette, etalonner, avertissementEtalonnage, avertissementJeu, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
+  const api = { retirerElements, coteEtiquette, etalonner, avertissementEtalonnage, avertissementJeu, orienterAxe, maillonDeFleche, maillonDeFlecheParallele, pointPourCote, geometrieCote, geometrieCoteAxe, pointsEntraines, avertissementSomme, pointApresAngle, geometrieAngle, arrondirCote, clesAPurger, sensEffectif, aimanter, boucle, nomSuivant, idSuivant };
   if (typeof App !== "undefined") App.libreCalc = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

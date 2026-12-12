@@ -14,7 +14,7 @@ from chainecotes.services import librecalc as C
 
 MODELES = Path(__file__).resolve().parents[2] / "docs" / "js" / "libremodeles.js"
 CLES_PLAN = {"axe", "echelle", "etalon", "image", "points", "fleches", "jeu", "parallele", "arrondi"}
-CLES_FLECHE = {"de", "vers", "lien", "coteEcrite", "liaison", "theorique"}
+CLES_FLECHE = {"de", "vers", "lien", "coteEcrite", "liaison", "theorique", "mesuree"}
 
 
 def _probleme():
@@ -245,11 +245,104 @@ def test_appliquer_cote_deplace_le_point_d_arrivee():
     assert r["deplace"] is True
     assert mod.pointPar("P4")["x"] == pytest.approx(350.0)
     assert mod.ligneDe(f)["cote"] == 20.0 and f["coteEcrite"] == 20.0
-    assert r["autres"] == 1  # la flèche suivante part de P4 : sa cote a changé
-    assert mod.maillons[2]["cote"] == 19.0
+    # lot 9 : la flèche suivante part de P4, son arrivée P5 suit (même translation) ; sa cote ne change pas, le jeu oui
+    assert r["autres"] == 0 and r["entraines"] == 1
+    assert mod.pointPar("P5")["x"] == pytest.approx(490.0) and mod.maillons[2]["cote"] == 14.0
+    assert mod.jeuDessine() == pytest.approx(6.0) and mod.avertissementSomme() == ""
     _verifier(mod)
     # même valeur : rien ne bouge
     assert mod.appliquerCote(f, 20.0)["deplace"] is False
+
+
+# ---------- lot 9 : jeu du tableau et jeu dessiné, cote pilotante, cote mesurée, sens et angle ----------
+
+def test_fleche_hors_boucle_avertit_tableau_et_dessin_en_desaccord():
+    """Preuve : une flèche de 15 mm hors boucle compte dans le tableau, qui donne 16 mm pour un jeu dessiné de 1 mm."""
+    mod = _chaine()
+    assert mod.jeuDessine() == pytest.approx(1.0) and mod.avertissementSomme() == ""
+    mod.creerPoint(300, 200)
+    mod.finirMaillon("P1", "P7")
+    bc = mod.boucleCourante()
+    assert bc["ferme"] is True and bc["horsBoucle"] == [5]
+    assert sum(m["cote"] * (1 if m["sens"] == "+" else -1) for m in mod.maillons) == pytest.approx(16.0)
+    t = mod.avertissementSomme()
+    assert "jeu de 16 mm, le dessin 1 mm" in t and "1 flèche(s) hors boucle" in t
+    mod.retirerDuTableau(mod.fleches[5])  # la flèche hors boucle devient une liaison : plus d'écart
+    assert mod.avertissementSomme() == ""
+    # une cote retapée que le dessin ne peut pas suivre (le point sortirait du plan) : tableau et dessin divergent
+    mod.maillons[2]["cote"] = 1000.0
+    mod.synchroniserTableau()
+    mod.recalculerTout()
+    assert "ne correspond pas au dessin" in mod.avertissementSomme()
+
+
+def test_changer_une_cote_deplace_ce_qui_en_depend_et_le_jeu():
+    """Preuve : 40/25/14 devenait 40/30/9 (le voisin absorbait) ; désormais 40/30/14 et le jeu passe de 1 à 4 mm (sens inversé)."""
+    mod = _chaine()
+    r = mod.appliquerCote(mod.fleches[1], 30.0)
+    assert r["deplace"] is True and r["entraines"] == 1
+    assert sorted(m["cote"] for m in mod.maillons) == [14.0, 30.0, 40.0]
+    assert abs(mod.jeuDessine()) == pytest.approx(4.0) and mod.avertissementSomme() == ""
+    _verifier(mod)
+    # premier maillon : P2, puis P6 (liaison) suivent ; P3, P4, P5 restent
+    mod = _chaine()
+    avant = {p["id"]: (p["x"], p["y"]) for p in mod.points}
+    r = mod.appliquerCote(mod.fleches[0], 41.0)
+    assert r["entraines"] == 1 and mod.pointPar("P6")["x"] == pytest.approx(560.0)
+    assert all((mod.pointPar(i)["x"], mod.pointPar(i)["y"]) == avant[i] for i in ("P1", "P3", "P4", "P5"))
+    assert mod.jeuDessine() == pytest.approx(2.0) and [m["cote"] for m in mod.maillons] == [41.0, 25.0, 14.0]
+
+
+def test_cote_pilotante_dans_une_boucle_de_fleches_et_point_hors_plan():
+    mod = _chaine()
+    mod.finirMaillon("P5", "P2")  # P5 -> P2 ferme une boucle de flèches autour de P3 -> P4
+    r = mod.appliquerCote(mod.fleches[1], 20.0)
+    assert r["deplace"] is True and r["boucle"] is True and r["entraines"] == 0
+    assert mod.pointPar("P5")["x"] == 540  # seul P4 bouge : la flèche voisine absorbe
+    # un point entraîné sortirait du plan (1000 px de large) : rien ne bouge, la cote reste tapée à la main
+    mod = _chaine()
+    r = mod.appliquerCote(mod.fleches[1], 80.0)  # P4 irait à 950 px, P5 (entraîné) à 1090 px
+    assert r["deplace"] is False and "le point E, entraîné, sortirait du plan" in r["raison"]
+    assert mod.pointPar("P4")["x"] == 400 and mod.maillons[1]["cote"] == 80.0
+
+
+def test_drapeau_mesuree():
+    mod = _chaine()
+    f = mod.fleches[1]
+    assert f.get("mesuree") is True and mod.estMesuree(f)
+    mod.appliquerCote(f, 20.0)  # saisie : plus mesurée
+    assert "mesuree" not in f and not mod.estMesuree(f)
+    mod.deplacerPoint("P4", 300, 400)  # le dessin réécrit la cote : de nouveau mesurée
+    assert mod.maillons[1]["cote"] == 15.0 and mod.estMesuree(f)
+    mod.maillons[1]["cote"] = 16.0  # retapée dans le tableau, sans échelle pour suivre
+    mod.probleme["plan"]["echelle"] = None
+    mod.recalculerTout()
+    assert not mod.estMesuree(f)
+    _verifier(mod)
+
+
+def test_sens_et_angle_retapes_sont_signales():
+    mod = _chaine()
+    mod.maillons[1]["sens"] = "+"  # retapé dans le tableau
+    mod.maillons[2]["angle"] = 12.0
+    mod.synchroniserTableau()
+    assert "« Maillon 2 », « Maillon 3 » remis d'aplomb" in mod.remarque
+    mod.recalculerTout()
+    assert mod.maillons[1]["sens"] == "-" and "angle" not in mod.maillons[2]
+    mod.synchroniserTableau()
+    assert mod.remarque == ""
+    mod.maillons[2]["angle"] = 0  # angle remis à zéro (colonne masquée) : pas de remarque
+    mod.synchroniserTableau()
+    assert mod.remarque == ""
+
+
+def test_appliquer_angle_entraine_la_suite():
+    mod = _chaine()
+    mod.definirParallele(False)
+    r = mod.appliquerAngle(mod.fleches[1], 10)
+    p4, p5 = mod.pointPar("P4"), mod.pointPar("P5")
+    assert r["entraines"] == 1 and p5["y"] == pytest.approx(p4["y"]) and p5["x"] - p4["x"] == pytest.approx(140.0)
+    assert mod.maillons[2]["cote"] == 14.0
 
 
 def test_appliquer_cote_sans_echelle_ne_deplace_rien():
