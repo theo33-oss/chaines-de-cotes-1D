@@ -116,7 +116,7 @@ def normaliserMaillon(m: dict, ligne: int, reglages: dict) -> dict:
     geometrie (identifiant de core.geometrie.TYPES si le maillon représente une tolérance géométrique)),
     ligne (numéro affiché dans les messages), reglages (dict tref, modeT, tservice).
     Sortie : dict nom, sens, theta (°, 0 ou 180 plus l'angle), facteur, angle (°), cote, iso, es, ei (mm), loi,
-    materiau, alpha (1/K), tservice (°C, effective),
+    materiau, alpha (1/K), alphaSaisi (bool : α saisi à la main), tservice (°C, effective),
     derive (µm / 1000 pièces), horsDomaine (bool), motif (texte),
     avertissement (texte : écart connu MATLAB / ISO 286, vide sinon).
     Erreur : ErreurChaine avec un message en français désignant le maillon.
@@ -214,6 +214,7 @@ def normaliserMaillon(m: dict, ligne: int, reglages: dict) -> dict:
         "loi": loi,
         "materiau": materiau,
         "alpha": alpha,
+        "alphaSaisi": not estVide(m.get("alpha")),
         "tservice": tserv,
         "derive": derive,
         "horsDomaine": bool(hors),
@@ -751,14 +752,14 @@ def jeuSelonTemperature(res: dict, temperatures) -> dict:
     """Jeu nominal, mini et maxi pour une température uniforme balayée (port de graph_jeu_temperature).
 
     Entrées : res (sortie de solveurChaine), temperatures (°C). L'α de chaque maillon lié à un matériau est
-    recalculé à chaque température (courbes du classeur) ; sinon l'α du calcul est gardé.
+    recalculé à chaque température (courbes du classeur) ; un α saisi ou sans matériau est gardé.
     Sortie : dict T, nom, min, max (listes, mm).
     """
     Tb = np.asarray(temperatures, dtype=float)
     tref = res["Tref"]
     AL = np.tile(res["alpha"][:, None], (1, len(Tb)))
     for i, m in enumerate(res["maillons"]):
-        if m["materiau"] and m["materiau"] != PERSONNALISE:
+        if m["materiau"] and m["materiau"] != PERSONNALISE and not m["alphaSaisi"]:
             a = alphaMateriau(m["materiau"], Tb, tref)["alpha"]
             if not np.any(np.isnan(a)):
                 AL[i, :] = a

@@ -21,6 +21,18 @@ from chainecotes.core.numerique import pchip
 
 PERSONNALISE = "Personnalise"
 T_REFERENCE_TABLES = 20.0  # °C : origine des courbes et des α moyens du classeur
+# T max d'emploi en continu (°C, ordres de grandeur des fiches fabricants) des polymères que le classeur ne borne pas
+TMAX_POLYMERES = {
+    "PE-UHMW": 80.0,
+    "Polypropylène PP": 100.0,
+    "POM-C (acétal)": 100.0,
+    "PVDF": 150.0,
+    "Polyamide PA6": 100.0,
+    "PMMA": 80.0,
+    "PVC rigide": 60.0,
+    "PET-C": 100.0,
+    "Polycarbonate PC": 120.0,
+}
 
 
 def _pchip(x: np.ndarray, y: np.ndarray, t):
@@ -103,7 +115,7 @@ def listeMateriaux() -> tuple:
                 "facteur": facteur,
                 "courbe": np.column_stack([P[:, 0], P[:, 1] * facteur]) if len(P) else P,
                 "tmin": nan if a.get("tmin") is None else a["tmin"],
-                "tmax": nan if a.get("tmax") is None else a["tmax"],
+                "tmax": TMAX_POLYMERES.get(m["nom"], nan) if a.get("tmax") is None else a["tmax"],
                 "zmin": nan if a.get("zmin") is None else a["zmin"],
                 "zmax": nan if a.get("zmax") is None else a["zmax"],
                 "motif": a.get("motif", ""),
@@ -204,7 +216,7 @@ def alphaMateriau(nom: str, T, Tref: float = 20.0) -> dict:
         if len(C):
             if C[0, 0] < 20 and t < C[0, 0]:
                 r.append(f"extrapolé sous {fr(C[0, 0], 'g')} °C")
-            if C[-1, 0] > 20 and t > C[-1, 0]:
+            if t > C[-1, 0] + 1e-6:  # courbe froide (fin à 20 °C) : au-delà, α constant du tableau
                 r.append(f"extrapolé au-dessus de {fr(C[-1, 0], 'g')} °C")
         else:
             b = _bornesPlage(m["plage"])
@@ -220,6 +232,23 @@ def alphaMateriau(nom: str, T, Tref: float = 20.0) -> dict:
             motif += " : " + m["motif"]
     return {"alpha": float(a[0]) if scalaire else a, "horsDomaine": bool(hors[0]) if scalaire else hors,
             "motif": motif}  # fmt: skip
+
+
+def noteCourbeGenerique(nom: str) -> str:
+    """Note à afficher quand la courbe non recalée suivie par le calcul s'écarte de plus de 5 % du α du tableau.
+
+    Entrée : nom du matériau. Sortie : texte, vide si le calcul suit le tableau (à 5 % près, 20-100 °C).
+    """
+    m = _materiau(nom)
+    if m is None or not m["courbeNom"] or m["recale"]:
+        return ""
+    a100 = alphaMateriau(nom, 100.0, 20.0)["alpha"]
+    if not abs(a100 / m["alpha"] - 1) > 0.05:
+        return ""
+    return (
+        f"{nom} : le calcul suit la courbe générique {m['courbeNom']}, α moyen 20-100 °C = "
+        f"{fr(a100 * 1e6, '.2f')} × 10⁻⁶/K (tableau : {fr(m['alpha'] * 1e6, '.2f')})."
+    )
 
 
 def _bornesPlage(plage: str):

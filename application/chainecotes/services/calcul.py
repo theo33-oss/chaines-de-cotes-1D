@@ -14,6 +14,7 @@ from chainecotes.core.chaine import (
     verdicts,
 )
 from chainecotes.core.errors import ErreurChaine
+from chainecotes.core.materiaux import noteCourbeGenerique
 from chainecotes.core.montecarlo import GRAINE_DEFAUT, N_DEFAUT, simulerMonteCarlo
 from chainecotes.core.nombres import fr
 
@@ -26,6 +27,11 @@ def _avertissements(res: dict) -> list[str]:
             textes.append(f"{m['nom']} : {m['avertissement']}")
         if m["horsDomaine"]:
             textes.append(f"{m['nom']} ({m['materiau']}, {fr(m['tservice'], 'g')} °C) : hors domaine, {m['motif']}.")
+    # une note par matériau dont la courbe sert au calcul (dilatation, sans α saisi) et contredit le tableau
+    lies = dict.fromkeys(
+        m["materiau"] for m in res["maillons"] if not m["alphaSaisi"] and m["tservice"] != res["Tref"]
+    )
+    textes += [t for t in map(noteCourbeGenerique, lies) if t]
     autres = sorted({m["loi"] for m in res["maillons"]} - {"normale"})
     if autres:
         texte = (
