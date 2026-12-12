@@ -55,7 +55,7 @@ def test_facteur_invalide():
 
 
 def test_angle_droit_signale():
-    codes = {c["code"] for c in controlerProbleme(_probleme(angle=90.0))}
+    codes = {c["code"] for c in controlerProbleme(_probleme(angle=89.99999999999))}
     assert "coefficientNul" in codes
     assert "coefficientLibre" in {c["code"] for c in controlerProbleme(_probleme(facteur=2.0))}
     assert not {"coefficientNul", "coefficientLibre"} & {c["code"] for c in controlerProbleme(_probleme())}

@@ -19,6 +19,7 @@ valeur par défaut qui redonne exactement MATLAB :
 """
 
 import math
+from collections.abc import Mapping
 
 import numpy as np
 from chainecotes.core.numerique import erfc, fftconvolve
@@ -35,6 +36,7 @@ SENS = ("+", "-")
 MODES_T = ("uniforme", "par_cote")
 _ID = "Chaine:Saisie:"
 ZERO_ABSOLU_C = -273.15  # °C : constante physique, aucune température ne peut lui être inférieure
+BORNE_SAISIE = 1e6  # valeur absolue maximale d'un nombre saisi : au-delà, les sommes et les σ n'ont plus de sens
 
 
 def _recu(v) -> str:
@@ -50,6 +52,8 @@ def _nombre(v, quoi: str, ligne: int) -> float:
         raise ErreurChaine(_ID + "nombre", f"Maillon {ligne} : {quoi} doit être un nombre ({_recu(v)}).") from None
     if not math.isfinite(x):
         raise ErreurChaine(_ID + "nombre", f"Maillon {ligne} : {quoi} doit être un nombre fini.")
+    if abs(x) > BORNE_SAISIE:
+        raise ErreurChaine(_ID + "nombre", f"Maillon {ligne} : {quoi} ne doit pas dépasser 1 000 000 en valeur absolue.")
     return x
 
 
@@ -61,7 +65,16 @@ def _reel(v, quoi: str) -> float:
         raise ErreurChaine(_ID + "nombre", f"{quoi} doit être un nombre ({_recu(v)}).") from None
     if not math.isfinite(x):
         raise ErreurChaine(_ID + "nombre", f"{quoi} doit être un nombre fini.")
+    if abs(x) > BORNE_SAISIE:
+        raise ErreurChaine(_ID + "nombre", f"{quoi} ne doit pas dépasser 1 000 000 en valeur absolue.")
     return x
+
+
+def _bloc(v, quoi: str) -> dict:
+    """Copie d'un bloc de la saisie (vide si absent), sinon ErreurChaine s'il n'est pas un dictionnaire."""
+    if v is not None and not isinstance(v, Mapping):
+        raise ErreurChaine(_ID + "bloc", f"{quoi} : doit être un dictionnaire.")
+    return dict(v or {})
 
 
 def estVide(v) -> bool:
@@ -121,6 +134,7 @@ def normaliserMaillon(m: dict, ligne: int, reglages: dict) -> dict:
     avertissement (texte : écart connu MATLAB / ISO 286, vide sinon).
     Erreur : ErreurChaine avec un message en français désignant le maillon.
     """
+    m = _bloc(m, f"Maillon {ligne}")
     nom = str(m.get("nom") or f"Maillon {ligne}").strip()
     sens = str(m.get("sens", "+")).strip().replace("−", "-")
     if sens not in SENS:
@@ -163,6 +177,11 @@ def normaliserMaillon(m: dict, ligne: int, reglages: dict) -> dict:
     if not facteur > 0:
         raise ErreurChaine(_ID + "facteur", f"Maillon {ligne} ({nom}) : le facteur doit être strictement positif.")
     angle = 0.0 if estVide(m.get("angle")) else _nombre(m["angle"], "l'angle", ligne)
+    if abs(angle) >= 90:
+        raise ErreurChaine(
+            _ID + "angle",
+            f"Maillon {ligne} ({nom}) : l'angle doit être strictement entre −90° et 90° (inverser le sens au besoin).",
+        )
     geometrie = "" if estVide(m.get("geometrie")) else str(m["geometrie"]).strip()
     if geometrie and geometrie not in TYPES_GEOMETRIE:
         raise ErreurChaine(
@@ -233,7 +252,7 @@ def normaliserReglages(reglages: dict | None) -> dict:
     Sortie : dict kSigma, tref, modeT, tservice, decentrage, tolGenerale. Erreur ErreurChaine si une valeur est invalide
     (dont une température sous le zéro absolu, −273,15 °C).
     """
-    r = dict(reglages or {})
+    r = _bloc(reglages, "Réglages")
     k = _reel(3 if r.get("kSigma") is None else r["kSigma"], "Le procédé garanti k")
     if not k > 0:
         raise ErreurChaine(_ID + "kSigma", "Le procédé garanti k doit être strictement positif.")
@@ -263,7 +282,7 @@ def normaliserCondition(condition: dict | None) -> dict:
     Sortie : dict nom, jmin (mm, -inf si absent), jmax (mm, +inf si absent).
     Erreur : ErreurChaine si jmin > jmax.
     """
-    c = dict(condition or {})
+    c = _bloc(condition, "Cote condition")
     jmin = -math.inf if c.get("jmin") is None else _reel(c["jmin"], "Jmin de la cote condition")
     jmax = math.inf if c.get("jmax") is None else _reel(c["jmax"], "Jmax de la cote condition")
     if jmin > jmax:
@@ -298,9 +317,12 @@ def preparerProbleme(probleme: dict) -> dict:
     Sortie : dict condition, reglages, maillons (normalisés).
     Erreur : ErreurChaine au premier défaut trouvé (dont la chaîne non fermée).
     """
+    probleme = _bloc(probleme, "Problème")
     reglages = normaliserReglages(probleme.get("reglages"))
     condition = normaliserCondition(probleme.get("condition"))
-    brut = list(probleme.get("maillons") or [])
+    brut = probleme.get("maillons") or []
+    if not isinstance(brut, (list, tuple)):
+        raise ErreurChaine(_ID + "bloc", "Les maillons doivent former une liste.")
     maillons = [normaliserMaillon(m, i + 1, reglages) for i, m in enumerate(brut)]
     verifierFermeture(maillons)
     return {"condition": condition, "reglages": reglages, "maillons": maillons}
@@ -343,6 +365,7 @@ def solveurChaine(probleme: dict) -> dict:
     es = np.array([m["es"] for m in M])
     ei = np.array([m["ei"] for m in M])
     proj = np.array([m["facteur"] for m in M]) * np.cos(np.deg2rad([m["theta"] for m in M]))
+    proj[np.abs(proj) < 1e-12] = 0.0  # résidu flottant d'un cosinus proche de 90°
     cmoy = cote + (es + ei) / 2
     it = es - ei
     alpha = np.array([m["alpha"] for m in M])

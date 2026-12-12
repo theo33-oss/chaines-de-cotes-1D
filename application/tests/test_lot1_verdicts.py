@@ -61,7 +61,7 @@ def test_inverse_maillon_de_reglage_a_90_degres_sans_decalage_absurde():
     from chainecotes.core.inverse import repartirTolerances
 
     p = _chaine([("+", 100.0, 0.1), ("-", 40.0, 0.05), ("-", 59.0, 0.05), ("+", 5.0, 0.05)], 0.8, 1.2)
-    p["maillons"][3]["angle"] = 90.0
+    p["maillons"][3]["angle"] = 89.99999999999
     sortie = repartirTolerances(p, "egale", "pire_cas", [], 3)
     # lot 4 : la cote à 90° n'agit pas sur le jeu, elle n'absorbe rien ; le premier maillon utile la remplace
     assert sortie["maillons"][3]["decalage"] == 0.0 and sortie["absorbeurs"] == [0]

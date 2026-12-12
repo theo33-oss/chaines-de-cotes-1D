@@ -367,7 +367,7 @@ def test_modifiable_a_cote_negative_est_refuse():
 
 def test_cote_a_90_degres_est_ignoree_comme_absorbeur():
     p = _cas_serrage()
-    p["maillons"][1]["angle"] = 90.0  # coef ≈ 0 : B n'agit plus sur le jeu
+    p["maillons"][1]["angle"] = 89.99999999999  # coef nul : B n'agit plus sur le jeu
     r = repartirTolerances(p, "egale", "pire_cas", [], [0, 1], modifiables=[1])
     d = _milieu(r) - r["jeuNominal"]
     assert r["maillons"][1]["decalage"] == 0.0 and r["maillons"][1]["cote"] == r["maillons"][1]["coteAvant"]

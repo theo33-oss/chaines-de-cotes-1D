@@ -81,7 +81,7 @@ def test_pire_des_cas_verifie_les_moyennes_mesurees():
 def test_absorbeur_par_defaut_agit_sur_le_jeu():
     """A à 90° (sans effet) : B absorbe. Jeu nominal 0 − 29,6 + 10 − 10 + 0,4 = −29,2 ; B (coef −1) décalé de −29,6."""
     p = _quatre()
-    p["maillons"][0]["angle"] = 90.0
+    p["maillons"][0]["angle"] = 89.99999999999
     p["maillons"].append({"nom": "E", "sens": "+", "cote": 0.4, "es": 0.0, "ei": 0.0})
     r = repartirTolerances(p, "egale", "pire_cas")
     assert r["absorbeurs"] == [1] and r["maillons"][0]["decalage"] == 0.0
