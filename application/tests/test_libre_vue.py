@@ -15,7 +15,7 @@ import main as application  # noqa: E402
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QImage, QPainter  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QGraphicsLineItem, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QGraphicsLineItem, QLabel, QPushButton  # noqa: E402
 from chainecotes.bureau import state, widgets  # noqa: E402
 from chainecotes.bureau.libre_modele import ModeleLibre, libreDispo  # noqa: E402
 from chainecotes.bureau.vueplan import VuePlan  # noqa: E402
@@ -628,3 +628,30 @@ def test_page_montre_boucle_et_cotes_a_saisir(fenetre):
     page._majOutils()
     assert not page.etatBoucle.isHidden() and "Boucle fermée" in page.etatBoucle.text()
     assert "à saisir" in page.avertPlan.text()
+
+
+def _etude_en_attente():
+    """Étude dont un maillon est dessiné sans étalonnage (cote en attente), les autres saisis."""
+    p = copy.deepcopy(BASE)
+    for x in p["maillons"]:
+        x.update(es=0.1, ei=-0.1)
+    m = ModeleLibre(p)
+    a, b = m.creerPoint(100, 300), m.creerPoint(400, 300)
+    m.finirMaillon(a["id"], b["id"])
+    return p, p["maillons"][-1]
+
+
+@pytest.mark.parametrize("nom", ["calcul", "parcours"])
+def test_calcul_refuse_sans_cote_saisie(fenetre, nom):
+    p, ligne = _etude_en_attente()
+    state.definirProbleme(p)
+    fenetre.aller(nom)
+    page = fenetre.pages[nom][1]
+    with mock.patch("chainecotes.bureau.tache.lancer") as lancer:
+        page._calculer()
+        assert not lancer.called
+        textes = [w.text() for w in page.findChildren(QLabel)]
+        assert any("Calcul impossible" in t and ligne["nom"] in t for t in textes)
+        ligne.update(es=0.05, ei=-0.05)  # cote 0 ± t/2 voulue (défaut géométrique) : permise
+        page._calculer()
+        assert lancer.called

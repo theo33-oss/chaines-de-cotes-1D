@@ -8,6 +8,7 @@ il est masqué jusqu'au prochain calcul.
 import copy
 
 from chainecotes.bureau import editeur, etude, state, tache
+from chainecotes.bureau.libre_modele import ModeleLibre
 from chainecotes.bureau.pages.calcul import problemeAvecCartouche
 from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone
@@ -129,6 +130,12 @@ class PageParcours(Page):
 
     def _calculer(self) -> None:
         p = copy.deepcopy(state.probleme())
+        refus = ModeleLibre(p).refusCalcul()
+        if refus:
+            state.v.pop(CLE_BUNDLE, None)
+            state.v[CLE_MESSAGE] = ("erreur", f"Calcul impossible : {refus}")
+            self.corps.rafraichir()
+            return
 
         def fini(bundle: dict) -> None:
             state.v[CLE_BUNDLE] = bundle

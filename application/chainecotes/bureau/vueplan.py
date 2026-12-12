@@ -377,7 +377,9 @@ class VuePlan(QGraphicsView):
                 continue
             ligne = m.ligneDe(f)
             valeur = ligne.get("cote") if ligne is not None and not (ligne.get("cote") in (None, 0)) else r.get("cote")
-            texte = _nombre(valeur) if C.fini(valeur) and valeur != 0 else ("?" if ligne is not None else None)
+            texte = _nombre(valeur) if C.fini(valeur) and valeur != 0 else None
+            if texte is None and ligne is not None:
+                texte = "?" if m.enAttente(f) else "0"
             if texte and m.estMesuree(f):
                 texte = "≈ " + texte  # cote mesurée sur le dessin, pas saisie
             boite = None

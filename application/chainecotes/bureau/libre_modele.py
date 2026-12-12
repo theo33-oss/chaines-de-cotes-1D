@@ -179,10 +179,23 @@ class ModeleLibre:
             fin += f" {len(bc['alEnvers'])} parcourue(s) à l'envers (en tirets)."
         return "succes", "Boucle fermée : les maillons relient les deux bouts du jeu." + fin
 
+    def enAttente(self, f: dict) -> bool:
+        """Maillon dessiné qui attend sa cote (« ? » sur le plan). Une cote 0 avec une tolérance (défaut géométrique,
+        0 ± t/2) est voulue : elle n'attend rien."""
+        if not self.aLigne(f):
+            return False
+        ligne = self.ligneDe(f)
+        return _vide(ligne.get("cote")) and all(_vide(ligne.get(c)) for c in ("es", "ei")) and not ligne.get("iso")
+
     def cotesASaisir(self) -> list[str]:
-        """Noms des maillons dessinés sans cote (« ? » sur le plan) : le calcul les compterait pour 0 mm."""
-        return [self.ligneDe(f).get("nom") or f"M{f['lien'] + 1}"
-                for f in self.fleches if self.aLigne(f) and _vide(self.ligneDe(f).get("cote"))]
+        """Noms des maillons en attente de cote : le calcul est refusé tant qu'il y en a."""
+        return [self.ligneDe(f).get("nom") or f"M{f['lien'] + 1}" for f in self.fleches if self.enAttente(f)]
+
+    def refusCalcul(self) -> str:
+        """Message qui refuse le calcul et nomme les maillons sans cote ('' si aucun)."""
+        noms = self.cotesASaisir()
+        return (f"cote(s) à saisir (« ? » sur le plan) : {', '.join(noms)}. "
+                "Saisissez-les au tableau ou étalonnez le plan.") if noms else ""
 
     def apercu(self, a, b) -> dict:
         """Ce que donnerait une flèche a -> b (pixels image) : mêmes axe, arrondi et projection que la future cote."""

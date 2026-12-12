@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 from PySide6.QtWidgets import QWidget
 
 from chainecotes.bureau import editeur, etude, ia, state, tache
+from chainecotes.bureau.libre_modele import ModeleLibre
 from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.volets import VoletsEtude
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone, messageFlottant
@@ -168,9 +169,10 @@ class PageCalcul(Page):
         oublierDossiers()
         state.v.pop(CLE_ERREUR, None)
         apercu = apercuChaine(state.probleme())
-        if "erreur" in apercu:
+        erreur = apercu.get("erreur") or ModeleLibre(state.probleme()).refusCalcul()
+        if erreur:
             state.effacerResultat()
-            state.v[CLE_ERREUR] = f"Calcul impossible : {apercu['erreur']}"
+            state.v[CLE_ERREUR] = f"Calcul impossible : {erreur}"
             self.tout()
             return
         n, graine = state.v["calc.tirages"], int(state.v["calc.graine"])

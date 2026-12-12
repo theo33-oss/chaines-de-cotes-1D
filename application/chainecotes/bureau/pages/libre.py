@@ -248,9 +248,8 @@ class PageLibre(Page):
         self.boutons[self.vue.outil].setChecked(True)
         self.banniere.setVisible(self.vue.proposeEtalon and self.modele is not None and not self.modele.echelle)
         m = self.modele
-        noms = m.cotesASaisir() if m else []
-        manque = (f"Cote(s) à saisir (« ? » sur le plan) : {', '.join(noms)}. Saisissez-les ou étalonnez le plan avant de calculer : "
-                  "sinon elles comptent pour 0 mm.") if noms else ""  # fmt: skip
+        refus = m.refusCalcul() if m else ""
+        manque = f"Calcul impossible pour l'instant, {refus}" if refus else ""
         texte = "\n".join(t for t in (manque, m.avertissementJeu(), m.avertissementSomme(), m.avertissementEtalonnage()) if t) if m else ""
         self.avertPlan.setText(texte)
         fond, encre = widgets.COULEURS_MESSAGE["avertissement"]
