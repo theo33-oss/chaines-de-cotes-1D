@@ -7,6 +7,7 @@ du problème calculé : si la saisie change ensuite, il est masqué jusqu'au pro
 import copy
 
 from chainecotes.bureau import editeur, state
+from chainecotes.bureau.libre_modele import ModeleLibre
 from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import Page, Zone
 from chainecotes.core import cout as cout_mod
@@ -235,6 +236,10 @@ class PageInverse(Page):
                 "La répartition demande les deux limites de la cote condition : saisissez Jmin et Jmax "
                 "(décochez « Pas de limite maxi »)."
             )
+            self.droite.rafraichir()
+            return
+        if refus := ModeleLibre(p).refusCalcul():
+            state.v[CLE_ERREUR] = f"Calcul impossible : {refus}"
             self.droite.rafraichir()
             return
         methode = state.v["inv.methode"]

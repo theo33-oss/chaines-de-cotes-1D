@@ -116,6 +116,7 @@ PAGE_DE_FAMILLE = {"Étude": "analyser", "Mécanisme": "mecanisme", "Aides": "ex
 TITRE = "Chaînes de cotes 1D"
 FILTRE = "Étude (*.json)"
 ANNULATIONS_MAX = 50
+RECENTS_MAX = 8
 PREFERENCES = ("sombre", "contraste")  # cases de l'accueil, gardées d'une session à l'autre
 CHOIX_AFFICHAGE = ("taille", volets.CLE_DISPOSITION, volets.CLE_PART)  # taille et disposition de l'étude, gardées aussi
 
@@ -194,6 +195,9 @@ class Fenetre(QMainWindow):
         self.menu.currentRowChanged.connect(self._ouvrir)
         self._menus()
         self._majTaille()
+        self.recents: list[str] = []
+        self._dernierChemin: str | None = None
+        self.setAcceptDrops(True)
         self._annulables: list[dict] = []
         self._retablissables: list[dict] = []
         self._etude, self._vu = state.v["etude"], copy.deepcopy(state.probleme())
@@ -331,6 +335,8 @@ class Fenetre(QMainWindow):
 
         fichier = self.menuBar().addMenu("&Fichier")
         action(fichier, "&Ouvrir…", "Ctrl+O", self.ouvrir)
+        self.menuRecents = fichier.addMenu("Fichiers &récents")
+        self.menuRecents.aboutToShow.connect(self._remplirRecents)
         action(fichier, "&Enregistrer", "Ctrl+S", self.enregistrer)
         action(fichier, "Enregistrer &sous…", "Ctrl+Shift+S", self.enregistrerSous)
         fichier.addSeparator()
@@ -381,9 +387,25 @@ class Fenetre(QMainWindow):
             b.setIcon(icones.iconeMenu(PAGE_DE_FAMILLE.get(nom, "accueil"), self._couleur_icone(), 36))
         self.pile.currentWidget().afficher()
 
+    def _retenirFichier(self, chemin: str) -> None:
+        """Met le fichier de l'étude en tête des fichiers récents et retient son dossier."""
+        widgets.retenirDossier(chemin)
+        self.recents = [chemin, *(c for c in self.recents if c != chemin)][:RECENTS_MAX]
+
+    def _remplirRecents(self) -> None:
+        self.menuRecents.clear()
+        for chemin in self.recents:
+            self.menuRecents.addAction(chemin.replace("&", "&&"), lambda c=chemin: self.ouvrirChemin(c))
+        if not self.recents:
+            self.menuRecents.addAction("Aucun fichier").setEnabled(False)
+
     def _surveiller(self) -> None:
         """Suit le problème courant : pile d'annulation, titre (fichier, astérisque « modifié »)."""
         p = state.probleme()
+        if state.chemin() != self._dernierChemin:  # ouvert ou enregistré, d'où que ce soit
+            self._dernierChemin = state.chemin()
+            if self._dernierChemin:
+                self._retenirFichier(self._dernierChemin)
         if state.v["etude"] != self._etude:  # autre étude : son historique ne doit pas ramener la précédente
             self._etude, self._vu = state.v["etude"], copy.deepcopy(p)
             self._annulables.clear()
@@ -461,7 +483,10 @@ class Fenetre(QMainWindow):
         destination.append(self._vu)
         self._vu = source.pop()
         state.definirProbleme(copy.deepcopy(self._vu))
-        self.pile.currentWidget().afficher()
+        page = self.pile.currentWidget()
+        positions = widgets.positionsDefilement(page)
+        page.afficher()
+        widgets.rendreDefilement(page, positions)
         self._surveiller()
 
     def annuler(self) -> None:
@@ -490,26 +515,64 @@ class Fenetre(QMainWindow):
 
     def ouvrir(self) -> None:
         self._validerSaisie()
-        chemin, _ = QFileDialog.getOpenFileName(self, "Ouvrir une étude", "", FILTRE)
-        if not chemin:
-            return
+        chemin, _ = QFileDialog.getOpenFileName(self, "Ouvrir une étude", widgets.dossierDepart(), FILTRE)
+        if chemin:
+            self.ouvrirChemin(chemin)
+
+    def _lireEtude(self, chemin: str) -> dict | None:
+        """Étude du fichier, ou None après avoir dit pourquoi elle ne s'ouvre pas."""
         try:
-            ouvert = projet_io.importerProjet(Path(chemin).read_bytes().decode("utf-8-sig"))
+            return projet_io.importerProjet(Path(chemin).read_bytes().decode("utf-8-sig"))
         except UnicodeDecodeError:
             QMessageBox.warning(self, "Ouverture impossible", "Fichier non reconnu : ce n'est pas un texte UTF-8.")
-            return
         except (OSError, ErreurChaine) as e:
             QMessageBox.warning(self, "Ouverture impossible", str(e))
-            return
+        return None
+
+    def ouvrirChemin(self, chemin: str) -> bool:
+        """Ouvre le fichier (boîte, récents, glisser-déposer, argument). Sortie : True s'il est ouvert."""
+        self._validerSaisie()
+        if self._lireEtude(chemin) is None:
+            if not Path(chemin).exists():
+                self.recents = [c for c in self.recents if c != chemin]
+            return False
         if not self.confirmerAbandon():
-            return
+            return False
+        ouvert = self._lireEtude(chemin)  # relu : « Enregistrer » a pu réécrire ce même fichier
+        if ouvert is None:
+            return False
+        self._effacerReprise()  # modifications enregistrées ou abandonnées à l'instant
         state.definirProbleme(ouvert["probleme"])
         state.definirRevisions(ouvert["revisions"])
         state.nouvelleEtude(chemin)
         state.effacerResultat()
         calcul.oublierDossiers()
+        self._retenirFichier(chemin)
+        self._dernierChemin = chemin
         self._surveiller()
         self.aller("calcul")
+        return True
+
+    def demarrer(self, argument: str | None) -> None:
+        """Au lancement : la reprise d'abord, puis le fichier donné en argument (qui demande avant de la remplacer)."""
+        if self.fichierReprise is not None and self.fichierReprise.exists():
+            self.reprendre()
+        if argument:
+            self.ouvrirChemin(argument)
+
+    @staticmethod
+    def _etudeDeposee(evenement) -> str | None:
+        chemins = (u.toLocalFile() for u in evenement.mimeData().urls() if u.isLocalFile())
+        return next((c for c in chemins if c.lower().endswith(".json")), None)
+
+    def dragEnterEvent(self, evenement) -> None:  # noqa: N802 : nom imposé par Qt
+        if self._etudeDeposee(evenement):
+            evenement.acceptProposedAction()
+
+    def dropEvent(self, evenement) -> None:  # noqa: N802 : nom imposé par Qt
+        if chemin := self._etudeDeposee(evenement):
+            evenement.acceptProposedAction()
+            widgets.differer(lambda: self.ouvrirChemin(str(Path(chemin))))  # la source du glisser n'attend pas la question
 
     def enregistrer(self) -> bool:
         """Réécrit le fichier de l'étude, ou demande où l'écrire la première fois. Sortie : True si écrit."""
@@ -519,7 +582,7 @@ class Fenetre(QMainWindow):
     def enregistrerSous(self) -> bool:
         self._validerSaisie()
         chemin, _ = QFileDialog.getSaveFileName(
-            self, "Enregistrer l'étude", state.chemin() or "chaine_de_cotes.json", FILTRE
+            self, "Enregistrer l'étude", state.chemin() or widgets.dossierDepart("chaine_de_cotes.json"), FILTRE
         )
         return bool(chemin) and self._ecrire(chemin)
 
@@ -549,6 +612,8 @@ class Fenetre(QMainWindow):
             for cle in CHOIX_AFFICHAGE:
                 if cle in state.v:  # jamais choisi : rien à retenir
                     self.reglages.setValue(cle, state.v[cle])
+            self.reglages.setValue("recents", self.recents)
+            self.reglages.setValue(widgets.CLE_DOSSIER, state.v.get(widgets.CLE_DOSSIER, ""))
         self._effacerReprise()  # fermeture voulue (enregistrée ou abandonnée) : rien à reprendre
         evenement.accept()
 
@@ -716,6 +781,13 @@ def captures(app: QApplication, fenetre: "Fenetre", dossier: str) -> int:
     return 1 if erreurs else 0
 
 
+def fichierEnArgument(arguments: list[str]) -> str | None:
+    """Étude à ouvrir au lancement (double-clic, « ouvrir avec ») : premier argument .json, sauf pour les outils."""
+    if {"--captures", "--verifier"} & set(arguments):
+        return None
+    return next((os.path.abspath(a) for a in arguments[1:] if a.lower().endswith(".json")), None)
+
+
 def main() -> int:
     app = _application()
     sys.excepthook = _signalerErreur
@@ -726,6 +798,7 @@ def main() -> int:
     if not reglages.contains("sombre"):  # première ouverture : le thème de Windows
         state.v["sombre"] = widgets.systemeSombre()
     lireAffichage(reglages)
+    state.v[widgets.CLE_DOSSIER] = reglages.value(widgets.CLE_DOSSIER, "", type=str)
     forcer = os.environ.get("CHAINECOTES_THEME", "").lower()
     if forcer in ("clair", "sombre"):  # pour les captures d'écran : le thème choisi, sans le retenir
         state.v["sombre"] = forcer == "sombre"
@@ -737,6 +810,7 @@ def main() -> int:
     widgets.appliquerTheme(app)
     fenetre = Fenetre()
     fenetre.reglages = reglages
+    fenetre.recents = reglages.value("recents", [], type=list)
     fenetre.themeForce = forcer in ("clair", "sombre")
     fenetre.fichierReprise = procedes_atelier.cheminParDefaut().with_name("derniere_etude.json")
     if reglages.value("geometrie") is not None:
@@ -749,8 +823,7 @@ def main() -> int:
         return captures(app, fenetre, sys.argv[sys.argv.index("--captures") + 1])
     if "--verifier" in sys.argv:  # auto-vérification de l'exécutable : main.py --verifier rapport.txt
         return verifier(app, fenetre, sys.argv[sys.argv.index("--verifier") + 1])
-    if fenetre.fichierReprise.exists():
-        fenetre.reprendre()
+    fenetre.demarrer(fichierEnArgument(sys.argv))
     return app.exec()
 
 

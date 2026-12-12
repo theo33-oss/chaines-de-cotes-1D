@@ -12,7 +12,14 @@ from collections.abc import Callable
 from typing import Any
 
 from chainecotes.bureau import state
-from chainecotes.bureau.widgets import Colonne, TableauEditable, Zone
+from chainecotes.bureau.widgets import (
+    Colonne,
+    TableauEditable,
+    Zone,
+    messageFlottant,
+    positionsDefilement,
+    rendreDefilement,
+)
 from chainecotes.core import geometrie, iso2768
 from chainecotes.core.chaine import LOIS, MODES_T, ZERO_ABSOLU_C, libelleVerdict
 from chainecotes.core.chaine import estVide as _vide
@@ -417,8 +424,14 @@ def editeurCartouche(z: Zone) -> None:
         state.v[cleLignes][i][cle] = v or ""
         maj()
 
+    def changeBloc(changements: list[tuple[int, str, Any]]) -> None:
+        for i, cle, v in changements:
+            state.v[cleLignes][i][cle] = v or ""
+        table.charger(state.v[cleLignes])  # collage ou effacement : les cases ne sont pas encore à jour
+        maj()
+
     z.legende("Historique des révisions")
-    table = TableauEditable([Colonne(k, t) for k, t in REVISIONS], changeLigne)
+    table = TableauEditable([Colonne(k, t) for k, t in REVISIONS], changeLigne, surBloc=changeBloc)
     table.charger(state.v[cleLignes])
     z._ajouter(table)
 
@@ -605,10 +618,17 @@ def editeurMaillons(z: Zone, apres: Rappel) -> None:
             colonnes = {k: c for k, c in colonnes.items() if k not in COLONNES_ATELIER}
 
         def surChange(i: int, col: str, v: Any) -> None:
-            if col == "cote" and v is None:  # une cote est obligatoire : la case reprend sa valeur
+            surBloc([(i, col, v)])
+
+        def surBloc(changements: list[tuple[int, str, Any]]) -> None:
+            gardes = [c for c in changements if not (c[1] == "cote" and c[2] is None)]
+            if len(gardes) < len(changements):  # une cote est obligatoire : la case reprend sa valeur
+                messageFlottant(table.window(), "La cote est obligatoire : la valeur précédente est gardée.", "erreur")
+            if not gardes:
                 table.charger(lignesTableau(state.probleme()["maillons"])[0])
                 return
-            modifierCase(state.probleme()["maillons"][i], col, v)
+            for i, col, v in gardes:
+                modifierCase(state.probleme()["maillons"][i], col, v)
             table.charger(lignesTableau(state.probleme()["maillons"])[0])
             state.v[CLE_VERSION] = _version() + 1
             bas.rafraichir()
@@ -618,7 +638,7 @@ def editeurMaillons(z: Zone, apres: Rappel) -> None:
             state.v[CLE_SELECTION] = i
             bas.rafraichir()
 
-        table = TableauEditable(list(colonnes.values()), surChange, surSelection)
+        table = TableauEditable(list(colonnes.values()), surChange, surSelection, surBloc)
         table.charger(lignesTableau(maillons)[0])
         n = len(maillons)
         state.v[CLE_SELECTION] = _selection(n)
@@ -634,8 +654,14 @@ def editeurMaillons(z: Zone, apres: Rappel) -> None:
 
             def geste(action: Callable[[], None]) -> Callable[[], None]:
                 def faire() -> None:
+                    page = s.page
+                    positions = positionsDefilement(page)
                     action()
                     tout()
+                    rendreDefilement(page, positions)
+                    t = section.findChild(TableauEditable)  # le focus reste sur la ligne concernée
+                    t.setFocus()
+                    t.scrollTo(t.currentIndex())
 
                 return faire
 

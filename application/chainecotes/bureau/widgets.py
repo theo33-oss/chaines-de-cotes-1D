@@ -17,10 +17,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QEventLoop, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QKeySequence, QPalette, QShortcut
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
+    QAbstractItemDelegate,
     QAbstractItemView,
     QApplication,
     QButtonGroup,
@@ -62,6 +63,7 @@ from chainecotes.plots._common import FOND_FIGURE, TEXTE
 
 _DOSSIER_FIGURES = Path(tempfile.mkdtemp(prefix="chaines_cotes_"))
 atexit.register(shutil.rmtree, _DOSSIER_FIGURES, ignore_errors=True)  # sinon ~5 Mo restent dans %TEMP% à chaque lancement
+CLE_DOSSIER = "dossier"  # dernier dossier des boîtes de fichiers
 HAUTEUR_TABLEAU_MAX = 420  # en taille d'affichage normale, comme les autres dimensions passées par px()
 LARGEUR_PARAGRAPHE = 760  # au-delà, une ligne de texte se lit mal sur un grand écran
 # taille d'affichage : (libellé, police de base du site) ; mêmes noms et mêmes rapports 16 / 18 / 20 que docs/app.js
@@ -303,6 +305,7 @@ class VueFigure(QWebEngineView):
 
     def __init__(self, fig: Any, cle: str | None = None) -> None:
         super().__init__()
+        self.setAcceptDrops(False)  # un fichier déposé sur une figure va à la fenêtre, qui l'ouvre
         self.cle, self.signature, self.prete = cle, None, False
         self.loadFinished.connect(self._chargee)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -478,17 +481,51 @@ _PLUS_MOINS = re.compile(r"^(?:±|\+/-|\+-)\s*(\d*[.,]?\d+)$")
 
 def lireNombre(texte: str) -> float | None:
     """Nombre tapé avec un point ou une virgule ; None si le texte est vide ; ValueError s'il est illisible."""
-    t = texte.strip().replace(",", ".").replace(" ", "").replace("−", "-")
+    t = texte.strip().replace(",", ".").replace(" ", "").replace("\xa0", "").replace(" ", "").replace("−", "-")
     return None if not t else float(t)
 
 
+def positionsDefilement(racine: QWidget) -> list[int]:
+    """Position verticale des zones défilantes, à relever avant de redessiner une page (voir rendreDefilement)."""
+    return [a.verticalScrollBar().value() for a in racine.findChildren(QScrollArea)]
+
+
+def rendreDefilement(racine: QWidget, positions: list[int]) -> None:
+    """Rend les positions relevées : le dessin est d'abord mis en place, sinon Qt les borne à une page encore vide."""
+    for _ in range(10):  # les dispositions imbriquées se mettent en place en plusieurs passes
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+        barres = [aire.verticalScrollBar() for aire in racine.findChildren(QScrollArea)]
+        for barre, valeur in zip(barres, positions, strict=False):
+            barre.setValue(valeur)
+        if all(barre.value() == valeur for barre, valeur in zip(barres, positions, strict=False)):
+            return
+
+
+def dossierDepart(nom: str = "") -> str:
+    """Point de départ d'une boîte de fichiers : le dernier dossier utilisé, suivi du nom proposé."""
+    dossier = state.v.get(CLE_DOSSIER) or ""
+    if not dossier or not Path(dossier).is_dir():
+        return nom
+    return str(Path(dossier) / nom) if nom else str(Path(dossier))
+
+
+def retenirDossier(chemin: str) -> None:
+    state.v[CLE_DOSSIER] = str(Path(chemin).parent)
+
+
 class TableauEditable(QTableWidget):
-    """Tableau de saisie. surChange(ligne, clé, valeur) reçoit chaque case validée (nombre, texte ou None)."""
+    """Tableau de saisie. surChange(ligne, clé, valeur) reçoit chaque case validée (nombre, texte ou None).
+
+    surBloc(liste de (ligne, clé, valeur)), facultatif, reçoit d'un coup un collage ou un effacement ; sans lui, surChange
+    est appelé case par case.
+    """
 
     def __init__(self, colonnes: list[Colonne], surChange: Callable[[int, str, Any], None],
-                 surSelection: Callable[[int], None] | None = None) -> None:  # fmt: skip
+                 surSelection: Callable[[int], None] | None = None,
+                 surBloc: Callable[[list[tuple[int, str, Any]]], None] | None = None) -> None:  # fmt: skip
         super().__init__(0, len(colonnes))
         self.colonnes, self.surChange, self.surSelection = colonnes, surChange, surSelection
+        self.surBloc = surBloc
         self.setAccessibleName("Tableau de saisie des maillons")
         self.lignes: list[dict] = []
         self.setHorizontalHeaderLabels([c.titre for c in colonnes])
@@ -544,33 +581,114 @@ class TableauEditable(QTableWidget):
         super().resizeEvent(evenement)
         self._etaler()
 
-    def _change(self, item: QTableWidgetItem) -> None:
-        i, c = item.row(), self.colonnes[item.column()]
-        texte = item.text().strip()
+    @staticmethod
+    def _lire(c: Colonne, texte: str) -> list[tuple[str, Any]]:
+        """Texte d'une case → liste de (clé, valeur) ; ValueError (avec le message à montrer) s'il est refusé."""
+        texte = texte.strip()
         if c.cle == "es" and (pm := _PLUS_MOINS.match(texte)):  # « ±0,1 » : ES = 0,1 et EI = −0,1
             x = float(pm[1].replace(",", "."))
-            differer(lambda: (self.surChange(i, "es", x), self.surChange(i, "ei", -x)))
-            return
+            return [("es", x), ("ei", -x)]
         if c.genre == "nombre":
             try:
                 valeur = lireNombre(texte)
-                if valeur is not None and (not math.isfinite(valeur) or (c.mini is not None and valeur < c.mini)):
+                if valeur is not None and not math.isfinite(valeur):
                     raise ValueError
-            except ValueError:  # saisie illisible : la case reprend sa valeur
-                self.blockSignals(True)
-                item.setText(self._texte(c, self.lignes[i].get(c.cle)))
-                self.blockSignals(False)
-                return
+            except ValueError:
+                raise ValueError(f"{c.titre} : « {texte} » n'est pas un nombre.") from None
+            if valeur is not None and c.mini is not None and valeur < c.mini:
+                raise ValueError(f"{c.titre} : « {texte} » refusé, minimum {c.mini:g}.")
+            return [(c.cle, valeur)]
+        if c.genre == "liste" and not c.libre and texte:
+            connus = {o.lower(): o for o in c.options} | ({"-": "−"} if "−" in c.options else {})
+            if texte.lower() not in connus:
+                raise ValueError(f"{c.titre} : « {texte} » n'est pas dans la liste.")
+            texte = connus[texte.lower()]
+        return [(c.cle, texte or None)]
+
+    def _change(self, item: QTableWidgetItem) -> None:
+        i, c = item.row(), self.colonnes[item.column()]
+        try:
+            changements = self._lire(c, item.text())
+        except ValueError as e:  # saisie refusée : la case reprend sa valeur, et un message le dit
+            self.blockSignals(True)
+            item.setText(self._texte(c, self.lignes[i].get(c.cle)))
+            self.blockSignals(False)
+            messageFlottant(self.window(), f"{e} La valeur précédente est gardée.", "erreur")
+            return
+        differer(lambda: [self.surChange(i, cle, v) for cle, v in changements])
+
+    def _ecrireBloc(self, cases: list[tuple[int, int, str]], ignorees: int = 0) -> None:
+        """Valide les cases (ligne, colonne, texte) puis les envoie d'un seul geste (une seule étape d'annulation)."""
+        changements, refus = [], []
+        for i, j, texte in cases:
+            try:
+                changements += [(i, cle, v) for cle, v in self._lire(self.colonnes[j], texte)]
+            except ValueError as e:
+                refus.append(str(e))
+        messages = [f"{len(refus)} case(s) refusée(s), dont : {refus[0]}"] if refus else []
+        if ignorees:
+            messages.append(f"{ignorees} ligne(s) en trop ignorée(s) : ajoutez d'abord des lignes au tableau.")
+        if messages:
+            messageFlottant(self.window(), " ".join(messages), "erreur")
+        if not changements:
+            return
+        if self.surBloc is not None:
+            differer(lambda: self.surBloc(changements))
         else:
-            valeur = texte or None
-        differer(lambda: self.surChange(i, c.cle, valeur))
+            differer(lambda: [self.surChange(*c) for c in changements])
+
+    def _coller(self) -> None:
+        """Ctrl+V : bloc à tabulations (Excel) posé à partir de la case courante."""
+        texte = QApplication.clipboard().text().replace("\r\n", "\n").rstrip("\n")
+        if not texte or self.currentRow() < 0:
+            return
+        lignes = [ligne.split("\t") for ligne in texte.split("\n")]
+        i0, j0 = self.currentRow(), max(self.currentColumn(), 0)
+        cases = [(i0 + k, j0 + n, x) for k, ligne in enumerate(lignes) if i0 + k < self.rowCount()
+                 for n, x in enumerate(ligne) if j0 + n < self.columnCount()]  # fmt: skip
+        self._ecrireBloc(cases, max(0, i0 + len(lignes) - self.rowCount()))
+
+    def keyPressEvent(self, evenement: Any) -> None:  # noqa: N802 : nom imposé par Qt
+        if evenement.matches(QKeySequence.StandardKey.Paste):
+            self._coller()
+        elif self.state() == QAbstractItemView.State.EditingState:
+            super().keyPressEvent(evenement)
+        elif evenement.key() == Qt.Key.Key_Delete:
+            self._ecrireBloc([(x.row(), x.column(), "") for x in self.selectedIndexes()])
+        elif evenement.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self._descendre()
+        else:
+            super().keyPressEvent(evenement)
+
+    def _descendre(self) -> None:
+        if 0 <= self.currentRow() < self.rowCount() - 1:
+            self.setCurrentCell(self.currentRow() + 1, self.currentColumn())
+
+    def closeEditor(self, editeur: QWidget, indice: Any) -> None:  # noqa: N802 : nom imposé par Qt
+        super().closeEditor(editeur, indice)
+        if indice == QAbstractItemDelegate.EndEditHint.SubmitModelCache:  # Entrée (pas Tab ni perte du focus)
+            self._descendre()
 
     def _selection(self, ligne: int, _colonne: int, avant: int, _colonneAvant: int) -> None:
         if self.surSelection and ligne >= 0 and ligne != avant:
             differer(lambda: self.surSelection(ligne))
 
 
-class ChampNombre(QLineEdit):
+class ChampTexte(QLineEdit):
+    """Champ d'une ligne : une fois la saisie validée, Ctrl+Z et Ctrl+Y reviennent à l'étude (menu Édition)."""
+
+    def event(self, evenement: Any) -> bool:
+        if (
+            evenement.type() == QEvent.Type.ShortcutOverride
+            and not self.isModified()  # rien de tapé depuis la validation : le champ n'a rien à annuler lui-même
+            and (evenement.matches(QKeySequence.StandardKey.Undo) or evenement.matches(QKeySequence.StandardKey.Redo))
+        ):
+            evenement.ignore()
+            return True
+        return super().event(evenement)
+
+
+class ChampNombre(ChampTexte):
     """Nombre tapé au clavier (point ou virgule) ; peut rester vide si `vide` ; borné par mini et maxi."""
 
     def __init__(self, valeur: float | None, decimales: int, mini: float | None, maxi: float | None, vide: bool,
@@ -597,15 +715,23 @@ class ChampNombre(QLineEdit):
             if v is not None and not math.isfinite(v):
                 raise ValueError
         except ValueError:
+            tape = self.text().strip()
             self._ecrire()
+            motif = f"« {tape} » n'est pas un nombre." if tape else "Ce champ ne peut pas rester vide."
+            messageFlottant(self.window(), f"{motif} La valeur précédente est gardée.", "erreur")
             return
+        borne = ""
         if v is not None:
-            v = v if self.mini is None else max(v, self.mini)
-            v = v if self.maxi is None else min(v, self.maxi)
+            if self.mini is not None and v < self.mini:
+                v, borne = self.mini, "minimum"
+            if self.maxi is not None and v > self.maxi:
+                v, borne = self.maxi, "maximum"
             v = int(round(v)) if self.decimales == 0 else v
         change = v != self.valeur
         self.valeur = v
         self._ecrire()
+        if borne:
+            messageFlottant(self.window(), f"Valeur ramenée au {borne} : {self.text()}.", "erreur")
         if change:
             self.surValide(v)
 
@@ -885,9 +1011,10 @@ class Zone:
         """Bouton d'enregistrement : demande où écrire le fichier ; donnees peut être une fonction (bâti au clic)."""
 
         def ecrire() -> None:
-            chemin, _ = QFileDialog.getSaveFileName(self.page, "Enregistrer", nomFichier)
+            chemin, _ = QFileDialog.getSaveFileName(self.page, "Enregistrer", dossierDepart(nomFichier))
             if not chemin:
                 return
+            retenirDossier(chemin)
             try:
                 contenu = donnees() if callable(donnees) else donnees
             except ErreurChaine as e:  # saisie invalide : message à l'écran plutôt qu'une erreur de l'application
@@ -910,11 +1037,12 @@ class Zone:
 
         def ouvrir() -> None:
             if multiple:
-                chemins, _ = QFileDialog.getOpenFileNames(self.page, libelle, "", filtre)
+                chemins, _ = QFileDialog.getOpenFileNames(self.page, libelle, dossierDepart(), filtre)
             else:
-                chemin, _ = QFileDialog.getOpenFileName(self.page, libelle, "", filtre)
+                chemin, _ = QFileDialog.getOpenFileName(self.page, libelle, dossierDepart(), filtre)
                 chemins = [chemin] if chemin else []
             if chemins:
+                retenirDossier(chemins[0])
                 state.v["fichier.chemin"] = chemins[0]  # lu par les pages qui ouvrent une étude (Ctrl+S y réécrit)
                 action([(Path(c).name, Path(c).read_bytes()) for c in chemins])
 
@@ -1018,12 +1146,13 @@ class Zone:
         """Champ de texte ; le texte est pris en compte à la sortie du champ (ou Entrée)."""
         v = state.v.get(cle, defaut)
         state.v[cle] = v
-        champ = QLineEdit(v)
+        champ = ChampTexte(v)
         champ.setPlaceholderText(indice)
         if longueur:
             champ.setMaxLength(longueur)
 
         def valider() -> None:
+            champ.setModified(False)
             if champ.text() != state.v.get(cle):
                 self._rappel(cle, champ.text(), apres)
 

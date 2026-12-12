@@ -9,6 +9,7 @@ la saisie change, ils sont masqués jusqu'au prochain calcul. La répartition au
 import copy
 
 from chainecotes.bureau import state, tache
+from chainecotes.bureau.libre_modele import ModeleLibre
 from chainecotes.bureau.pages.inverse import problemeRepartition
 from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone
@@ -107,6 +108,12 @@ class PageOptimisation(Page):
         """Calcule les deux scénarios et garde la comparaison."""
         state.v.pop(CLE_SCENARIOS, None)
         a, b = copy.deepcopy(state.probleme()), self._scenarioB()
+        if b is not None:
+            for nom, p in (("A", a), ("B", b)):
+                if refus := ModeleLibre(p).refusCalcul():
+                    state.v["opt.scen.erreur"] = f"Calcul impossible (scénario {nom}) : {refus}"
+                    b = None
+                    break
         if b is None:
             self.scenG.rafraichir()
             self.scenD.rafraichir()
@@ -180,9 +187,18 @@ class PageOptimisation(Page):
             while nom in textes:  # deux fichiers de même nom : suffixe
                 nom, k = f"{nomFichier} ({k})", k + 1
             try:
-                textes[nom] = octets.decode("utf-8-sig")
+                texte = octets.decode("utf-8-sig")
             except UnicodeDecodeError:
                 erreurs.append({"fichier": nom, "message": "ce fichier n'est pas un texte UTF-8 lisible."})
+                continue
+            try:
+                refus = ModeleLibre(importerProbleme(texte)).refusCalcul()
+            except ErreurChaine:
+                refus = ""  # mécanisme ou fichier abîmé : la comparaison dit elle-même ce qu'elle en fait
+            if refus:
+                erreurs.append({"fichier": nom, "message": f"Calcul impossible : {refus}"})
+            else:
+                textes[nom] = texte
         if not textes and not erreurs:
             state.v["opt.fich.erreur"] = "Choisissez au moins un fichier JSON."
             self.fich.rafraichir()
