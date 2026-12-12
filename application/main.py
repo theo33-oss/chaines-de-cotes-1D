@@ -9,7 +9,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEventLoop, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QActionGroup, QDesktopServices, QGuiApplication, QKeySequence
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401 : à importer avant QApplication
 from PySide6.QtWidgets import (
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -377,6 +378,18 @@ class Fenetre(QMainWindow):
         self.setWindowTitle(f"{nom}[*]{validee} — {TITRE} {__version__}")
         self.setWindowModified(state.modifiee())
 
+    def _validerSaisie(self) -> None:
+        """Prend en compte la case ou le champ encore en cours de saisie, avant de s'en servir ou de le perdre."""
+        champ = QApplication.focusWidget()
+        if isinstance(champ, QLineEdit | QComboBox):
+            champ.clearFocus()  # la perte du focus valide la saisie
+        self._veille.stop()  # pas de seconde question « repasser en brouillon » pendant la première
+        try:  # surChange est différé (QTimer 0) : le laisser passer, sans accepter d'autre clic ni touche
+            QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+            self._surveiller()
+        finally:
+            self._veille.start()
+
     def _garderReprise(self) -> None:
         """Copie de secours de l'étude modifiée : si l'application s'arrête brutalement, elle est reprise au lancement."""
         if self.fichierReprise is None or not state.modifiee():
@@ -408,7 +421,7 @@ class Fenetre(QMainWindow):
         self.statusBar().showMessage("Étude reprise après une fermeture imprévue : pensez à l'enregistrer.", 15000)
 
     def _revenir(self, source: list[dict], destination: list[dict]) -> None:
-        self._surveiller()  # prend en compte une modification toute récente
+        self._validerSaisie()
         if not source:
             return
         destination.append(self._vu)
@@ -426,6 +439,7 @@ class Fenetre(QMainWindow):
 
     def calculer(self) -> None:
         """F5 : lance le calcul de la page affichée si elle en a un, sinon celui de la page Calcul."""
+        self._validerSaisie()
         page = self.pile.currentWidget()
         if not hasattr(page, "_calculer"):
             self.aller("calcul")
@@ -434,12 +448,14 @@ class Fenetre(QMainWindow):
 
     def confirmerAbandon(self) -> bool:
         """Avant de remplacer ou de fermer une étude modifiée. Sortie : True si l'on peut continuer."""
+        self._validerSaisie()
         if not state.modifiee():
             return True
         reponse = _demander(self)
         return self.enregistrer() if reponse == "enregistrer" else reponse == "abandonner"
 
     def ouvrir(self) -> None:
+        self._validerSaisie()
         chemin, _ = QFileDialog.getOpenFileName(self, "Ouvrir une étude", "", FILTRE)
         if not chemin:
             return
@@ -463,9 +479,11 @@ class Fenetre(QMainWindow):
 
     def enregistrer(self) -> bool:
         """Réécrit le fichier de l'étude, ou demande où l'écrire la première fois. Sortie : True si écrit."""
+        self._validerSaisie()
         return self._ecrire(state.chemin()) if state.chemin() else self.enregistrerSous()
 
     def enregistrerSous(self) -> bool:
+        self._validerSaisie()
         chemin, _ = QFileDialog.getSaveFileName(
             self, "Enregistrer l'étude", state.chemin() or "chaine_de_cotes.json", FILTRE
         )
