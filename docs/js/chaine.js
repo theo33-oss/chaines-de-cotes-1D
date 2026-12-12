@@ -657,14 +657,9 @@
 
   // Cellules copiées d'un tableur → lignes {nom, sens, iso, cote, es, ei} : un texte = nom, « + » ou « − » = sens, « h7 » après le nom = désignation
   // ISO 286, puis les nombres dans l'ordre cote, ES, EI. Une ligne sans nombre (titres de colonnes) est ignorée.
+  const sansMilliers = (c) => App.sansMilliers(c);
   const N_TOL = "\\d+(?:[.,]\\d+)?";
   const CELLULE_TOLERANCE = new RegExp(`^(?:(?:±|\\+/-|\\+-)\\s*${N_TOL}|[-+−]?${N_TOL}\\s*(?:[/;]|\\s)\\s*[-+−]?${N_TOL}|[-+−]${N_TOL}\\s*[-+−]${N_TOL})$`);
-
-  // Milliers d'Excel : « 1 250,00 » (espace, U+00A0, U+202F) ou « 1.250,00 ». Lus avant les tolérances, sinon « 1 250 » ferait deux écarts.
-  // Un seul point sans virgule (« 1.250 ») reste une décimale.
-  const MILLIERS_ESPACE = /^[-+−]?[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/;
-  const MILLIERS_POINT = /^[-+−]?[1-9]\d{0,2}(?:(?:\.\d{3})+,\d+|(?:\.\d{3}){2,})$/;
-  const sansMilliers = (c) => (MILLIERS_ESPACE.test(c) ? c.replace(/[ \u00a0\u202f]/g, "") : MILLIERS_POINT.test(c) ? c.replace(/\./g, "") : c);
 
   // Tolérance collée, après son analyse par le calcul. Refusée alors qu'elle précédait tout nombre : elle a pu prendre la place de la cote,
   // les nombres suivants seraient décalés et ne sont pas écrits.
@@ -675,20 +670,51 @@
     delete l.tolDevant;
   }
 
+  // Cellules séparées par des tabulations ; sinon par « ; » s'il y en a deux sur une ligne (un seul : « 0,1;-0,1 » est une tolérance).
+  const separateur = (texte) => (!texte.includes("\t") && /^[^\n]*;[^\n]*;/m.test(texte) ? ";" : "\t");
+  const estTableau = (texte) => /[\t\n]/.test(texte.replace(/[\r\n]+$/, "")) || separateur(texte) === ";";
+  const estNombre = (c) => /^[-+−]?\d+(?:[.,]\d+)?$/.test(c);
+
+  // Cellules vides : les colonnes de la cote, d'ES et d'EI, communes à toutes les lignes. Au-delà de trois, les premières toujours
+  // vides (colonne ISO…) sont écartées.
+  function colonnesNombres(rangees) {
+    const vide = (j) => rangees.every((r) => !r[j]);
+    const largeur = Math.max(0, ...rangees.map((r) => r.length));
+    const avec = [...Array(largeur).keys()].filter((j) => rangees.some((r) => estNombre(r[j] || "")));
+    if (!avec.length) return [];
+    let debut = avec[0];
+    let sens = debut - 1; // colonnes vides après le sens : la cote manque, ES ne prend pas sa place
+    while (sens >= 0 && vide(sens)) sens--;
+    if (sens >= 0 && rangees.some((r) => /^[-+−]$/.test(r[sens] || ""))) debut = sens + 1;
+    const colonnes = [];
+    for (let j = debut; j <= avec[avec.length - 1]; j++) if (avec.includes(j) || vide(j)) colonnes.push(j);
+    while (colonnes.length > 3 && colonnes.some(vide)) colonnes.splice(colonnes.findIndex(vide), 1);
+    return colonnes.slice(0, 3);
+  }
+
+  // Ligne collée posée sur le maillon courant. Cellules vides : la désignation ISO n'est retirée que si un écart la remplace.
+  const fusionLigne = (courante, l, garderIso) =>
+    ({ ...(courante || MAILLON_VIDE), ...(garderIso || (l.vides && l.es === undefined && l.ei === undefined) ? {} : { iso: "" }), ...l });
+
   function collage(texte) {
-    const lignes = [];
-    for (const l of texte.replace(/\r/g, "").split("\n")) {
+    const sep = separateur(texte), lignes = [];
+    const rangees = texte.replace(/\r/g, "").split("\n").map((l) => l.split(sep).map((x) => sansMilliers(x.trim())));
+    const donnees = rangees.filter((r) => r.some((c) => estNombre(c) || CELLULE_TOLERANCE.test(c)));
+    // sans cellule vide, les nombres sont pris dans l'ordre (lignes de longueurs différentes comprises)
+    const colonnes = donnees.some((r) => r.includes("")) ? colonnesNombres(donnees) : null;
+    for (const r of rangees) {
       const m = {}, nombres = [];
-      for (const cellule of l.split("\t").map((x) => x.trim()).filter(Boolean)) {
-        const c = sansMilliers(cellule);
+      for (const c of r.filter(Boolean)) {
         if (CELLULE_TOLERANCE.test(c) && m.tol === undefined) { m.tol = c; if (!nombres.length) m.tolDevant = true; } // « ±0,1 », « +0,1/-0,02 » : analysé par le calcul
         else if (/^[-+−]$/.test(c) && m.sens === undefined) m.sens = c === "+" ? "+" : "-";
-        else if (/^[-+−]?\d+(?:[.,]\d+)?$/.test(c)) nombres.push(c.replace("−", "-"));
+        else if (estNombre(c)) nombres.push(c.replace("−", "-"));
         else if (m.nom !== undefined && /^[A-Za-z]{1,2}\d{1,2}$/.test(c)) m.iso = c;
         else if (m.nom === undefined) m.nom = c;
       }
       if (!nombres.length && m.tol === undefined) continue;
-      ["cote", "es", "ei"].forEach((k, i) => { if (nombres[i] !== undefined) m[k] = nombres[i]; });
+      const places = colonnes ? colonnes.map((j) => (estNombre(r[j] || "") ? r[j].replace("−", "-") : undefined)) : nombres;
+      if (colonnes) Object.defineProperty(m, "vides", { value: true }); // non énumérable : ne passe pas dans le maillon
+      ["cote", "es", "ei"].forEach((k, i) => { if (places[i] !== undefined) m[k] = places[i]; });
       lignes.push(m);
     }
     return lignes;
@@ -2043,7 +2069,7 @@
     // collage de cellules d'un tableur dans le tableau des maillons
     $("maillons").addEventListener("paste", async (e) => {
       const texte = e.clipboardData.getData("text");
-      if (!/[\t\n]/.test(texte.trim())) return; // une seule cellule : collage normal
+      if (!estTableau(texte)) return; // une seule cellule : collage normal
       // une colonne collée dans « Tolérance » : une tolérance par ligne, à partir de cette ligne
       const colonneTol = e.target.classList.contains("m-tol");
       const nouvelles = colonneTol ? texte.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => ({ tol: l.split("\t")[0].trim() })) : collage(texte);
@@ -2061,7 +2087,7 @@
       ecartsAttendus.add(attente);
       await attente.finally(() => ecartsAttendus.delete(attente));
       const courantes = lireMaillons();
-      nouvelles.forEach((l, i) => { courantes[debut + i] = { ...(courantes[debut + i] || MAILLON_VIDE), ...(colonneTol || refusees.has(l) ? {} : { iso: "" }), ...l }; });
+      nouvelles.forEach((l, i) => { courantes[debut + i] = fusionLigne(courantes[debut + i], l, colonneTol || refusees.has(l)); });
       afficherMaillons(courantes, true);
       apercuDiffere();
       const bilan = `${nouvelles.length} ligne(s) collée(s) depuis le tableur (à partir de la ligne ${debut + 1}). Ctrl+Z pour annuler.`;
