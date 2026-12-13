@@ -36,16 +36,21 @@ const App = (() => {
       const a = attentes.get(d.id);
       if (!a) return;
       attentes.delete(d.id);
+      if (d.erreur && d.erreur.fatal) panne("le moteur de calcul s'est arrêté (" + d.erreur.message + ")");
       if (d.erreur) a.ko(Object.assign(new Error(d.erreur.message), { name: d.erreur.nom }));
       else a.ok(d.valeur);
     };
     moteur.onerror = (e) => { // script introuvable ou moteur arrêté : toute demande, en cours ou à venir, reçoit l'erreur
       e.preventDefault();
-      panneMoteur = new Error("le moteur de calcul s'est arrêté" + (e.message ? " (" + e.message + ")" : ""));
-      for (const a of attentes.values()) a.ko(panneMoteur);
-      attentes.clear();
-      erreurChargement(panneMoteur);
+      panne("le moteur de calcul s'est arrêté" + (e.message ? " (" + e.message + ")" : ""));
     };
+  }
+
+  function panne(raison) {
+    panneMoteur = new Error(raison);
+    for (const a of attentes.values()) a.ko(panneMoteur);
+    attentes.clear();
+    erreurChargement(panneMoteur);
   }
 
   // ---------- nombres et textes ----------
@@ -64,7 +69,9 @@ const App = (() => {
     if (typeof v === "number") return v;
     const t = sansMilliers(String(v).trim()).replace(",", ".");
     if (t === "") return "";
-    return /^[-+−]?\d*\.?\d+(e[-+]?\d+)?$/i.test(t) ? Number(t.replace("−", "-")) : String(v);
+    if (!/^[-+−]?\d*\.?\d+(e[-+]?\d+)?$/i.test(t)) return String(v);
+    const n = Number(t.replace("−", "-"));
+    return Number.isFinite(n) ? n : String(v); // « 1e999 » reste un texte, signalé : jamais « sans limite »
   }
 
   const echapper = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -1727,17 +1734,30 @@ const App = (() => {
   // Chargement impossible ou moteur arrêté : message et « Réessayer » (la saisie est gardée dans ce navigateur).
   let horloge = 0;
   function erreurChargement(e) {
+    const enMarche = calculPret; // arrêt après le démarrage : le moteur est relancé sans recharger la page
     calculPret = false;
     $("etat").hidden = false;
     $("etat").className = "message erreur";
     $("etat").setAttribute("role", "alert");
-    $("etat-texte").textContent = "Le calcul n'a pas pu se charger (la connexion Internet est nécessaire la première fois). Vérifiez la connexion, puis réessayez. Détail : " + e;
+    $("etat-texte").textContent = enMarche ? "Le calcul s'est arrêté. Votre saisie reste à l'écran : relancez-le. Détail : " + e
+      : "Le calcul n'a pas pu se charger (la connexion Internet est nécessaire la première fois). Vérifiez la connexion, puis réessayez. Détail : " + e;
     $("avance").hidden = true; clearInterval(horloge);
-    if (!$("etat-reessayer")) {
-      const b = Object.assign(document.createElement("button"), { id: "etat-reessayer", type: "button", className: "secondaire petit", textContent: "Réessayer" });
-      b.addEventListener("click", () => location.reload());
-      $("etat").append(b);
-    }
+    $("etat-reessayer")?.remove();
+    const b = Object.assign(document.createElement("button"), { id: "etat-reessayer", type: "button", className: "secondaire petit", textContent: enMarche ? "Relancer le calcul" : "Réessayer" });
+    b.addEventListener("click", enMarche ? relancer : () => location.reload());
+    $("etat").append(b);
+  }
+
+  async function relancer() {
+    moteur.terminate();
+    $("etat-temps").textContent = "";
+    panneMoteur = null;
+    $("etat").setAttribute("role", "status");
+    $("etat-reessayer").remove();
+    etat("Relance du calcul…");
+    try { await lancerMoteur().pret; } catch (e) { panne("le calcul n'a pas redémarré (" + e.message + ")"); return; }
+    calculPret = true;
+    etat("");
   }
 
   async function demarrer() {

@@ -137,6 +137,6 @@ self.onmessage = async (e) => {
   try {
     postMessage({ id: d.id, valeur: await traiter(d) });
   } catch (err) {
-    postMessage({ id: d.id, erreur: { nom: (err && err.name) || "Error", message: String((err && err.message) || err) } });
+    postMessage({ id: d.id, erreur: { nom: (err && err.name) || "Error", message: String((err && err.message) || err), fatal: Boolean(err && err.pyodide_fatal_error) } });
   }
 };

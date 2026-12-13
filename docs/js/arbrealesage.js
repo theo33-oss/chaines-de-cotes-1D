@@ -78,7 +78,7 @@
       App.message($("aa-message"), "erreur", r.erreur);
       return;
     }
-    App.analyser.ajouterMaillons(r.maillons);
+    if (!App.analyser.ajouterMaillons(r.maillons)) return App.message($("aa-message"), "erreur", "Rien n'est ajouté : 200 maillons au plus.");
     App.message($("aa-message"), "succes", `${choisi.designation} ajouté à la chaîne (alésage en sens +, arbre en sens −). `
       + "Ouvrez la page Étude : la chaîne doit se fermer, ajustez les autres maillons si besoin.");
   }

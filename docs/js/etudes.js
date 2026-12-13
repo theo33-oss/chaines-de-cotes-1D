@@ -7,8 +7,9 @@
   const CLE = "chainecotes.etudes";
   const FORMAT = "chaines-de-cotes-etudes";
   const VERSION = 1; // version du fichier ; schema_version suit le même numéro (absent = 1)
-  const MAX_ETUDES = 30, MAX_CARACTERES = 100000, MAX_FICHIER = 3e6, MAX_MAILLONS = 200, MAX_NOM = 60;
-  const CLES_PROBLEME = ["condition", "reglages", "maillons", "condition2", "cartouche", "plan"]; // « plan » : dessin de la vue Libre (facultatif)
+  const MAX_ETUDES = 30, MAX_CARACTERES = 100000, MAX_FICHIER = 2e7, MAX_MAILLONS = 200, MAX_NOM = 60;
+  const MAX_REVISIONS = 30, MAX_CARACTERES_REVISIONS = 500000; // 30 : comme le fichier d'étude
+  const CLES_PROBLEME = ["condition", "reglages", "maillons", "condition2", "cartouche", "plan", "pieces"]; // « plan » (dessin Libre) et « pieces » (saisie par pièces) : facultatifs
 
   // ---------- contrôle des données (aussi pour un fichier importé) ----------
 
@@ -29,8 +30,11 @@
     const copie = {};
     for (const k of CLES_PROBLEME) if (p[k] !== undefined) copie[k] = p[k];
     if (copie.plan !== undefined && (!objet(copie.plan) || !Array.isArray(copie.plan.points) || !Array.isArray(copie.plan.fleches))) delete copie.plan; // plan illisible : l'étude reste utilisable
+    if (copie.pieces !== undefined && (!objet(copie.pieces) || !Array.isArray(copie.pieces.cotes) || !Array.isArray(copie.pieces.contacts))) delete copie.pieces;
     let texte = JSON.stringify(copie);
-    if (texte.length > MAX_CARACTERES && copie.plan !== undefined) { delete copie.plan; texte = JSON.stringify(copie); } // trop gros avec son plan : sans lui
+    for (const k of ["plan", "pieces"]) { // trop gros : sans le plan, puis sans les pièces
+      if (texte.length > MAX_CARACTERES && copie[k] !== undefined) { delete copie[k]; texte = JSON.stringify(copie); }
+    }
     return texte.length > MAX_CARACTERES ? null : JSON.parse(texte);
   }
 
@@ -38,18 +42,45 @@
   const idValide = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(id);
   const dateValide = (t) => (typeof t === "number" && Number.isFinite(t) && t > 0 ? t : 0);
 
-  // Une copie complète {id, nom, cree, modif, favori, probleme} ; null si elle est abîmée.
+  // Révisions d'une étude, gardées à côté du problème ; null si elles sont abîmées ou trop grosses.
+  function nettoyerRevisions(r) {
+    if (r === undefined || r === null) return [];
+    if (!Array.isArray(r) || r.length > MAX_REVISIONS || aProto(r) || !r.every((x) => objet(x) && objet(x.probleme))) return null;
+    const texte = JSON.stringify(r);
+    return texte.length > MAX_CARACTERES_REVISIONS ? null : JSON.parse(texte);
+  }
+
+  // Étude reçue d'un lien ou relue dans le navigateur, avant de toucher à la saisie : "" si elle est utilisable, sinon la raison.
+  const CHAMPS_SIMPLES = ["nom", "sens", "sens2", "loi", "iso", "cote", "es", "ei", "image", "imageAngle", "materiau", "alpha", "tservice"];
+  const simple = (v) => v === null || v === undefined || ["string", "boolean", "number"].includes(typeof v);
+  function nonFini(x, profondeur = 0) { // « 1e999 » est lu comme l'infini : refusé
+    if (typeof x === "number") return !Number.isFinite(x);
+    return profondeur <= 12 && x !== null && typeof x === "object" && Object.values(x).some((v) => nonFini(v, profondeur + 1));
+  }
+  function controlerEtude(p) {
+    if (!objet(p) || !objet(p.condition) || !Array.isArray(p.maillons)) return "contenu inattendu";
+    if (p.maillons.length > MAX_MAILLONS) return `plus de ${MAX_MAILLONS} maillons`;
+    if (aProto(p)) return "contenu refusé";
+    if (nonFini(p)) return "nombre hors limites";
+    for (const k of ["condition2", "reglages", "cartouche", "plan", "pieces"]) if (p[k] !== undefined && p[k] !== null && !objet(p[k])) return `« ${k} » illisible`;
+    for (const c of [p.condition, p.condition2, p.reglages]) if (c && !Object.values(c).every(simple)) return "réglage illisible";
+    if (!p.maillons.every((m) => objet(m) && CHAMPS_SIMPLES.every((k) => simple(m[k])))) return "maillon illisible";
+    if (p.plan && (!Array.isArray(p.plan.points) || !Array.isArray(p.plan.fleches))) return "dessin illisible";
+    return "";
+  }
+
+  // Une copie complète {id, nom, cree, modif, favori, probleme, revisions?} ; null si elle est abîmée.
   function nettoyerCopie(e) {
     if (!objet(e) || !idValide(e.id)) return null;
     const probleme = nettoyerProbleme(e.probleme), nom = nomPropre(e.nom);
     if (!probleme || !nom) return null;
-    const cree = dateValide(e.cree);
-    return { id: e.id, nom, cree, modif: dateValide(e.modif) || cree, favori: e.favori === true, probleme };
+    const cree = dateValide(e.cree), revisions = nettoyerRevisions(e.revisions) || [];
+    return { id: e.id, nom, cree, modif: dateValide(e.modif) || cree, favori: e.favori === true, probleme, ...(revisions.length ? { revisions } : {}) };
   }
 
   // Fichier d'export → {copies, ignorees} ou {erreur}. Version absente = 1 ; format plus récent refusé ; clés inconnues ignorées.
   function lireImport(texte) {
-    if (typeof texte !== "string" || texte.length > MAX_FICHIER) return { erreur: "Fichier trop gros (3 Mo au plus)." };
+    if (typeof texte !== "string" || texte.length > MAX_FICHIER) return { erreur: "Fichier trop gros (20 Mo au plus)." };
     let d;
     try { d = JSON.parse(texte); } catch (e) { return { erreur: "Ce fichier n'est pas un fichier JSON lisible." }; }
     if (!objet(d) || d.format !== FORMAT) return { erreur: "Ce n'est pas un export « Mes études » de Chaînes de cotes 1D." };
@@ -75,7 +106,7 @@
   }
 
   if (typeof App === "undefined") { // chargé sous Node : seulement les contrôles
-    if (typeof module !== "undefined") module.exports = { lireImport, nettoyerProbleme, nettoyerCopie, fusionner, MAX_ETUDES };
+    if (typeof module !== "undefined") module.exports = { lireImport, nettoyerProbleme, nettoyerCopie, nettoyerRevisions, controlerEtude, fusionner, MAX_ETUDES };
     return;
   }
 
@@ -131,18 +162,21 @@
   const api = {
     liste: lire,
     obtenir: (id) => lire().find((e) => e.id === id) || null,
-    // Enregistre un problème (étude complète, avec condition2 éventuelle) ; rend la copie, ou null si le stockage est refusé.
-    ajouter(probleme, nom) {
+    // Enregistre un problème (étude complète, avec condition2 éventuelle) et ses révisions ; rend {copie, omis} ou {erreur}.
+    // omis : ce qui était trop gros pour être gardé.
+    ajouter(probleme, nom, revisions) {
       const p = nettoyerProbleme(probleme);
       if (!p) return { erreur: "Cette étude est vide ou trop grosse pour être gardée." };
       const liste = lire();
       if (liste.length >= MAX_ETUDES) return { erreur: `Mes études est plein (${MAX_ETUDES} au plus) : supprimez une étude d'abord.` };
-      const t = Date.now();
-      const copie = { id: nouvelId(), nom: nomLibre(nom || p.condition.nom || "Étude", liste), cree: t, modif: t, favori: false, probleme: p };
-      return ecrire([copie, ...liste]) ? { copie } : { erreur: "Le navigateur refuse de garder l'étude (stockage plein ou interdit). Exportez vos études en JSON." };
+      const t = Date.now(), revs = nettoyerRevisions(revisions);
+      const omis = [probleme.pieces && !p.pieces && "les pièces", probleme.plan && !p.plan && "le dessin libre", revs === null && "les révisions"].filter(Boolean);
+      const copie = { id: nouvelId(), nom: nomLibre(nom || p.condition.nom || "Étude", liste), cree: t, modif: t, favori: false, probleme: p, ...(revs && revs.length ? { revisions: revs } : {}) };
+      return ecrire([copie, ...liste]) ? { copie, omis } : { erreur: "Le navigateur refuse de garder l'étude (stockage plein ou interdit). Exportez vos études en JSON." };
     },
     lireImport,
     nettoyerProbleme,
+    controlerEtude,
   };
   App.etudes = api;
 
@@ -150,8 +184,9 @@
 
   const resume = (e) => {
     const p = e.probleme, n = p.maillons.length;
+    const revisions = e.revisions ? `, ${e.revisions.length} révision${e.revisions.length > 1 ? "s" : ""}` : "";
     const jeux = p.condition2 ? `2 cotes condition (${p.condition.nom || "CF1"}, ${p.condition2.nom || "CF2"})` : `cote condition « ${p.condition.nom || "sans nom"} »`;
-    return `${jeux}, ${n} maillon${n > 1 ? "s" : ""} · ${new Date(e.modif).toLocaleDateString("fr-FR")}`;
+    return `${jeux}, ${n} maillon${n > 1 ? "s" : ""}${revisions} · ${new Date(e.modif).toLocaleDateString("fr-FR")}`;
   };
 
   let zoneMessage = null, zoneListe = null, zoneNombre = null, ouverte = null; // ouverte : id de la ligne en cours de renommage
@@ -204,7 +239,7 @@
       el("button", { type: "button", class: "primaire petit", texte: "Ouvrir", "aria-label": "Ouvrir " + e.nom, onclick: () => {
         App.afficherPage("analyser");
         App.analyser.guide(false);
-        App.analyser.ouvrirEtude(e.probleme);
+        App.analyser.ouvrirEtude(e.probleme, e.revisions);
         window.scrollTo(0, 0);
       } }),
       el("button", { type: "button", class: "secondaire petit", texte: "Comparer", "aria-label": "Ajouter au comparatif : " + e.nom, onclick: () => {
@@ -214,7 +249,7 @@
       } }),
       el("button", { type: "button", class: "secondaire petit", texte: "Renommer", "aria-label": "Renommer " + e.nom, onclick: () => { ouverte = e.id; rendre(); } }),
       el("button", { type: "button", class: "secondaire petit", texte: "Dupliquer", "data-simple": true, "aria-label": "Dupliquer " + e.nom, onclick: () => {
-        const r = api.ajouter(e.probleme, "Copie de " + e.nom);
+        const r = api.ajouter(e.probleme, "Copie de " + e.nom, e.revisions);
         if (r.erreur) dire("erreur", r.erreur);
         else { dire("succes", `Copie créée : « ${r.copie.nom} ».`); rendre(); }
       } }),
@@ -241,10 +276,12 @@
   }
 
   function enregistrerEnCours(bouton) {
-    const r = api.ajouter(App.analyser.etudeComplete(), null);
+    const r = api.ajouter(App.analyser.etudeComplete(), null, App.analyser.revisions());
     if (r.erreur) { App.confirmer(bouton, false, "", "Enregistrement impossible", r.erreur); dire("erreur", r.erreur); return; }
-    App.confirmer(bouton, true, "Enregistrée", "", `Étude gardée dans Mes études : « ${r.copie.nom} ».`);
-    dire("succes", `Étude gardée dans Mes études : « ${r.copie.nom} ».`);
+    const fait = `Étude gardée dans Mes études : « ${r.copie.nom} ».`;
+    const omis = r.omis.length ? ` Trop gros, non gardé : ${r.omis.join(", ")} (utilisez « Enregistrer l'étude » pour un fichier complet).` : "";
+    App.confirmer(bouton, !omis, "Enregistrée", "Gardée en partie", fait + omis);
+    dire(omis ? "avertissement" : "succes", fait + omis);
     rendre();
   }
 
@@ -289,6 +326,7 @@
     rendre();
     section.open = !!zoneListe.querySelector(".etudes-liste") || !zoneMessage.hidden; // repliée tant qu'il n'y a rien à montrer
     document.addEventListener("etudes:maj", rendre);
+    window.addEventListener("storage", (e) => { if (e.key === CLE) rendre(); }); // liste changée dans un autre onglet
     // bouton de la page Étude
     const b = $("mes-etudes-enregistrer");
     if (b) b.addEventListener("click", () => enregistrerEnCours(b));

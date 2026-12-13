@@ -68,7 +68,7 @@
     ajouter.addEventListener("click", () => {
       if (!lus) return;
       const n = lus.length;
-      App.analyser.ajouterMaillons(lus);
+      if (!App.analyser.ajouterMaillons(lus)) return App.message(erreur, "erreur", "Rien n'est ajouté : 200 maillons au plus.");
       vider();
       fichier.value = "";
       App.message(retour, "succes", `${n} maillon(s) ajouté(s) à la chaîne. Vérifiez le sens de chacun et que la chaîne se ferme. Ctrl+Z annule.`);

@@ -17,6 +17,7 @@
   let premier = null; // promesse du premier aperçu (et des listes du calcul), attendue par le démarrage
 
   const CHAMPS_CONNUS = ["nom", "sens", "cote", "iso", "es", "ei", "loi", "materiau", "alpha", "tservice", "image", "imageAngle", "sens2"];
+  const MAX_MAILLONS = 200; // plafond des ajouts (collage, import), comme Mes études et les liens
   const MAILLON_VIDE = { nom: "", sens: "+", cote: "", iso: "", es: "", ei: "", loi: "normale", materiau: "", alpha: "", tservice: "", image: "", imageAngle: "", sens2: "" };
 
   // Silhouettes de pièces (symboles « img-… » de index.html) : image facultative de chaque maillon sur le schéma
@@ -746,6 +747,75 @@
     } catch (e) { return null; }
   }
 
+  // Étude remplacée par un lien : gardée à part jusqu'au retour, sinon la visite suivante ne reprendrait que celle du lien.
+  const CLE_PRECEDENTE = "chainecotes.precedente"; // { probleme, revisions }
+  const CLE_LIEN = "chainecotes.lien"; // étude d'un lien telle qu'ouverte : inchangée, elle ne remplace pas la précédente
+  const empreinteCas = (p) => JSON.stringify([p.condition.nom, p.condition.jmin, p.condition.jmax, p.maillons.map((m) => [m.nom, m.sens, m.cote, m.es, m.ei])]);
+  const lireStock = (cle) => { try { return localStorage.getItem(cle); } catch (e) { return null; } };
+  const montrerRetour = () => { $("revenir").hidden = !lireStock(CLE_PRECEDENTE); };
+
+  // Faux : le navigateur refuse de la garder.
+  function garderPrecedente() {
+    memoriser();
+    const commun = lireCommun();
+    if (pile[position] === lireStock(CLE_LIEN) || empreinteCas(commun) === empreinteCas(CAS_DE_BASE)) return true; // rien à perdre
+    const pieces = vue.pourFichier(), plan = libre ? libre.pourFichier() : null;
+    try {
+      localStorage.setItem(CLE_PRECEDENTE, JSON.stringify({ probleme: { ...commun, ...(pieces ? { pieces } : {}), ...(plan ? { plan } : {}) }, revisions: etude.revisions }));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // Remplace l'étude par une étude déjà contrôlée (lien, précédente, autre onglet).
+  function installer(p, revisions) {
+    etude = { cartouche: p.cartouche || null, revisions: revisions || [], pieces: p.pieces || null, plan: null };
+    poserProbleme(p);
+    poserPlan(p.plan);
+    $("resultats").hidden = true;
+    App.message($("erreur"), "erreur", "");
+    apercu();
+  }
+
+  function revenir() {
+    let g = null;
+    try { g = JSON.parse(lireStock(CLE_PRECEDENTE)); } catch (e) { /* illisible */ }
+    if (!g || App.etudes.controlerEtude(g.probleme)) return messageFichier("erreur", "Étude précédente illisible.");
+    const annuler = avantRemplacement(), avant = lireStock(CLE_PRECEDENTE);
+    garderPrecedente(); // l'étude quittée, si elle a changé depuis le lien, prend la place
+    if (lireStock(CLE_PRECEDENTE) === avant) try { localStorage.removeItem(CLE_PRECEDENTE); } catch (e) { /* sans mémoire */ }
+    installer(g.probleme, Array.isArray(g.revisions) ? g.revisions : []);
+    montrerRetour();
+    messageFichier("succes", "Étude précédente rétablie.");
+    annuler("Étude remplacée par la précédente");
+  }
+
+  // Bandeau du haut de la page : stockage plein, ou étude changée dans un autre onglet.
+  function alerter(texte, bouton) {
+    const zone = $("etude-alerte");
+    App.message(zone, "avertissement", texte);
+    if (bouton && texte) zone.append(" ", bouton);
+  }
+  let pleinSignale = false; // le bandeau affiché parle du stockage
+
+  function reprendreAutreOnglet() {
+    const p = etudeGardee();
+    let revisions = [];
+    try { revisions = JSON.parse(lireStock("chainecotes.revisions") || "[]"); } catch (e) { /* illisibles : sans elles */ }
+    alerter("");
+    if (!p || App.etudes.controlerEtude(p)) return messageFichier("erreur", "Étude de l'autre onglet illisible.");
+    const annuler = avantRemplacement();
+    installer({ ...p, plan: planGarde() }, Array.isArray(revisions) ? revisions : []);
+    annuler("Étude remplacée par celle de l'autre onglet");
+  }
+
+  function autreOnglet(e) {
+    if (e.key !== CLE_ETUDE || !e.newValue || e.newValue === pile[position]) return;
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: "Reprendre la sienne" });
+    b.addEventListener("click", reprendreAutreOnglet);
+    pleinSignale = false;
+    alerter("Étude modifiée dans un autre onglet : la prochaine saisie ici la remplacera.", b);
+  }
+
   // « chaine_jeu_axial » d'après le nom de la cote condition (sans accents ni espaces).
   const nomFichier = () => "chaine_" + ($("c-nom").value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || "de_cotes");
 
@@ -800,14 +870,15 @@
     try {
       const octets = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
       const p = JSON.parse(await lireLimite(new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw"))));
-      if (!p || !Array.isArray(p.maillons) || p.maillons.length > 200) throw new Error("contenu inattendu");
+      const refus = App.etudes.controlerEtude(p); // tout est contrôlé avant de toucher à la saisie
+      if (refus) throw new Error(refus);
       const annuler = avantRemplacement();
-      etude = { cartouche: p.cartouche || null, revisions: [], pieces: p.pieces || null, plan: null };
-      poserProbleme(p);
-      poserPlan(p.plan);
-      $("resultats").hidden = true;
-      apercu();
-      messageFichier("succes", "Étude ouverte depuis un lien. Cliquez sur Calculer.");
+      const gardee = garderPrecedente();
+      installer(p);
+      try { localStorage.setItem(CLE_LIEN, JSON.stringify(lireCommun())); } catch (e) { /* sans mémoire */ }
+      montrerRetour();
+      if (gardee) messageFichier("succes", "Étude ouverte depuis un lien. Cliquez sur Calculer.");
+      else messageFichier("avertissement", "Étude ouverte depuis un lien. Stockage plein : la précédente n'est pas gardée, faites « ↶ Annuler » pour la retrouver.");
       annuler("Étude remplacée par celle du lien");
     } catch (e) { console.warn("Lien d'étude :", e); messageFichier("erreur", "Lien illisible : il est incomplet ou abîmé. Copiez-le de nouveau en entier."); }
     App.afficherPage("analyser", { remplacer: true }); // l'adresse du lien devient celle de l'étude
@@ -1086,18 +1157,27 @@
 
   // Garde l'étude dans ce navigateur ; la mention de la page ne s'affiche que si l'écriture a réussi.
   function garderEtude(instantane) {
-    let garde = true;
-    try { localStorage.setItem(CLE_ETUDE, instantane); } catch (e) { garde = false; } // sans mémoire : l'étude n'est pas reprise à la prochaine visite
+    // étude refusée par le navigateur : on s'arrête, l'ancienne reste entière avec ses révisions et son plan
+    try { localStorage.setItem(CLE_ETUDE, instantane); } catch (e) {
+      $("etude-gardee").hidden = true;
+      pleinSignale = true;
+      alerter("Stockage du navigateur plein ou interdit : cette étude n'est pas gardée. Enregistrez-la en fichier.");
+      return;
+    }
+    const perdus = [];
     try {
       localStorage.removeItem(CLE_REVISIONS); // d'abord : jamais les révisions d'une autre étude
       if (etude.revisions.length) localStorage.setItem(CLE_REVISIONS, JSON.stringify(etude.revisions));
-    } catch (e) { garde = false; }
-    try { // plan de la vue « Libre » : d'abord retiré, jamais celui d'une autre étude ; un refus du navigateur ne change pas la mention
+    } catch (e) { perdus.push("les révisions"); }
+    try { // plan de la vue « Libre » : d'abord retiré, jamais celui d'une autre étude
       localStorage.removeItem(CLE_PLAN);
       const plan = libre && libre.pourFichier();
       if (plan) localStorage.setItem(CLE_PLAN, JSON.stringify(plan));
-    } catch (e) { /* sans mémoire ou plan trop gros : il part avec le fichier */ }
-    $("etude-gardee").hidden = !garde;
+    } catch (e) { perdus.push("le dessin libre"); }
+    $("etude-gardee").hidden = perdus.includes("les révisions");
+    if (perdus.length) alerter(`Stockage du navigateur plein : non gardé, ${perdus.join(" et ")}. Enregistrez l'étude en fichier.`);
+    else if (pleinSignale) alerter("");
+    pleinSignale = perdus.length > 0;
   }
 
   const planGarde = () => { try { return JSON.parse(localStorage.getItem(CLE_PLAN) || "null"); } catch (e) { return null; } };
@@ -1354,7 +1434,7 @@
           if (st.inertiel.table) {
             p.append(App.tableau(st.inertiel.table), App.legende(
               "L'inertie d'une cote mêle sa dispersion et son décentrage. Répartir l'inertie maxi du jeu également autorise des IT "
-              + "environ √n fois plus larges que la répartition égale au pire des cas, à condition que chaque cote soit produite "
+              + "environ √n fois plus larges que l'IT à contribution égale au pire des cas, à condition que chaque cote soit produite "
               + "avec cette inertie. Ordres de grandeur pour discuter d'une cotation, pas une cotation."));
           } else p.append(App.legende(st.inertiel.info));
           figures(p, r, "statistiques");
@@ -1946,6 +2026,7 @@
       e.preventDefault();
     });
     $("ajouter").addEventListener("click", () => {
+      if ($("maillons").tBodies[0].rows.length >= MAX_MAILLONS) return App.message($("coller-message"), "erreur", `${MAX_MAILLONS} maillons au plus.`);
       afficherMaillons([...lireMaillons(), { ...MAILLON_VIDE }]);
       focusLigne($("maillons").tBodies[0].rows.length - 1, ".m-nom");
       apercuDiffere();
@@ -2218,6 +2299,7 @@
       if (!nouvelles.length) return;
       e.preventDefault();
       const tr = e.target.closest("tr"), debut = tr ? [...tr.parentNode.children].indexOf(tr) : 0;
+      if (debut + nouvelles.length > MAX_MAILLONS) return App.message($("coller-message"), "erreur", `Collage refusé : ${MAX_MAILLONS} maillons au plus (${nouvelles.length} lignes collées à partir de la ligne ${debut + 1}).`);
       const lignes = lireMaillons(), refus = [], refusees = new Set();
       const attente = Promise.all(nouvelles.map(async (l, i) => { // les tolérances collées sont analysées par le calcul
         if (l.tol === undefined) return;
@@ -2240,6 +2322,9 @@
     });
     $("copier-lien").addEventListener("click", copierLien);
     window.addEventListener("hashchange", ouvrirLien); // lien collé dans la barre d'adresse de la page déjà ouverte
+    window.addEventListener("storage", autreOnglet);
+    $("revenir").addEventListener("click", revenir);
+    montrerRetour();
     document.addEventListener("themechange", () => { if (pont) apercu(); }); // silhouettes du schéma aux couleurs du thème
     // texte de l'étude (données, résultats, démarche) : fabriqué par le calcul, pour le bloc-notes et pour une IA
     // (l'étude est lue au clic, avant la réponse du calcul)
@@ -2370,10 +2455,12 @@
       annuler("Étude remplacée");
     },
     // Ajoute des maillons (dicts du pont) à la suite de ceux de la chaîne.
-    ajouterMaillons(liste) {
+    ajouterMaillons(liste) { // faux : refusé (plafond), rien n'est ajouté
+      if (lireMaillons().length + liste.length > MAX_MAILLONS) return false;
       afficherMaillons([...lireMaillons(), ...liste.map(versLigne)], true);
       $("resultats").hidden = true;
       apercu();
+      return true;
     },
     // Pièces de la chaîne active : { rang (ligne du tableau, à partir de 0), nom, sens ("+" ou "-"), es, ei (écarts saisis, texte) }, pour
     // « Ajouter un défaut géométrique » (es − ei = IT de la pièce, pour la phrase « IT effectif »).
@@ -2400,12 +2487,12 @@
     // Étude complète (avec sa deuxième cote condition éventuelle) pour « Mes études » ; ouvrirEtude la remplace, sans la recalculer.
     // Avec le plan de la vue « Libre » s'il y en a un (clé « plan », comme dans le fichier d'étude).
     etudeComplete() {
-      const commun = lireCommun(), plan = libre ? libre.pourFichier() : null;
-      return plan ? { ...commun, plan } : commun;
+      const commun = lireCommun(), plan = libre ? libre.pourFichier() : null, pieces = vue.pourFichier();
+      return { ...commun, ...(pieces ? { pieces } : {}), ...(plan ? { plan } : {}) };
     },
-    ouvrirEtude(probleme) {
+    ouvrirEtude(probleme, revisions) {
       const annuler = avantRemplacement();
-      etude = { cartouche: probleme.cartouche || null, revisions: [], plan: null };
+      etude = { cartouche: probleme.cartouche || null, revisions: revisions || [], pieces: probleme.pieces || null, plan: null };
       poserProbleme(probleme);
       poserPlan(probleme.plan);
       $("resultats").hidden = true;

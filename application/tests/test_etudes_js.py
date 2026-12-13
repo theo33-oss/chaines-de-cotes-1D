@@ -88,4 +88,33 @@ def test_fusion_et_plafond():
 
 
 def test_fichier_trop_gros_refuse():
-    assert "trop gros" in node("return e.lireImport('x'.repeat(3100000));")["erreur"]
+    assert "trop gros" in node("return e.lireImport('x'.repeat(20000001));")["erreur"]
+
+
+def test_pieces_et_revisions_gardees():
+    pieces = {"cotes": [], "contacts": [], "depart": "", "arrivee": "", "choix": 0}
+    d = json.loads(export())
+    d["copies"][0]["probleme"]["pieces"] = pieces
+    d["copies"][0]["revisions"] = [{"indice": "A", "probleme": PROBLEME}]
+    copie = lire(json.dumps(d))["copies"][0]
+    assert copie["probleme"]["pieces"] == pieces and copie["revisions"][0]["indice"] == "A"
+    assert "revisions" not in lire(export())["copies"][0]  # ancienne copie : lisible, sans révisions
+    assert node("return [e.nettoyerRevisions([{probleme: {n: 'x'.repeat(600000)}}]), e.nettoyerRevisions([5])];") == [None, None]
+
+
+@pytest.mark.parametrize("texte", [
+    '{"condition": {}}',
+    '{"condition": {}, "maillons": [null]}',
+    '{"condition": {}, "maillons": [{"nom": {"a": 1}}]}',
+    '{"condition": {"jmax": 1e999}, "maillons": []}',
+    '{"condition": {}, "maillons": [], "reglages": [1]}',
+    '{"condition": {}, "maillons": [], "plan": {"points": 1}}',
+    '{"condition": {}, "maillons": [{"__proto__": {}}]}',
+    '{"condition": {}, "maillons": [' + ",".join(["{}"] * 201) + "]}",
+])
+def test_lien_abime_refuse(texte):
+    assert node(f"return e.controlerEtude(JSON.parse({json.dumps(texte)}));") != ""
+
+
+def test_lien_sain_accepte():
+    assert node(f"return e.controlerEtude({json.dumps(PROBLEME)});") == ""
