@@ -102,7 +102,7 @@ def test_ctrl_v_dans_les_revisions_affiche_le_bloc(fenetre, qtbot):
     table.setCurrentCell(0, 0)
     QApplication.clipboard().setText("x\ny")
     qtbot.keyClick(table, Qt.Key.Key_V, CTRL)
-    qtbot.wait(20)
+    qtbot.waitUntil(lambda: bool(recus))  # le bloc est envoyé en différé
     assert recus == [[(0, "a", "x")]] and "1 ligne(s) en trop" in _message(fenetre)
 
 
@@ -123,9 +123,14 @@ def test_ctrl_z_garde_la_position(fenetre, qtbot):
     fenetre._surveiller()
     page = fenetre.pages["calcul"][1]
     page.tout()
-    qtbot.wait(100)
-    barre = max((a.verticalScrollBar() for a in page.findChildren(QScrollArea)), key=lambda b: b.maximum())
-    assert barre.maximum() > 100
+    aire = page.volets.zones[0]  # la saisie : la plus longue des deux colonnes, désignée et non devinée
+    barre = aire.verticalScrollBar()
+
+    def enPlace() -> bool:  # la mise en page se fait en plusieurs passes, pas en un temps fixé d'avance
+        contenu = aire.widget()
+        return barre.maximum() > 100 and contenu.height() == max(contenu.sizeHint().height(), aire.viewport().height())
+
+    qtbot.waitUntil(enPlace)
     barre.setValue(100)
     fenetre.annuler()
     qtbot.wait(100)
@@ -161,12 +166,12 @@ def test_entree_descend_et_suppr_efface(fenetre, qtbot):
     champ.selectAll()
     qtbot.keyClicks(champ, "7")
     qtbot.keyClick(champ, Qt.Key.Key_Return)
-    qtbot.wait(50)
-    assert state.probleme()["maillons"][1]["cote"] == 7.0 and table.currentRow() == 2
+    # la case est validée en file d'attente, puis surChange en différé : on attend l'effet, pas une durée
+    qtbot.waitUntil(lambda: state.probleme()["maillons"][1]["cote"] == 7.0)
+    assert table.currentRow() == 2
     table.setCurrentCell(0, _colonne(table, "nom"))
     qtbot.keyClick(table, Qt.Key.Key_Delete)
-    qtbot.wait(50)
-    assert state.probleme()["maillons"][0]["nom"] == ""
+    qtbot.waitUntil(lambda: state.probleme()["maillons"][0]["nom"] == "")
 
 
 def test_apres_ajouter_le_focus_est_sur_la_nouvelle_ligne(fenetre, qtbot):
