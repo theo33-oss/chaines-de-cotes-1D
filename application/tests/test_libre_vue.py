@@ -12,10 +12,10 @@ os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import main as application  # noqa: E402
-from PySide6.QtCore import QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QColor, QImage, QPainter  # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QGraphicsLineItem, QLabel, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QGraphicsLineItem, QLabel, QPushButton  # noqa: E402
 from chainecotes.bureau import state, widgets  # noqa: E402
 from chainecotes.bureau.libre_modele import ModeleLibre, libreDispo  # noqa: E402
 from chainecotes.bureau.vueplan import VuePlan  # noqa: E402
@@ -185,6 +185,15 @@ def _vierge(qtbot, echelle=None, **plan):
 
 def _pos(vue, x, y):
     return vue.mapFromScene(QPointF(x, y))
+
+
+def _bouger(vue, x, y):
+    """Mouvement de souris envoyé à la vue : QTest.mouseMove ne le livre pas toujours hors du mode sans écran."""
+    p = QPointF(_pos(vue, x, y))
+    ici = QPointF(vue.viewport().mapToGlobal(p.toPoint()))
+    aucun = Qt.MouseButton.NoButton
+    e = QMouseEvent(QEvent.Type.MouseMove, p, ici, aucun, aucun, Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(vue.viewport(), e)
 
 
 def _clic(vue, x, y, mods=Qt.KeyboardModifier.NoModifier, bouton=G):
@@ -670,7 +679,7 @@ def test_longueur_au_clavier_pendant_le_trace(qtbot):
     m = vue.modele
     vue.setOutil("maillon")
     _clic(vue, 100, 300)
-    QTest.mouseMove(vue.viewport(), _pos(vue, 400, 300))
+    _bouger(vue, 400, 300)
     z = vue.zoom()
     vue.zoomer(1.5)
     QTest.keyClick(vue, Qt.Key.Key_4)
@@ -679,7 +688,7 @@ def test_longueur_au_clavier_pendant_le_trace(qtbot):
     QTest.keyClick(champ, Qt.Key.Key_0)  # « 0 » ne recadre pas la vue
     assert vue.zoom() == pytest.approx(1.5 * z)
     QTest.keyClicks(champ, ",5")
-    QTest.mouseMove(vue.viewport(), _pos(vue, 400, 300))
+    _bouger(vue, 400, 300)
     QTest.keyClick(champ, Qt.Key.Key_Return)
     assert vue.champLongueur is None
     assert m.maillons[0]["cote"] == 40.5 and m.points[-1]["x"] == pytest.approx(262, abs=1)
