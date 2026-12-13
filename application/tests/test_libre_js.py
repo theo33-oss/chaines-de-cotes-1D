@@ -1,5 +1,7 @@
 ﻿"""Mode « Libre » du site : logique pure du dessin de maillons (docs/js/librecalc.js), exécutée sous Node sans navigateur."""
 
+import atexit
+import functools
 import json
 import shutil
 import subprocess
@@ -13,13 +15,42 @@ SCRIPT = RACINE / "docs" / "js" / "librecalc.js"
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node absent")
 
 
-def node(code: str):
-    sortie = subprocess.run(
-        ["node", "-e", f"const l = require({json.dumps(str(SCRIPT))}); const sortie = (() => {{ {code} }})(); console.log(JSON.stringify(sortie));"],
-        capture_output=True, text=True, encoding="utf-8", timeout=60,
+# Un seul Node pour tout le fichier : un lancement par appel coûtait l'essentiel du temps. Il lit un code par ligne et
+# répond par une ligne.
+SERVEUR = """
+const vm = require('vm');
+globalThis.l = require(SCRIPT);
+globalThis.require = require;
+require('readline').createInterface({ input: process.stdin }).on('line', (ligne) => {
+  let reponse;
+  try {
+    const sortie = vm.runInThisContext('(() => {' + JSON.parse(ligne) + '})()', { timeout: 60000 });
+    reponse = { sortie: sortie === undefined ? null : sortie };
+  } catch (e) {
+    reponse = { erreur: String((e && e.stack) || e) };
+  }
+  process.stdout.write(JSON.stringify(reponse) + '\\n');
+});
+"""
+
+
+@functools.cache
+def _serveur() -> subprocess.Popen:
+    p = subprocess.Popen(
+        ["node", "-e", SERVEUR.replace("SCRIPT", json.dumps(str(SCRIPT)))],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
     )
-    assert sortie.returncode == 0, sortie.stderr
-    return json.loads(sortie.stdout)
+    atexit.register(p.communicate, timeout=60)  # entrée fermée : Node s'arrête de lui-même
+    return p
+
+
+def node(code: str):
+    p = _serveur()
+    p.stdin.write(json.dumps(code) + "\n")
+    p.stdin.flush()
+    reponse = json.loads(p.stdout.readline())
+    assert "erreur" not in reponse, reponse["erreur"]
+    return reponse["sortie"]
 
 
 def maillon(p1, p2, s=1, axe="h", jeu=None):

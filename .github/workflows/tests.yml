@@ -23,6 +23,8 @@ jobs:
           cache-dependency-path: application/requirements.lock
       - run: pip install -r requirements.lock pytest pytest-qt pypdf
       - run: python -m pytest -q -p no:cacheprovider --ignore=tests/test_bouton_calculer_haut.py --ignore=tests/test_bureau.py --ignore=tests/test_bureau_saisie_en_cours.py --ignore=tests/test_bureau_comme_le_site.py --ignore=tests/test_comparer_repartition.py --ignore=tests/test_etude.py --ignore=tests/test_lot3.py --ignore=tests/test_procedes_atelier.py --ignore=tests/test_proposition_limites.py --ignore=tests/test_validation_verrou.py
+      - name: Essai du pont du site (tous les exemples par les fonctions de la page)
+        run: python tools/essai_pont.py
 
   bureau:
     name: Tests du bureau (Qt sans écran)
@@ -70,5 +72,8 @@ jobs:
           python construire_web.py
           git diff --exit-code -- docs/chainecotes.zip docs/index.html docs/sw.js docs/app.js docs/icone.svg docs/paquets
           test -z "$(git status --porcelain docs/paquets)"  # le plotly allégé est bien dans le dépôt
+      - name: Syntaxe des scripts de la page
+        run: |
+          for f in docs/*.js docs/js/*.js; do node --check "$f" || exit 1; done
       - name: Empreintes (integrity) des scripts tiers
         run: python application/tools/verifier_sri.py
