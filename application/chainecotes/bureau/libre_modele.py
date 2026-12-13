@@ -578,6 +578,15 @@ class ModeleLibre:
         self.recalculerTout()
         return True
 
+    def retourner(self, f: dict | None) -> None:
+        """Inverse la flèche f (None : le jeu). Le sens des autres flèches peut changer avec le chemin de la boucle."""
+        cible = f if f is not None else self.jeu
+        if not cible:
+            return
+        self._ecrire()
+        cible["de"], cible["vers"] = cible["vers"], cible["de"]
+        self.recalculerTout()
+
     # ----- réglages du plan -----
 
     def definirAxe(self, axe: str) -> None:

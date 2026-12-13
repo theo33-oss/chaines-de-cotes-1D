@@ -706,3 +706,32 @@ def test_selection_au_rectangle(qtbot):
     assert vue.elements == [("point", a["id"]), ("point", b["id"]), ("fleche", f)]
     vue.supprimerSelection()
     assert len(m.points) == 1 and not m.fleches
+
+
+def test_barre_axe_angle_arrondi_retirer_retourner(fenetre):
+    from test_projet_plan import BASE, PLAN
+
+    state.definirProbleme({**copy.deepcopy(BASE), "plan": copy.deepcopy(PLAN)})
+    fenetre.aller("libre")
+    page = fenetre.pages["libre"][1]
+    assert not page.boutonTableau.isEnabled() and not page.boutonRetourner.isEnabled()
+    page.choixAxe.setCurrentIndex(1)
+    page.choixAxe.activated.emit(1)
+    page.boutonAngle.click()
+    page.choixArrondi.setCurrentIndex(2)
+    page.choixArrondi.activated.emit(2)
+    plan = state.probleme()["plan"]
+    assert plan["axe"] == "v" and plan["parallele"] is False and plan["arrondi"] == 1.0 and page.boutonAngle.isChecked()
+    page.choixAxe.setCurrentIndex(0)
+    page.choixAxe.activated.emit(0)
+    f = next(f for f in page.modele.fleches if page.modele.aLigne(f))
+    page.vue._choisir(("fleche", f))
+    bouts = (f["de"], f["vers"])
+    page.boutonRetourner.click()
+    assert (f["de"], f["vers"]) == bouts[::-1]
+    n = len(state.probleme()["maillons"])
+    page.boutonTableau.click()
+    assert f.get("liaison") and len(state.probleme()["maillons"]) == n - 1 and page.boutonTableau.text() == "Rendre au tableau"
+    page.boutonTableau.click()
+    assert not f.get("liaison") and len(state.probleme()["maillons"]) == n
+    page.modele.controler()
