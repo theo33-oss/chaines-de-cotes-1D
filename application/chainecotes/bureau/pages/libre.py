@@ -9,7 +9,7 @@ chaque geste de dessin passe par le modèle puis remet le tableau des maillons �
 import copy
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSplitter,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSplitter,
                                QVBoxLayout, QWidget)
 
 from chainecotes.bureau import editeur, planimage, state, widgets
@@ -132,7 +132,10 @@ class PageLibre(Page):
         self.boutonTableau = self._bouton("Retirer du tableau", self._retirerOuRendre)
         self.boutonRetourner = self._bouton("Retourner", self._retourner)
         self.boutonRetourner.setToolTip("Inverser le sens de la flèche ou du jeu choisi")
-        for w in (QLabel("Axe"), self.choixAxe, self.boutonAngle, QLabel("Arrondi des cotes"), self.choixArrondi,
+        self.case15 = QCheckBox("Aimanter à 15°")
+        self.case15.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.case15.toggled.connect(lambda oui: setattr(self.vue, "pas15", oui))
+        for w in (QLabel("Axe"), self.choixAxe, self.case15, self.boutonAngle, QLabel("Arrondi des cotes"), self.choixArrondi,
                   self.boutonTableau, self.boutonRetourner):  # fmt: skip
             barre.addWidget(w)
         barre.addStretch(1)
@@ -201,7 +204,7 @@ class PageLibre(Page):
             self.modele._noterCotes()  # cotes du tableau connues : une cote retapée sera reconnue
             self.vue.definirModele(self.modele)
             self._empreinteAffichee = None
-            self._afficherImage()
+            self._afficherImage(force=True)  # sans image : « Retirer » grisé, « Retrouver » caché
             self._majOutils()
         else:
             self.vue.recharger()
@@ -366,7 +369,7 @@ class PageLibre(Page):
         z.titre("Plan de l'étude")
         plan = state.probleme().get("plan")
         z.texte("Vue du plan enregistré dans l'étude : points, flèches des maillons, liaisons, jeu et cotes. "
-                "Molette : zoom ; touche 0 : tout voir. Outils D, J, E, V : voir la barre au-dessus du plan." if plan else
+                "Molette : zoom ; touche 0 : tout voir. Outils D, J, C, E, V : voir la barre au-dessus du plan." if plan else
                 "Cette étude n'a pas de plan : tracez des flèches avec l'outil Maillon (D) ; la grille remplace l'image pour l'instant.")  # fmt: skip
 
     def _saisie(self, z: Zone) -> None:

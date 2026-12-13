@@ -357,19 +357,25 @@ def _zone(vue, genre):
     return next(i for i, g, f in vue._zones if g == genre)
 
 
+def _taper(vue, texte):
+    """Saisie sur place : le champ ouvert reçoit le texte puis Entrée."""
+    vue.champCote.setText(texte)
+    QTest.keyClick(vue.champCote, Qt.Key.Key_Return)
+
+
 def test_double_clic_sur_la_cote_la_pilote(qtbot):
     vue = _plan_etalonne(qtbot)
     m = vue.modele
     item = _zone(vue, "cote")
-    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(30.0, True)):
-        _dclic(vue, item.pos().x(), item.pos().y())
+    _dclic(vue, item.pos().x(), item.pos().y())
+    _taper(vue, "30")
     assert m.maillons[0]["cote"] == 30.0
     assert m.pointPar(m.fleches[0]["vers"])["x"] == pytest.approx(220.0, abs=1)  # 30 mm / 0,25 = 120 px
     _relu(vue)
     # Entrée sur la flèche choisie : même chose
     vue.selection = ("fleche", m.fleches[0])
-    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(40.0, True)):
-        QTest.keyClick(vue, Qt.Key.Key_Return)
+    QTest.keyClick(vue, Qt.Key.Key_Return)
+    _taper(vue, "40")
     assert m.maillons[0]["cote"] == 40.0 and m.pointPar(m.fleches[0]["vers"])["x"] == pytest.approx(260.0, abs=1)
     _relu(vue)
 
@@ -391,12 +397,14 @@ def test_double_clic_sur_l_angle(qtbot):
     vue = _plan_etalonne(qtbot, parallele=False)
     m = vue.modele
     item = _zone(vue, "angle")
-    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(95.0, True)):  # refusé
-        _dclic(vue, item.pos().x(), item.pos().y())
+    _dclic(vue, item.pos().x(), item.pos().y())
+    _taper(vue, "95")  # refusé : le champ reste ouvert
+    assert vue.champCote is not None
+    QTest.keyClick(vue.champCote, Qt.Key.Key_Escape)
     assert m.pointPar(m.fleches[0]["vers"])["y"] == pytest.approx(360, abs=1)
     item = _zone(vue, "angle")
-    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(20.0, True)):
-        _dclic(vue, item.pos().x(), item.pos().y())
+    _dclic(vue, item.pos().x(), item.pos().y())
+    _taper(vue, "20")
     assert m.maillons[0].get("angle") == pytest.approx(20.0, abs=0.2)
     _relu(vue)
 
@@ -532,8 +540,8 @@ def test_cote_mesuree_marquee_et_cote_oblique_le_long_de_l_axe(qtbot):
     assert item.pos().y() < 220  # ligne de cote horizontale, posée au-dessus du point le plus haut
     vue.setOutil("selection")
     item = _zone(vue, "cote")
-    with mock.patch.object(vueplan.QInputDialog, "getDouble", return_value=(80.0, True)):
-        _dclic(vue, item.pos().x(), item.pos().y())
+    _dclic(vue, item.pos().x(), item.pos().y())
+    _taper(vue, "80")
     assert m.maillons[0]["cote"] == 80.0 and _zone(vue, "cote").texte == "80"  # saisie : plus de « ≈ »
     _relu(vue)
 
@@ -735,3 +743,42 @@ def test_barre_axe_angle_arrondi_retirer_retourner(fenetre):
     page.boutonTableau.click()
     assert not f.get("liaison") and len(state.probleme()["maillons"]) == n
     page.modele.controler()
+
+
+def test_editeur_sur_place_tab_et_echap(qtbot):
+    vue = _plan_etalonne(qtbot)
+    m = vue.modele
+    f = m.fleches[0]
+    cote = m.maillons[0]["cote"]
+    assert vue.editer(f)
+    vue.champCote.setText("12")
+    QTest.keyClick(vue.champCote, Qt.Key.Key_Escape)
+    assert vue.champCote is None and m.maillons[0]["cote"] == cote
+    vue.editer(f)
+    vue.champCote.setText("12,5")
+    QTest.keyClick(vue.champCote, Qt.Key.Key_Tab)
+    assert m.maillons[0]["cote"] == 12.5
+    _relu(vue)
+
+
+def test_raccourcis_p_f_fleches_et_cotation(qtbot):
+    vue = _vierge(qtbot)
+    m = vue.modele
+    vue._curseur = QPointF(vue.mapFromScene(QPointF(200, 200)))
+    QTest.keyClick(vue, Qt.Key.Key_P)
+    vue._curseur = QPointF(vue.mapFromScene(QPointF(400, 200)))
+    QTest.keyClick(vue, Qt.Key.Key_P)
+    assert len(m.points) == 2
+    a, b = (p["id"] for p in m.points)
+    x = m.pointPar(b)["x"]
+    QTest.keyClick(vue, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+    assert m.pointPar(b)["x"] == pytest.approx(x + 10)
+    m.etalonner([0, 0], [400, 0], 100)
+    vue.elements = [("point", a), ("point", b)]
+    QTest.keyClick(vue, Qt.Key.Key_F)
+    assert len(m.fleches) == 1 and (m.fleches[0]["de"], m.fleches[0]["vers"]) == (a, b)
+    QTest.keyClick(vue, Qt.Key.Key_C)
+    assert vue.outil == "cotation"
+    vue._coter(b, a)  # flèche déjà là : sa cote s'ouvre, rien n'est créé
+    assert vue.champCote is not None and len(m.fleches) == 1
+    _relu(vue)

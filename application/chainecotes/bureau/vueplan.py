@@ -5,15 +5,16 @@ Coordonnées de scène = pixels de l'image (y vers le bas), sans conversion. Les
 de la vue, et les cotes (décalage, rayon d'arc) sont recalculées quand le zoom change. La vue n'est jamais placée dans une
 Section : Section.rafraichir() détruit ses widgets.
 
-Outils : « maillon » (D) et « jeu » (J) en clic-clic avec aperçu élastique, « etalonner » (E), « selection » (V : glisser un point,
-Suppr, clic sur une flèche). Chaque changement passe par le modèle, puis la vue émet `modifie` (la page remet le tableau à jour).
+Outils : « maillon » (D) et « jeu » (J) en clic-clic avec aperçu élastique, « cotation » (C : coter deux points), « etalonner » (E),
+« selection » (V : glisser un point, flèches du clavier, Suppr, clic sur une flèche). La cote ou l'angle se saisit sur place.
+Touches P (poser un point) et F (flèche entre deux points choisis). Chaque changement passe par le modèle, puis la vue émet `modifie` (la page remet le tableau à jour).
 """
 
 from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
@@ -39,15 +40,19 @@ MARGE_SCENE = 1.0  # la scène déborde de l'image de cette fraction de sa taill
 RAYON_POINT = 4.5
 SEUIL_GLISSE = 4  # pixels écran : en dessous, l'appui est un clic
 PRISE_POINT, PRISE_FLECHE = 10, 6  # rayons de prise de la souris en pixels écran
-OUTILS = {"maillon": "Maillon", "jeu": "Jeu", "etalonner": "Étalonner", "selection": "Sélection"}
-TOUCHES_OUTILS = {Qt.Key.Key_D: "maillon", Qt.Key.Key_J: "jeu", Qt.Key.Key_E: "etalonner", Qt.Key.Key_V: "selection"}
+OUTILS = {"maillon": "Maillon", "jeu": "Jeu", "cotation": "Cotation", "etalonner": "Étalonner", "selection": "Sélection"}
+TOUCHES_OUTILS = {Qt.Key.Key_D: "maillon", Qt.Key.Key_J: "jeu", Qt.Key.Key_C: "cotation", Qt.Key.Key_E: "etalonner",
+                  Qt.Key.Key_V: "selection"}
+FLECHES_CLAVIER = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1)}
 AIDE_OUTILS = {
     "maillon": "Maillon : cliquez le départ puis l'arrivée de chaque flèche (l'arrivée devient le départ suivant). "
-               "Plan étalonné : taper la longueur puis Entrée. Maj : suivre l'axe. Échap, clic droit ou double-clic : terminer la chaîne.",
+               "Plan étalonné : taper la longueur puis Entrée. Maj : suivre l'axe. P : poser un point. Échap, clic droit ou double-clic : terminer la chaîne.",
     "jeu": "Jeu : cliquez le départ puis l'arrivée de la flèche du jeu (ou glissez d'un point à l'autre). Échap : annuler.",
+    "cotation": "Cotation : cliquez une cote pour la modifier, ou deux points pour les coter (la flèche est créée si elle manque).",
     "etalonner": "Étalonner : cliquez deux points dont vous connaissez la distance réelle. Échap : annuler.",
     "selection": "Sélection : cliquez un point ou une flèche ; glissez un point pour le déplacer ; Ctrl + clic : en ajouter ou en retirer ; "
-                 "Maj ou Ctrl + glisser sur le fond : rectangle ; Suppr : supprimer la sélection ; "
+                 "Maj ou Ctrl + glisser sur le fond : rectangle ; flèches du clavier : déplacer le point "
+                 "(Maj : 10 px) ; deux points puis F : les relier ; Suppr : supprimer la sélection ; "
                  "double-clic sur une cote ou un angle : le modifier.",
 }
 CLAIR = {"page": "#F6F4FA", "feuille": "#FFFFFF", "grille": "#E2DDF1", "encre": "#2A1B4A", "point": "#3D246C", "plus": "#17692F",
@@ -119,6 +124,35 @@ class _ChampLongueur(QLineEdit):
             self.annule.emit()
 
 
+class _ChampCote(QLineEdit):
+    """Cote ou angle saisi sur place. Tab passe à la cote suivante au lieu de changer de widget."""
+
+    valide = Signal()
+    annule = Signal()
+    suivant = Signal(int)
+    quitte = Signal()
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+            self.suivant.emit(-1 if event.key() == Qt.Key.Key_Backtab else 1)
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.valide.emit()
+        elif event.key() == Qt.Key.Key_Escape:
+            self.annule.emit()
+        else:
+            super().keyPressEvent(event)
+        event.accept()
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        if event.reason() not in (Qt.FocusReason.PopupFocusReason, Qt.FocusReason.ActiveWindowFocusReason):
+            self.quitte.emit()
+
+
 class VuePlan(QGraphicsView):
     """Plan du mode Libre : `modele` (ModeleLibre) donne les points et flèches ; `recharger()` relit le modèle."""
 
@@ -140,6 +174,9 @@ class VuePlan(QGraphicsView):
         self._etalon1: list | None = None
         self._geste: dict | None = None
         self.champLongueur: _ChampLongueur | None = None  # longueur en cours de saisie pendant le tracé
+        self.champCote: _ChampCote | None = None  # cote ou angle en cours de saisie sur place
+        self._edition: tuple | None = None  # (flèche, angle ?) du champ ci-dessus
+        self.pas15 = False  # case « Aimanter à 15° » de la page
         self._curseur: QPointF | None = None
         self._apercu: list[QGraphicsItem] = []
         self._zones: list[tuple] = []
@@ -179,6 +216,7 @@ class VuePlan(QGraphicsView):
     def definirModele(self, modele: ModeleLibre | None) -> None:
         """Nouveau modèle (autre étude) : la vue est ajustée au plan."""
         self._fermerLongueur()
+        self._fermerCote()
         self.modele = modele
         self.chaine = self.selection = self._etalon1 = self._geste = None
         self.proposeEtalon = False
@@ -284,6 +322,7 @@ class VuePlan(QGraphicsView):
             self._dessinerPoints(m)
         self._dessinerCotes()
         self._majApercu()
+        self._placerCote()
         self.viewport().update()
         self.selectionChangee.emit()
 
@@ -464,6 +503,12 @@ class VuePlan(QGraphicsView):
     def _apresZoom(self) -> None:
         if abs(self.zoom() - self._zoomCotes) > 1e-9:
             self._dessinerCotes()
+        self._placerCote()
+
+    def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802 : nom imposé par Qt
+        super().scrollContentsBy(dx, dy)
+        if getattr(self, "champCote", None) is not None:
+            self._placerCote()
 
     def zoomer(self, facteur: float) -> None:
         """Zoom de `facteur` autour du pointeur (ou du centre) ; l'échelle reste entre ZOOM_MIN et ZOOM_MAX."""
@@ -492,6 +537,7 @@ class VuePlan(QGraphicsView):
         self.chaine = None
         self._geste = None
         self._fermerLongueur()
+        self._fermerCote()
         self._effacerApercu()
         self.changement.emit()
         self.statut.emit(AIDE_OUTILS[nom])
@@ -516,7 +562,7 @@ class VuePlan(QGraphicsView):
 
     def _options(self, mods, avecAxe: bool = True) -> dict:
         maj = bool(mods & Qt.KeyboardModifier.ShiftModifier)
-        return {"zoom": self.zoom(), "desactive": maj, "axe": self.modele.axeU() if maj and avecAxe else None}
+        return {"zoom": self.zoom(), "desactive": maj, "axe": self.modele.axeU() if maj and avecAxe else None, "pas15": self.pas15}
 
     def _scene(self, position: QPointF) -> list:
         q = self.mapToScene(position.toPoint())
@@ -606,7 +652,7 @@ class VuePlan(QGraphicsView):
         if mods is None:
             mods = Qt.KeyboardModifier.NoModifier
         p = self._scene(self._curseur)
-        if self.chaine and self.outil in ("maillon", "jeu"):
+        if self.chaine and self.outil in ("maillon", "jeu", "cotation"):
             dep = m.pointPar(self.chaine)
             if dep is None:
                 self.chaine = None
@@ -704,6 +750,12 @@ class VuePlan(QGraphicsView):
             self.setOutil(TOUCHES_OUTILS[cle])
         elif cle in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
             self.supprimerSelection()
+        elif cle == Qt.Key.Key_P:
+            self.poserPoint()
+        elif cle == Qt.Key.Key_F:
+            self.relierPointsChoisis()
+        elif cle in FLECHES_CLAVIER and self.selection and self.selection[0] == "point":
+            self._pousserPoint(*FLECHES_CLAVIER[cle], 10 if mods & Qt.KeyboardModifier.ShiftModifier else 1)
         elif cle in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if self.selection and self.selection[0] == "fleche" and not self.chaine:
                 self.editer(self.selection[1])
@@ -718,6 +770,44 @@ class VuePlan(QGraphicsView):
         if event.key() == Qt.Key.Key_Shift:
             self._majApercu(event.modifiers())
         super().keyReleaseEvent(event)
+
+    def poserPoint(self) -> None:
+        """Touche P : point sous le pointeur (au centre de la vue s'il est ailleurs), ou sélection du point déjà là."""
+        m = self.modele
+        if m is None:
+            return
+        v = self.viewport()
+        dedans = self._curseur is not None and v.rect().contains(self._curseur.toPoint())
+        p = self._scene(self._curseur if dedans else QPointF(v.rect().center()))
+        c = self.cibleA(p)
+        if c and c[0] == "point":
+            self._choisir(("point", c[1]))
+            return
+        L, H = self.dimensions()
+        if not (0 <= p[0] <= L and 0 <= p[1] <= H):
+            self.statut.emit("Visez l'intérieur du plan pour poser un point.")
+            return
+        q = m.creerPoint(_r2(p[0]), _r2(p[1]))
+        if q is None:
+            self.statut.emit("Limite de points atteinte.")
+            return
+        self.selection = ("point", q["id"])
+        self._modifie(f"Point {self.nom(q['id'])} posé.")
+
+    def relierPointsChoisis(self) -> None:
+        """Touche F : flèche (maillon) du premier vers le second des deux points choisis."""
+        if len(self.elements) != 2 or any(g != "point" for g, _ in self.elements):
+            self.statut.emit("Touche F : choisissez d'abord deux points (outil Sélection, Ctrl + clic) ; la flèche ira du premier au second.")
+            return
+        self._finirMaillon(self.elements[0][1], self.elements[1][1], False)
+
+    def _pousserPoint(self, dx: int, dy: int, pas: int) -> None:
+        ident = self.selection[1]
+        p = self.modele.pointPar(ident)
+        L, H = self.dimensions()
+        x, y = min(max(p["x"] + dx * pas, 0), L), min(max(p["y"] + dy * pas, 0), H)
+        if self.modele.deplacerPoint(ident, _r2(x), _r2(y), True) is not None:
+            self._modifie(f"Point {self.nom(ident)} déplacé.")
 
     def _echap(self) -> None:
         if self.chaine:
@@ -776,6 +866,7 @@ class VuePlan(QGraphicsView):
 
     def mousePressEvent(self, event) -> None:
         b = event.button()
+        self._terminerCote()
         self._fermerLongueur()
         self.setFocus()
         if b == Qt.MouseButton.RightButton:
@@ -799,7 +890,7 @@ class VuePlan(QGraphicsView):
 
     def _demarrerGeste(self, g: dict) -> None:
         c = g["cible"]
-        if c and c[0] == "point" and self.outil in ("maillon", "jeu"):
+        if c and c[0] == "point" and self.outil in ("maillon", "jeu", "cotation"):
             g["type"] = "tirage"
         elif c and c[0] == "point" and self.outil == "selection":
             g["type"], g["id"] = "deplace", c[1]
@@ -906,7 +997,7 @@ class VuePlan(QGraphicsView):
         if c and c[0] in ("cote", "angle"):
             self.chaine = None
             self.editer(c[1], c[0] == "angle")
-        elif self.outil in ("maillon", "jeu"):
+        elif self.outil in ("maillon", "jeu", "cotation"):
             self.terminerChaine()  # le premier clic du double-clic a déjà tout fait : rien n'est créé en plus
         elif self.outil == "selection" and c is None:
             self.ajuster()
@@ -920,9 +1011,12 @@ class VuePlan(QGraphicsView):
             return
         if self.outil == "etalonner":
             self._clicEtalonnage(p, mods)
+        elif self.outil == "cotation" and c and c[0] in ("cote", "angle", "fleche"):
+            self.chaine = None
+            self.editer(c[1], c[0] == "angle")
         elif c and c[0] in ("cote", "angle"):
             self._choisir(("fleche", c[1]))
-        elif self.outil in ("maillon", "jeu"):
+        elif self.outil in ("maillon", "jeu", "cotation"):
             self._clicLigne(p, mods, c)
         elif c and c[0] == "point":
             self._choisir(("point", c[1]))
@@ -967,7 +1061,20 @@ class VuePlan(QGraphicsView):
             self.chaine = None
             self._finirJeu(dep["id"], ident)
             return
+        if self.outil == "cotation":
+            self.chaine = None
+            self._coter(dep["id"], ident)
+            return
         self._finirMaillon(dep["id"], ident, True)
+
+    def _coter(self, deId: str, versId: str) -> None:
+        """Outil Cotation entre deux points : la cote de leur flèche s'ouvre ; sans flèche, elle est d'abord créée."""
+        f = next((g for g in self.modele.fleches if {g["de"], g["vers"]} == {deId, versId}), None)
+        if f is None:
+            self._finirMaillon(deId, versId, False)
+            f = self.selection[1] if self.selection and self.selection[0] == "fleche" else None
+        if f is not None and self.outil == "cotation":  # plan non étalonné : l'outil Étalonner a pris la main
+            self.editer(f)
 
     def _finirJeu(self, deId: str, versId: str) -> None:
         self.modele.poserJeu(deId, versId)
@@ -1020,6 +1127,8 @@ class VuePlan(QGraphicsView):
         self.chaine = None
         if self.outil == "jeu":
             self._finirJeu(dep["id"], versId)
+        elif self.outil == "cotation":
+            self._coter(dep["id"], versId)
         else:
             self._finirMaillon(dep["id"], versId, False)
 
@@ -1060,46 +1169,140 @@ class VuePlan(QGraphicsView):
     # ----- cotes et angles pilotants -----
 
     def editer(self, f: dict, angle: bool = False) -> bool:
-        """Modifie la cote (mm) ou l'angle (°) de la flèche f : le dessin suit. Sortie : vrai si le plan a changé."""
+        """Ouvre sur le plan la saisie de la cote (mm) ou de l'angle (°) de la flèche f. Sortie : vrai si le champ est ouvert."""
         m = self.modele
+        self._fermerCote()
         ligne = m.ligneDe(f) if m else None
         if ligne is None or f.get("liaison"):
             self.statut.emit("Cette flèche n'a pas de ligne dans le tableau : rien à modifier.")
+            return False
+        if angle and m.parallele:
+            self.statut.emit("Les cotes sont parallèles à l'axe : pas d'angle à modifier.")
             return False
         nom = ligne.get("nom") or f"M{f['lien'] + 1}"
         calc = m.calculer(f)
         self._choisir(("fleche", f))
         if angle:
-            if m.parallele:
-                self.statut.emit("Les cotes sont parallèles à l'axe : pas d'angle à modifier.")
+            valeur = calc["angle"] or 0
+        else:
+            valeur = ligne.get("cote") if C.fini(ligne.get("cote")) else calc["cote"]
+        champ = _ChampCote(self.viewport())
+        champ.initial = _nombre(round(float(valeur), 4)) if C.fini(valeur) and (angle or valeur) else ""
+        champ.setText(champ.initial)
+        champ.setFixedWidth(104)
+        champ.setAccessibleName(f"Angle de {nom}, en degrés" if angle else f"Cote {nom}, en mm")
+        champ.valide.connect(self._validerCote)
+        champ.annule.connect(self._annulerCote)
+        champ.suivant.connect(self._coteSuivante)
+        champ.quitte.connect(lambda c=champ: QTimer.singleShot(0, self, lambda: c is self.champCote and self._terminerCote()))
+        self.champCote, self._edition = champ, (f, angle)
+        self._placerCote()
+        champ.show()
+        champ.setFocus()
+        champ.selectAll()
+        self.statut.emit(f"Angle « {nom} » en degrés (entre -90 et 90 exclus). Entrée : valider ; Échap : annuler." if angle else
+                         f"Cote « {nom} » en mm. Entrée : valider ; Échap : annuler ; Tab : cote suivante.")
+        return True
+
+    def _placerCote(self) -> None:
+        """Le champ est posé sur la valeur affichée (au milieu de la flèche à défaut), sans sortir de la vue."""
+        champ = self.champCote
+        if champ is None:
+            return
+        f, angle = self._edition
+        item = next((i for i, g, x in self._zones if x is f and g == ("angle" if angle else "cote")), None)
+        if item is not None:
+            p = self.mapFromScene(item.pos())
+        else:
+            a, b = self._extremites(self.modele, f)
+            if a is None:
+                self._fermerCote()
+                return
+            p = self.mapFromScene(QPointF((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+        v = self.viewport()
+        champ.move(max(0, min(p.x() - champ.width() // 2, v.width() - champ.width())),
+                   max(0, min(p.y() - champ.height() // 2, v.height() - champ.height())))
+
+    def _fermerCote(self) -> None:
+        champ, self.champCote = self.champCote, None
+        if champ is not None:
+            champ.hide()
+            champ.deleteLater()
+
+    def _annulerCote(self) -> None:
+        if self.champCote is None:
+            return
+        self._fermerCote()
+        self.setFocus()
+        self.statut.emit("Modification annulée.")
+
+    def _terminerCote(self) -> None:
+        """Clic ailleurs : la valeur est validée ; refusée, la saisie se ferme sans rien modifier."""
+        if self.champCote is not None and not self._validerCote():
+            self._fermerCote()
+
+    def _coteSuivante(self, pas: int) -> None:
+        if self.champCote is None:
+            return
+        f, angle = self._edition
+        liste = sorted((g for g in self.modele.fleches if self.modele.aLigne(g)), key=lambda g: g["lien"])
+        rang = next((k for k, g in enumerate(liste) if g is f), 0) + pas
+        if not self._validerCote() or angle:
+            return
+        if 0 <= rang < len(liste) and any(g is liste[rang] for g in self.modele.fleches):
+            self.editer(liste[rang])
+        else:
+            self.statut.emit("Dernière cote du tableau." if pas > 0 else "Première cote du tableau.")
+
+    def _validerCote(self) -> bool:
+        """Applique la saisie (le dessin suit). Faux si elle est illisible ou hors bornes : le champ reste ouvert."""
+        champ = self.champCote
+        if champ is None:
+            return False
+        f, angle = self._edition
+        if champ.text() != champ.initial:
+            try:
+                n = float(champ.text().strip().replace(",", ".").replace("\u2212", "-"))
+            except ValueError:
+                self.statut.emit("Valeur illisible : saisissez un nombre.")
                 return False
-            n, ok = QInputDialog.getDouble(self, "Angle", f"Angle de « {nom} » (°), entre -90 et 90 exclus :", float(calc["angle"] or 0), -1000.0, 1000.0, 2)
-            if not ok:
-                return False
-            if not -90 < n < 90:
+            if angle and not -90 < n < 90:
                 self.statut.emit("Angle refusé : il doit rester strictement entre -90° et 90°.")
                 return False
-            r = m.appliquerAngle(f, n)
-            if r is None:
-                self.statut.emit(f"Angle « {nom} » non modifié (inchangé, flèche nulle ou point hors du plan).")
+            if not angle and not 0 < n <= 1e7:
+                self.statut.emit("Cote refusée : saisissez un nombre positif en mm.")
                 return False
-            self._modifie(f"Angle « {nom} » : {_nombre(n)}°, point {self.nom(f['vers'])} déplacé{_entraines(r)}."
-                          + (f" {r['autres']} autre(s) maillon(s) modifié(s)." if r["autres"] else ""))
-            return True
-        courante = ligne.get("cote") if C.fini(ligne.get("cote")) else (calc["cote"] if C.fini(calc["cote"]) else 0.0)
-        n, ok = QInputDialog.getDouble(self, "Cote", f"Cote de « {nom} » (mm) :", float(courante or 0.0), 0.0001, 1e7, 4)
-        if not ok:
-            return False
+        else:
+            n = None
+        self._fermerCote()
+        self.setFocus()
+        if n is None:
+            self.statut.emit("Valeur inchangée.")
+        else:
+            self._appliquerAngle(f, n) if angle else self._appliquerCote(f, n)
+        return True
+
+    def _appliquerAngle(self, f: dict, n: float) -> None:
+        m = self.modele
+        nom = m.ligneDe(f).get("nom") or f"M{f['lien'] + 1}"
+        r = m.appliquerAngle(f, n)
+        if r is None:
+            self.statut.emit(f"Angle « {nom} » non modifié (inchangé, flèche nulle ou point hors du plan).")
+            return
+        self._modifie(f"Angle « {nom} » : {_nombre(n)}°, point {self.nom(f['vers'])} déplacé{_entraines(r)}."
+                      + (f" {r['autres']} autre(s) maillon(s) modifié(s)." if r["autres"] else ""))
+
+    def _appliquerCote(self, f: dict, n: float) -> None:
+        m = self.modele
+        nom = m.ligneDe(f).get("nom") or f"M{f['lien'] + 1}"
         r = m.appliquerCote(f, n)
         if r is None:
             self.statut.emit("Cote non modifiée.")
-            return False
-        if r["raison"] == "inchangée":
+        elif r["raison"] == "inchangée":
             self.statut.emit(f"Cote « {nom} » : {_nombre(n)} mm, inchangée.")
-            return False
-        suite = f", point {self.nom(f['vers'])} déplacé{_entraines(r)}" if r["deplace"] else (f" : {r['raison']}" if r["raison"] else "")
-        self._modifie(f"Cote « {nom} » : {_nombre(n)} mm{suite}." + (f" {r['autres']} autre(s) maillon(s) modifié(s)." if r["autres"] else ""))
-        return True
+        else:
+            suite = f", point {self.nom(f['vers'])} déplacé{_entraines(r)}" if r["deplace"] else (f" : {r['raison']}" if r["raison"] else "")
+            self._modifie(f"Cote « {nom} » : {_nombre(n)} mm{suite}." + (f" {r['autres']} autre(s) maillon(s) modifié(s)." if r["autres"] else ""))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
