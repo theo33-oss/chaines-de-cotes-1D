@@ -6,7 +6,10 @@ calculées : masqué si le mécanisme change ensuite).
 """
 
 import copy
+import json
 from datetime import date
+
+from PySide6.QtWidgets import QMessageBox
 
 from chainecotes.bureau import state, tache
 from chainecotes.bureau.paresseux import pd
@@ -14,9 +17,11 @@ from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.plots._common import fr
 from chainecotes.plots.mecanisme import figureCpkMecanisme
+from chainecotes.services import projet_io
 from chainecotes.services.comparaison import MAX_FICHIERS
 from chainecotes.services.exemples import chargerExemple, listeExemples
 from chainecotes.services.mecanisme import (
+    FORMAT,
     MAX_CHAINES,
     calculerMecanisme,
     exporterMecanisme,
@@ -74,6 +79,45 @@ def ajouterChaines(problemes: list[dict]) -> str | None:
         _chaines().append({"id": state.v["meca.suivant"], "probleme": p})
         state.v["meca.suivant"] += 1
     return None
+
+
+def lireEtude(texte: str) -> dict:
+    """Fichier d'étude, ou fichier de mécanisme (le site enregistre ainsi ses études à deux cotes condition, « 2 CF »).
+
+    Sortie : {probleme, revisions} ; mécanisme d'une seule chaîne : idem avec deMecanisme (le fichier ne doit pas être
+    réécrit comme une étude) ; de plusieurs chaînes : {"mecanisme": {nom, chaines}}. Erreur : ErreurChaine.
+    """
+    try:
+        d = json.loads(texte)
+    except ValueError:
+        d = None
+    if not (isinstance(d, dict) and d.get("format") == FORMAT):
+        return projet_io.importerProjet(texte)
+    m = importerMecanisme(texte)
+    if len(m["chaines"]) == 1:
+        return {"probleme": m["chaines"][0], "revisions": [], "deMecanisme": True}
+    return {"mecanisme": m}
+
+
+def confirmerRemplacement(fenetre) -> bool:
+    """Les chaînes déjà réunies dans la page Mécanisme vont être remplacées (à patcher dans les tests)."""
+    reponse = QMessageBox.question(fenetre, "Ouvrir un mécanisme",
+                                   "Remplacer les chaînes déjà réunies dans la page Mécanisme ?")  # fmt: skip
+    return reponse == QMessageBox.StandardButton.Yes
+
+
+def ouvrirMecanisme(fenetre, m: dict, nom: str) -> bool:
+    """Montre un mécanisme à plusieurs chaînes dans sa page : l'étude en cours n'est pas touchée. Sortie : vrai si ouvert."""
+    if _chaines() and [e["probleme"] for e in _chaines()] != m["chaines"] and not confirmerRemplacement(fenetre):
+        return False
+    state.v["meca.chaines"] = []
+    state.v["meca.nom"] = m["nom"] or "Mécanisme"
+    state.v["meca.resultat"] = None
+    ajouterChaines(m["chaines"])
+    state.v["meca.message"] = ("succes", f"« {nom} » : {len(m['chaines'])} chaînes ouvertes ici (une étude à deux cotes condition "
+                               "du site est un mécanisme de deux chaînes). Pour les réécrire : « Enregistrer le mécanisme ».")
+    fenetre.aller("mecanisme")
+    return True
 
 
 class PageMecanisme(Page):

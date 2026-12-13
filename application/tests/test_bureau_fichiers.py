@@ -1,8 +1,11 @@
 """Lot 21 : révisions, enregistrement relu avant écriture, liens pièce -> maillon, dossiers temporaires."""
 
 import copy
+import json
 import os
+import sys
 import time
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QLockFile
@@ -10,7 +13,9 @@ from PySide6.QtWidgets import QMessageBox, QPushButton
 
 import main as application
 from chainecotes.bureau import etude, state, widgets
+from chainecotes.bureau.pages import mecanisme
 from chainecotes.services.exemples import chargerExemple
+from chainecotes.services.mecanisme import exporterMecanisme
 from chainecotes.services.projet_io import exporterProjet, importerProjet
 from chainecotes.services.revisions import indiceSuivant, nouvelleRevision
 
@@ -127,3 +132,47 @@ def test_purge_des_anciens_dossiers_temporaires(tmp_path):
     assert recent.exists() and ouvert.exists() and etranger.exists() and autreNom.exists()
     assert (ouvert / "plotly.min.js").exists()
     assert widgets._DOSSIER_FIGURES.exists()
+
+
+def _fichierDuSite(chaines: int = 2) -> str:
+    """Fichier « _2_CF.json » tel que le site l'écrit (docs/js/chaine.js : mecaChaine puis mecaExporter)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "docs"))
+    import pont
+
+    p1 = chargerExemple("modele_guidage_glissant")
+    p2 = copy.deepcopy(p1)
+    p2["condition"] = {"nom": "Jeu K", "jmin": 0.0, "jmax": 2.0}
+    p2["maillons"] = p2["maillons"][:-1]
+    valides = [json.loads(pont.mecaChaine(json.dumps(p)))["probleme"] for p in (p1, p2)[:chaines]]
+    return json.loads(pont.mecaExporter(json.dumps({"nom": "Étude à deux cotes condition", "chaines": valides})))["contenu"]
+
+
+def test_fichier_deux_cf_du_site_ouvert_et_reecrit_sans_perte(fenetre, tmp_path):
+    texte = _fichierDuSite()
+    import pont  # docs/ est sur sys.path depuis _fichierDuSite
+
+    chemin = tmp_path / "etude_2_CF.json"
+    chemin.write_text(texte, encoding="utf-8")
+    avant = copy.deepcopy(state.probleme())
+    assert fenetre.ouvrirChemin(str(chemin))
+    assert fenetre.pile.currentWidget() is fenetre.pages["mecanisme"][1] and state.probleme() == avant
+    reecrit = exporterMecanisme(mecanisme._mecanisme())
+    assert json.loads(reecrit) == json.loads(texte)
+    fusion = [json.loads(pont.cfFusionner(json.dumps({"chaines": json.loads(pont.mecaImporter(t))["chaines"]})))
+              for t in (texte, reecrit)]  # fmt: skip
+    assert fusion[0] == fusion[1] and "condition2" in fusion[0]["commun"]
+
+
+@pytest.mark.parametrize("ident, cle", [("calcul", "calc"), ("parcours", None)])
+def test_pages_etude_acceptent_le_fichier_deux_cf(fenetre, ident, cle):
+    p = page(fenetre, ident)
+    args = [[("etude_2_CF.json", _fichierDuSite().encode("utf-8"))]] + ([cle] if cle else [])
+    p._ouvrirFichier(*args)
+    assert fenetre.pile.currentWidget() is fenetre.pages["mecanisme"][1] and len(mecanisme._chaines()) == 2
+
+
+def test_mecanisme_d_une_chaine_ouvert_en_etude_sans_reecrire_le_fichier(fenetre, tmp_path):
+    chemin = tmp_path / "une.json"
+    chemin.write_text(_fichierDuSite(1), encoding="utf-8")
+    assert fenetre.ouvrirChemin(str(chemin))
+    assert state.probleme()["condition"]["nom"] and state.chemin() is None

@@ -524,7 +524,7 @@ class Fenetre(QMainWindow):
     def _lireEtude(self, chemin: str) -> dict | None:
         """Étude du fichier, ou None après avoir dit pourquoi elle ne s'ouvre pas."""
         try:
-            return projet_io.importerProjet(Path(chemin).read_bytes().decode("utf-8-sig"))
+            return mecanisme.lireEtude(Path(chemin).read_bytes().decode("utf-8-sig"))
         except UnicodeDecodeError:
             QMessageBox.warning(self, "Ouverture impossible", "Fichier non reconnu : ce n'est pas un texte UTF-8.")
         except (OSError, ErreurChaine) as e:
@@ -534,10 +534,16 @@ class Fenetre(QMainWindow):
     def ouvrirChemin(self, chemin: str) -> bool:
         """Ouvre le fichier (boîte, récents, glisser-déposer, argument). Sortie : True s'il est ouvert."""
         self._validerSaisie()
-        if self._lireEtude(chemin) is None:
+        lu = self._lireEtude(chemin)
+        if lu is None:
             if not Path(chemin).exists():
                 self.recents = [c for c in self.recents if c != chemin]
             return False
+        if "mecanisme" in lu:  # plusieurs chaînes : page Mécanisme, l'étude en cours reste
+            if not mecanisme.ouvrirMecanisme(self, lu["mecanisme"], Path(chemin).name):
+                return False
+            self._retenirFichier(chemin)
+            return True
         if not self.confirmerAbandon():
             return False
         ouvert = self._lireEtude(chemin)  # relu : « Enregistrer » a pu réécrire ce même fichier
@@ -546,11 +552,11 @@ class Fenetre(QMainWindow):
         self._effacerReprise()  # modifications enregistrées ou abandonnées à l'instant
         state.definirProbleme(ouvert["probleme"])
         state.definirRevisions(ouvert["revisions"])
-        state.nouvelleEtude(chemin)
+        state.nouvelleEtude(None if ouvert.get("deMecanisme") else chemin)  # un mécanisme n'est pas réécrit en étude
         state.effacerResultat()
         calcul.oublierDossiers()
         self._retenirFichier(chemin)
-        self._dernierChemin = chemin
+        self._dernierChemin = state.chemin()
         self._surveiller()
         self.aller("calcul")
         return True

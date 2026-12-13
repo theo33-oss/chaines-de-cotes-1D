@@ -9,6 +9,7 @@ import copy
 
 from chainecotes.bureau import editeur, etude, state, tache
 from chainecotes.bureau.libre_modele import ModeleLibre
+from chainecotes.bureau.pages import mecanisme
 from chainecotes.bureau.pages.calcul import problemeAvecCartouche
 from chainecotes.bureau.paresseux import pd
 from chainecotes.bureau.widgets import COULEURS_VERDICT, Page, Zone
@@ -72,15 +73,19 @@ class PageParcours(Page):
         if not self.fenetre.confirmerAbandon():
             return
         try:
-            ouvert = projet_io.importerProjet(octets.decode("utf-8-sig"))
+            ouvert = mecanisme.lireEtude(octets.decode("utf-8-sig"))
         except UnicodeDecodeError:
             state.v[CLE_MESSAGE] = ("erreur", "Fichier non reconnu : ce n'est pas un texte UTF-8.")
         except ErreurChaine as e:
             state.v[CLE_MESSAGE] = ("erreur", e.message)
         else:
+            chemin = state.v.pop("fichier.chemin", None)
+            if "mecanisme" in ouvert:
+                mecanisme.ouvrirMecanisme(self.fenetre, ouvert["mecanisme"], nom)
+                return
             state.definirProbleme(ouvert["probleme"])
             state.definirRevisions(ouvert["revisions"])
-            state.nouvelleEtude(state.v.pop("fichier.chemin", None))
+            state.nouvelleEtude(None if ouvert.get("deMecanisme") else chemin)
             state.v.pop(CLE_BUNDLE, None)
             state.v[CLE_MESSAGE] = ("succes", f"Étude « {nom} » ouverte.")
         self.corps.rafraichir()
