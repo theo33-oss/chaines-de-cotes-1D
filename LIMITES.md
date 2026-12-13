@@ -42,8 +42,7 @@ Les pièces saisies sur le site sont écrites dans le fichier seulement s'il y e
 - **Pas d'import PDF ou DXF** : le fond du plan est une image (PNG ou JPEG sur le site ; PNG, JPEG, BMP ou WebP sur le
   bureau).
 - **Image non enregistrée dans le fichier d'étude** : sur un autre ordinateur ou dans l'autre version, il faut la
-  redonner. Le site réduit les images de plus de 2000 px, pas le bureau : une telle image peut ne pas être reconnue.
-- **Réglages absents du bureau** : pas de bouton pour le mode Angle, l'axe de la chaîne ou l'arrondi des cotes ; le
-  bureau applique ceux du fichier.
+  redonner. Les deux versions réduisent les images de plus de 2000 px, mais pas au même octet près : une image réduite
+  par le site n'est pas reconnue par « Retrouver l'image » au bureau, et inversement.
 - **Ancien bureau** : un bureau installé avant cette version refuse un fichier d'étude qui contient un plan.
 - **Cotes d'angle seulement en mode Angle** : en mode parallèle (bouton Angle inactif), une flèche oblique donne sa projection sur l'axe, sans angle.
