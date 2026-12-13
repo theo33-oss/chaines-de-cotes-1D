@@ -117,8 +117,9 @@ ch = json.loads(pont.cartouche()); assert ch["statuts"] and ch["champs"][0]["cle
 assert len(pont.empreinteProbleme(pont.charger("reducteur_jeu_axial"))) == 16
 dr = json.loads(pont.dossier(json.dumps({**json.loads(pont.charger("reducteur_jeu_axial")), "cartouche": {"projet": "Essai <b>", "statut": "Brouillon"}})))
 assert dr["nTotal"] > 20 and dr["nOk"] == dr["nTotal"] and not dr["ecarts"], (dr["bilan"], dr["ecarts"][:2])
-assert "Essai &lt;b&gt;" in dr["html"] and "<b>" not in dr["html"].split("Essai", 1)[1][:30], "cartouche échappé"
-assert "plotly" in dr["html"].lower() and "<img" not in dr["html"].split("<figure>", 1)[1][:80]
+html = dr["contenus"]["complet"]["html"]
+assert "Essai &lt;b&gt;" in html and "<b>" not in html.split("Essai", 1)[1][:30], "cartouche échappé"
+assert "plotly" in html.lower() and "<img" not in html.split("<figure>", 1)[1][:80]
 assert "erreur" in json.loads(pont.dossier(json.dumps({"condition": {}, "reglages": {}, "maillons": [{"sens": "+", "cote": "abc"}]})))
 te = json.loads(pont.texteEtude(pont.charger("reducteur_jeu_axial"))); assert "RÉSULTATS" in te["texte"], te
 ti = json.loads(pont.texteIA(pont.charger("reducteur_jeu_axial"))); assert ti["texte"].startswith("Tu es") and "--- ÉTUDE ---" in ti["texte"]
@@ -168,7 +169,7 @@ print("fichier invalide ->", mauvais["erreur"])
 exemple = pont.charger("reducteur_jeu_axial")
 pont.calculer(exemple)
 dernier = pont._dernier["bundle"]
-assert pont._dernier["cle"] == exemple and json.loads(pont.texteEtude(exemple))["texte"].count("Monte-Carlo (100000 tirages") == 1
+assert pont._dernier["cle"] == exemple and json.loads(pont.texteEtude(exemple))["texte"].count("Monte-Carlo (200000 tirages") == 1
 assert pont._dernier["bundle"] is dernier, "le texte de l'étude doit réutiliser le dernier calcul"
 # comparatif de plusieurs chaînes : une colonne en erreur n'empêche pas les autres, figures et exports présents
 ex = [e["id"] for e in json.loads(pont.exemples())][:3]
@@ -180,3 +181,13 @@ assert "erreur" in json.loads(pont.comparerN(json.dumps({"colonnes": [], "refere
 # bloc « Décision » : chiffres clés et cote qui pèse le plus
 dec = json.loads(pont.calculer(pont.charger("reducteur_jeu_axial")))["decision"]
 assert len(dec["chiffres"]) >= 3 and dec["principaux"][0]["nom"] and 0 < dec["principaux"][0]["part"] <= 100
+# ---- révisions créées par la page et exports tableur
+_p = pont.charger(exemples[0]["id"])
+_r = json.loads(pont.revisionAjouter(_p, "[]", "2026-01-02", "", "moi", "départ"))
+assert _r["indice"] == "A" and _r["revisions"][0]["probleme"]["maillons"], _r
+_r = json.loads(pont.revisionAjouter(_p, json.dumps(_r["revisions"]), "2026-01-03"))
+assert _r["indice"] == "B" and len(_r["revisions"]) == 2, _r
+del sys.modules["pandas"]  # la page le charge avant ces exports
+for _genre in ("resultats", "cotation-xlsx", "cotation-csv"):
+    assert json.loads(pont.exporterTableur(_p, _genre))["base64"], _genre
+print("révisions et exports : bons")

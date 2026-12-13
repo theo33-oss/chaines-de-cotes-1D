@@ -128,7 +128,7 @@
   function problemeDuDossier() {
     const probleme = App.analyser.probleme();
     const revisions = App.analyser.revisions();
-    if (probleme.cartouche && !probleme.cartouche.revisions && revisions.length) {
+    if (!probleme.cartouche?.revisions && revisions.length) { // sans cartouche, il est créé pour porter les révisions
       probleme.cartouche = { ...probleme.cartouche, revisions: revisions.map(({ indice, date, auteur, objet }) => ({ indice, date, auteur, objet })) };
     }
     return JSON.stringify(probleme);

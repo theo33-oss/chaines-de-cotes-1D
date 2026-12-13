@@ -348,6 +348,35 @@
     marquerLiees();
     if (pont) for (const tr of lignes) if (tr.querySelector(".m-iso").value.trim()) appliquerIso(tr); // les écarts suivent la désignation
     if (deplier) deplierColonnes(maillons);
+    majMesures();
+  }
+
+  // Champs du fichier que le tableau ne montre pas mais qui changent (mesures) ou devraient changer (dérive) les résultats.
+  const MESURES = ["sigma_reel", "moyenne_reelle"];
+  const rempli = (v) => v !== undefined && v !== null && v !== "";
+  function majMesures() {
+    const rangs = (cles) => [...document.querySelectorAll("#maillons tbody tr")]
+      .map((tr, i) => (cles.some((k) => rempli(tr._extra?.[k]) && (k !== "derive" || nombre(tr._extra[k]) !== 0)) ? tr.querySelector(".m-nom").value.trim() || `ligne ${i + 1}` : null))
+      .filter((x) => x !== null);
+    const mesures = rangs(MESURES), derive = rangs(["derive"]);
+    const zone = $("mesures-info");
+    zone.hidden = !mesures.length && !derive.length;
+    $("mesures-texte").textContent = mesures.length ? `Mesures d'atelier comptées dans le calcul : ${mesures.join(", ")}.` : "";
+    $("mesures-retirer").hidden = !mesures.length;
+    $("derive-texte").hidden = !derive.length;
+    $("derive-texte").textContent = derive.length ? `Dérive d'usure non étudiée ici : ${derive.join(", ")}.` : "";
+  }
+  function retirerMesures() {
+    memoriser();
+    for (const tr of document.querySelectorAll("#maillons tbody tr")) {
+      const { sigma_reel, moyenne_reelle, ...reste } = tr._extra || {}; // nouvel objet : l'historique garde l'ancien
+      tr._extra = reste;
+    }
+    majMesures();
+    $("resultats").hidden = true;
+    memoriser();
+    apercu();
+    proposerAnnuler("Mesures d'atelier retirées");
   }
 
   // ---------- colonnes du tableau : Écarts et ISO, Loi (affichage seulement), puis Thermique, Image, 2e condition (cases existantes) ----------
@@ -850,15 +879,17 @@
     try {
       const base = lireCommun(), pieces = vue.pourFichier(), plan = libre ? libre.pourFichier() : null;
       const blocs = { ...(pieces ? { pieces } : {}), ...(plan ? { plan } : {}) };
-      let lien = await lienDe({ ...base, ...blocs }), sansPieces = false, sansPlan = false;
+      if (etude.revisions.length) blocs.revisions = etude.revisions;
+      let lien = await lienDe({ ...base, ...blocs }), sansPieces = false, sansPlan = false, sansRevisions = false;
+      if (blocs.revisions && lien.length > LIEN_MAX) { delete blocs.revisions; sansRevisions = true; lien = await lienDe({ ...base, ...blocs }); }
       if (plan && lien.length > LIEN_MAX) { delete blocs.plan; sansPlan = true; lien = await lienDe({ ...base, ...blocs }); } // lien trop long avec le plan : sans lui d'abord
       if (pieces && lien.length > LIEN_MAX) { lien = await lienDe(base); sansPieces = true; } // encore trop long avec les pièces : l'étude seule
       if (lien.length > LIEN_MAX) return messageFichier("avertissement", "Étude trop grande pour un lien : utilisez « Enregistrer l'étude » et envoyez le fichier.");
       const ecartees = pieces ? "" : piecesEcartees();
       const copie = await App.copier(lien);
       App.confirmer($("copier-lien"), copie, "Lien copié", "Copie impossible", copie ? "Lien copié : collez-le dans un message." : "Copie refusée par le navigateur.");
-      messageFichier(copie ? (sansPieces || sansPlan || ecartees ? "avertissement" : "succes") : "erreur", copie
-        ? "Lien copié : collez-le dans un message. Il contient l'étude, rien n'est envoyé sur Internet." + (sansPieces ? " Les pièces en sont omises (lien trop long) : elles partent avec « Enregistrer l'étude »." : "") + (sansPlan ? " Le dessin libre en est omis (lien trop long) : il part avec « Enregistrer l'étude »." : "") + (ecartees ? " " + ecartees : "")
+      messageFichier(copie ? (sansPieces || sansPlan || sansRevisions || ecartees ? "avertissement" : "succes") : "erreur", copie
+        ? "Lien copié : collez-le dans un message. Il contient l'étude, rien n'est envoyé sur Internet." + (sansPieces ? " Les pièces en sont omises (lien trop long) : elles partent avec « Enregistrer l'étude »." : "") + (sansPlan ? " Le dessin libre en est omis (lien trop long) : il part avec « Enregistrer l'étude »." : "") + (sansRevisions ? " Les révisions en sont omises (lien trop long) : elles partent avec « Enregistrer l'étude »." : "") + (ecartees ? " " + ecartees : "")
         : "Copie impossible : le navigateur l'a refusée.");
     } catch (e) { messageFichier("erreur", "Lien impossible : " + e.message); }
   }
@@ -874,7 +905,7 @@
       if (refus) throw new Error(refus);
       const annuler = avantRemplacement();
       const gardee = garderPrecedente();
-      installer(p);
+      installer(p, (App.etudes.nettoyerRevisions(p.revisions) || []).filter((r) => !App.etudes.controlerEtude(r.probleme)));
       try { localStorage.setItem(CLE_LIEN, JSON.stringify(lireCommun())); } catch (e) { /* sans mémoire */ }
       montrerRetour();
       if (gardee) messageFichier("succes", "Étude ouverte depuis un lien. Cliquez sur Calculer.");
@@ -2323,6 +2354,7 @@
     $("copier-lien").addEventListener("click", copierLien);
     window.addEventListener("hashchange", ouvrirLien); // lien collé dans la barre d'adresse de la page déjà ouverte
     window.addEventListener("storage", autreOnglet);
+    $("mesures-retirer").addEventListener("click", retirerMesures);
     $("revenir").addEventListener("click", revenir);
     montrerRetour();
     document.addEventListener("themechange", () => { if (pont) apercu(); }); // silhouettes du schéma aux couleurs du thème
@@ -2383,6 +2415,20 @@
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") iaFermer(); });
     document.addEventListener("click", (e) => { if (!$("ia-flottant").contains(e.target)) iaFermer(); });
+    // résultats et tableau de cotation : les fichiers du bureau, avec leurs modules chargés à la première utilisation
+    for (const [id, genre, suffixe] of [["export-resultats", "resultats", "_resultats.csv"], ["export-cotation-xlsx", "cotation-xlsx", "_cotation.xlsx"], ["export-cotation-csv", "cotation-csv", "_cotation.csv"]]) {
+      $(id).addEventListener("click", async () => {
+        const etat = $("export-excel-etat"), probleme = lireProbleme(), nom = nomFichier();
+        etat.textContent = "Préparation du fichier (la première fois : quelques secondes)…";
+        try {
+          if (genre === "resultats") await App.paquets(["pandas"]); else await App.pip("openpyxl>=3.1,<4");
+          const r = JSON.parse(await pont.exporterTableur(JSON.stringify(probleme), genre));
+          if (r.erreur) { etat.textContent = r.erreur; return; }
+          App.telecharger(nom + suffixe, Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0)), suffixe.endsWith(".csv") ? "text/csv;charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+          etat.textContent = `Fichier enregistré : ${nom}${suffixe} (dossier des téléchargements).`;
+        } catch (e) { etat.textContent = "Export impossible : " + e; }
+      });
+    }
     $("export-excel").addEventListener("click", async () => {
       const b = $("export-excel"), etat = $("export-excel-etat");
       const probleme = lireProbleme(), nom = nomFichier(); // l'étude au moment du clic
@@ -2510,6 +2556,26 @@
     cartouche: () => etude.cartouche,
     poserCartouche(c) { etude.cartouche = c && Object.keys(c).length ? c : null; },
     revisions: () => etude.revisions,
+    // « Annuler » revient en arrière : les révisions sont dans l'historique avec l'étude.
+    poserRevisions(liste, message) {
+      memoriser();
+      etude.revisions = liste;
+      memoriser();
+      document.dispatchEvent(new Event("etuderemplacee"));
+      proposerAnnuler(message);
+    },
+    chargerRevision(r) {
+      if (App.etudes.controlerEtude(r.probleme)) return false;
+      const annuler = avantRemplacement();
+      installer(r.probleme, etude.revisions);
+      annuler(`Révision ${r.indice} chargée`);
+      return true;
+    },
+    // Problème d'une révision : la chaîne active (le format n'a qu'une cote condition), avec ses pièces.
+    complete() {
+      const c = lireCommun(), pieces = vue.pourFichier();
+      return { ...(c.condition2 !== undefined ? chaineCF(c, cfActive()) : c), ...(pieces ? { pieces } : {}) };
+    },
     limites: () => (cfActive() === 2 ? [$("c2-jmin").value, $("c2-jmax").value] : [$("c-jmin").value, $("c-jmax").value]),
     chaines: () => { const c = lireCommun(); return c.condition2 !== undefined ? [chaineCF(c, 1), chaineCF(c, 2)] : [chaineCF(c, 1)]; },
     poserLimites(jmin, jmax) {

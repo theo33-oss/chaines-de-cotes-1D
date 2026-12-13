@@ -10,9 +10,9 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="5f5d9ede">
+<meta name="build" content="6c78c6fe">
 <meta name="zip" content="aab8e026">
-<meta name="pont" content="318f40fb">
+<meta name="pont" content="907a97f9">
 <meta name="moteur" content="23f35b60">
 <meta name="plotly" content="paquets/plotly-6.9.0-0a76ddca.zip">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -150,6 +150,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         </table>
       </div>
       <p id="coller-message" class="message" role="status" hidden></p>
+      <div id="mesures-info" class="message info" hidden><span id="mesures-texte" title="Écart type ou moyenne mesurés à l'atelier (fichier d'étude) : ils remplacent le modèle de la loi."></span> <button id="mesures-retirer" type="button" class="secondaire petit" data-aide="Retire les mesures : le calcul reprend le modèle de la loi. « Annuler » les rétablit.">Retirer</button> <span id="derive-texte" title="La dérive d'usure se calcule dans le logiciel Windows : les résultats de cette page l'ignorent."></span></div>
       <section id="levier-aide" class="levier-aide" aria-label="Angle et levier d'une cote" hidden></section>
       <section id="defaut-geo" class="levier-aide" aria-label="Ajouter un défaut géométrique" hidden></section>
       <section id="import-csv" class="levier-aide" aria-label="Importer un CSV" hidden></section>
@@ -259,6 +260,9 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
         <div id="menu-export" class="menu-deroulant" role="menu" aria-labelledby="exporter" popover="manual">
           <button id="export-txt" type="button" role="menuitem" tabindex="-1">Bloc-notes (.txt)<small>Données, résultats et démarche</small></button>
           <button id="export-excel" type="button" role="menuitem" tabindex="-1">Excel (.xlsx)<small>Formules qui refont le calcul, pour le vérifier</small></button>
+          <button id="export-resultats" type="button" role="menuitem" tabindex="-1">Résultats (.csv)<small>Maillons et synthèse, pour un tableur</small></button>
+          <button id="export-cotation-xlsx" type="button" role="menuitem" tabindex="-1">Cotation (.xlsx)<small>Tableau de cotation de la chaîne</small></button>
+          <button id="export-cotation-csv" type="button" role="menuitem" tabindex="-1">Cotation (.csv)<small>Le même, pour un tableur</small></button>
           <button id="export-image" type="button" role="menuitem" tabindex="-1">Copier en image<small>À coller dans Word ou un mail</small></button>
           <button id="export-word" type="button" role="menuitem" tabindex="-1">Word, résumé…<small>Ouvre le dossier de validation</small></button>
         </div>
@@ -403,7 +407,18 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       </section>
       </details>
       <details id="cmp-rev" class="repli">
-        <summary><h3 data-aide="Deux états datés de l'étude (révisions du fichier d'étude) : ce qui a changé dans la saisie et l'effet sur le jeu.">Comparer deux révisions</h3></summary>
+        <summary><h3 data-aide="États datés de l'étude, enregistrés dans son fichier : les créer, les recharger et les comparer.">Révisions</h3></summary>
+        <div class="grille">
+          <label>Indice<input id="cr-indice" type="text" maxlength="200" placeholder="automatique"></label>
+          <label>Auteur<input id="cr-auteur" type="text" maxlength="200"></label>
+          <label>Objet<input id="cr-objet" type="text" maxlength="200"></label>
+        </div>
+        <p class="ligne"><button id="cr-creer" type="button" class="secondaire" data-aide="Photo datée de l'étude, gardée avec elle et dans son fichier.">Enregistrer l'état actuel comme révision</button></p>
+        <div class="ligne" id="cr-gestion">
+          <select id="cr-choix" aria-label="Révision à charger ou supprimer"></select>
+          <button id="cr-charger" type="button" class="secondaire petit" data-aide="Remplace la saisie par cette révision. « Annuler » revient en arrière.">Charger</button>
+          <button id="cr-supprimer" type="button" class="secondaire petit" data-aide="« Annuler » la rétablit.">Supprimer</button>
+        </div>
         <p id="cr-aide" class="legende">Les révisions viennent du fichier d'étude ouvert (le bureau les enregistre). A est la référence, B la variante ; les écarts sont B − A.</p>
         <div class="grille">
           <label>Révision A (référence)<select id="cr-a"></select></label>
@@ -1099,11 +1114,11 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/librecalc.js?v=5647ba98"></script>
 <script src="js/libremodeles.js?v=713ea59e"></script>
 <script src="js/libre.js?v=83917d12"></script>
-<script src="js/chaine.js?v=6ddaf0a4"></script>
+<script src="js/chaine.js?v=de4830ef"></script>
 <script src="js/repartir.js?v=1d01a989"></script>
-<script src="js/comparer.js?v=9723aee3"></script>
+<script src="js/comparer.js?v=7e989594"></script>
 <script src="js/mecanisme.js?v=387a1edc"></script>
-<script src="js/dossier.js?v=ac2a99c6"></script>
+<script src="js/dossier.js?v=9f8d933b"></script>
 <script src="js/assistant.js?v=60829c58"></script>
 <script src="js/exemples.js?v=efd459f3"></script>
 <script src="js/arbrealesage.js?v=001aaeb0"></script>
@@ -1119,7 +1134,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/sources.js?v=d237a8d3"></script>
 <script src="js/validation.js?v=0fdef1e8"></script>
 <script src="js/materiaux.js?v=fe3e8335"></script>
-<script src="js/etudes.js?v=b8216906"></script>
+<script src="js/etudes.js?v=51f752ee"></script>
 <script src="js/comparatif.js?v=9605500d"></script>
 <script src="js/recherche.js?v=8cd13af6"></script>
 <script>App.demarrer();</script>

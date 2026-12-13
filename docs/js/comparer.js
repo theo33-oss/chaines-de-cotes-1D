@@ -80,12 +80,38 @@
     const choix = [...revisions.map((r, i) => [String(i), libelleRevision(r)]), [EN_COURS, "Étude en cours (non enregistrée)"]];
     const avant = [$("cr-a").value, $("cr-b").value];
     for (const [id, defaut] of [["cr-a", revisions.length ? String(revisions.length - 1) : EN_COURS], ["cr-b", EN_COURS]]) {
-      App.remplir($(id), choix, choix.some(([v]) => v === avant[id === "cr-a" ? 0 : 1]) ? avant[id === "cr-a" ? 0 : 1] : defaut);
+      const choisi = avant[id === "cr-a" ? 0 : 1]; // gardé, sauf si A et B étaient les mêmes (aucune révision jusque-là)
+      App.remplir($(id), choix, avant[0] !== avant[1] && choix.some(([v]) => v === choisi) ? choisi : defaut);
     }
     $("cr-calculer").disabled = !revisions.length;
+    $("cr-gestion").hidden = !revisions.length;
+    const choisi = $("cr-choix").value;
+    App.remplir($("cr-choix"), choix.slice(0, -1), Number(choisi) < revisions.length && choisi !== "" ? choisi : String(revisions.length - 1));
     $("cr-aide").textContent = revisions.length
-      ? "Les révisions viennent du fichier d'étude ouvert (le bureau les enregistre). A est la référence, B la variante ; les écarts sont B − A."
-      : "Cette étude n'a pas de révision : ouvrez un fichier d'étude qui en contient (le bureau les enregistre), puis revenez ici.";
+      ? "A est la référence, B la variante ; les écarts sont B − A."
+      : "Cette étude n'a pas encore de révision.";
+  }
+
+  async function creerRevision() {
+    App.message($("cr-erreur"), "erreur", "");
+    const d = new Date(), date = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+    let r;
+    try {
+      r = JSON.parse(await pont.revisionAjouter(JSON.stringify(App.analyser.complete()), JSON.stringify(App.analyser.revisions()), date, $("cr-indice").value, $("cr-auteur").value, $("cr-objet").value));
+    } catch (e) { r = { erreur: "Erreur inattendue : " + e }; }
+    if (r.erreur) return App.message($("cr-erreur"), "erreur", r.erreur);
+    $("cr-indice").value = $("cr-objet").value = "";
+    App.analyser.poserRevisions(r.revisions, `Révision ${r.indice} enregistrée`);
+  }
+
+  const revisionChoisie = () => App.analyser.revisions().filter((r) => r && r.probleme)[Number($("cr-choix").value)];
+  function chargerRevision() {
+    const r = revisionChoisie();
+    if (r && !App.analyser.chargerRevision(r)) App.message($("cr-erreur"), "erreur", "Révision illisible.");
+  }
+  function supprimerRevision() {
+    const r = revisionChoisie();
+    if (r) App.analyser.poserRevisions(App.analyser.revisions().filter((x) => x !== r), `Révision ${r.indice} supprimée`);
   }
 
   let jetonRev = 0;
@@ -125,6 +151,9 @@
     $("cp-calculer").addEventListener("click", comparer);
     majSource();
     $("cr-calculer").addEventListener("click", comparerRevisions);
+    $("cr-creer").addEventListener("click", creerRevision);
+    $("cr-charger").addEventListener("click", chargerRevision);
+    $("cr-supprimer").addEventListener("click", supprimerRevision);
     $("cmp-rev").addEventListener("toggle", () => { if ($("cmp-rev").open) majRevisions(); });
     document.addEventListener("etuderemplacee", () => { $("cr-resultat").hidden = true; majRevisions(); }); // fichier ouvert, exemple, « Annuler »
     majRevisions();

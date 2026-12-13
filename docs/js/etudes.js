@@ -177,6 +177,7 @@
     lireImport,
     nettoyerProbleme,
     controlerEtude,
+    nettoyerRevisions,
   };
   App.etudes = api;
 

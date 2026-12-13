@@ -4,6 +4,7 @@ Le navigateur appelle ces fonctions par Pyodide ; elles servent aussi aux essais
 Rien n'est calculé en JavaScript : la page ne fait qu'afficher ce que ce module renvoie.
 """
 
+import base64
 import functools
 import json
 import math
@@ -71,7 +72,7 @@ from chainecotes.services.controles import controlerProbleme
 from chainecotes.services.exemples import chargerExemple, lignesMaillons, listeExemples, texteCondition
 from chainecotes.services.explications import explicationsCalcul
 
-N_TIRAGES = 100_000  # plus léger que le bureau (200 000) : la page tourne sur le processeur du visiteur
+N_TIRAGES = 200_000  # comme le bureau : mêmes résultats
 TOL = 1e-9  # mm, même tolérance de comparaison que le solveur
 CLASSE = {"Conforme": "succes", "Non conforme": "erreur", "Sans limite": "info"}
 
@@ -2515,6 +2516,43 @@ def sauver(texteProbleme: str, texteRevisions: str = "[]") -> str:
         contenu = projet_io.exporterProjet(probleme, json.loads(texteRevisions))
         projet_io.importerProjet(contenu)  # le fichier doit se rouvrir : mêmes contrôles qu'à l'ouverture
         return json.dumps({"contenu": contenu})
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+
+
+# ---------- révisions et exports ----------
+
+
+@_traduireArithmetique
+def revisionAjouter(texteProbleme: str, texteRevisions: str, date: str, indice: str = "", auteur: str = "", objet: str = "") -> str:
+    """Étude courante ajoutée aux révisions, comme dans le bureau ; JSON {"revisions", "indice"} ou {"erreur"}."""
+    try:
+        probleme = _nettoyer(json.loads(texteProbleme), garderCartouche=True, garderPieces=True, garderPlan=True)
+        anciennes = json.loads(texteRevisions)
+        r = revisions_mod.nouvelleRevision(probleme, indice.strip() or revisions_mod.indiceSuivant(anciennes), date, auteur, objet)
+        liste = revisions_mod.ajouterRevision(anciennes, r)
+        projet_io.importerProjet(projet_io.exporterProjet(probleme, liste))  # mêmes contrôles qu'à l'ouverture du fichier
+        return json.dumps({"revisions": liste, "indice": r["indice"]}, allow_nan=False)
+    except ErreurChaine as e:
+        return json.dumps({"erreur": e.message})
+
+
+@_traduireArithmetique
+def exporterTableur(texte: str, genre: str) -> str:
+    """Mêmes fichiers que le bureau : genre « resultats » (csv), « cotation-xlsx » ou « cotation-csv » ; JSON {"base64"} ou {"erreur"}.
+
+    La page charge pandas (résultats) ou openpyxl (cotation) avant le premier appel.
+    """
+    try:
+        probleme = _nettoyer(json.loads(texte))
+        bundle = calculerChaine(probleme, n=N_TIRAGES)
+        if genre == "resultats":
+            octets = projet_io.exporterResultatsCsv(bundle)
+        else:
+            from chainecotes.services.cotation import exporterCotation  # openpyxl : pas au démarrage
+
+            octets = exporterCotation(bundle["probleme"], bundle, genre.removeprefix("cotation-"))
+        return json.dumps({"base64": base64.b64encode(octets).decode("ascii")})
     except ErreurChaine as e:
         return json.dumps({"erreur": e.message})
 
