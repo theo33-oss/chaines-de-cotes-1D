@@ -43,7 +43,7 @@ COLONNES = [
 def _procede(m: dict, k: float) -> str:
     if m["loi"] == "normale":
         return f"loi normale, ±{fr(k, 'g')} σ"
-    return "loi uniforme (bornes ES / EI)"
+    return f"loi {m['loi']} (bornes ES / EI)"
 
 
 def tableauCotation(probleme: dict, bundle: dict | None = None) -> list[dict]:
@@ -107,6 +107,7 @@ def _hypotheses(probleme: dict, bundle: dict | None) -> list[tuple[str, str]]:
         ("Jeu nominal Σ aᵢ·cᵢ", f"{fr(res['CF_nom_ref'], 'g')} mm"),
         ("Procédé garanti k", f"{fr(r['kSigma'], 'g')} (loi normale : σ = IT / 2k)"),
         ("Loi uniforme", "σ = IT / √12"),
+        ("Loi triangulaire", "σ = IT / √24"),
         ("Tolérance générale", f"ISO 2768-{r['tolGenerale']} pour les cotes sans écarts" if r["tolGenerale"]
          else "aucune : tous les écarts sont saisis"),
         ("Températures", f"référence {fr(r['tref'], 'g')} °C, {modeT}"),

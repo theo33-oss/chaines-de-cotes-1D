@@ -15,6 +15,7 @@ from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.iso286 import lireDesignation
 from chainecotes.core.materiaux import nomsMateriaux
 from chainecotes.services.projet_io import MAX_MAILLONS, MAX_TEXTE
+from chainecotes.services.tolerance import lireTolerance
 
 TAILLE_MAX = 2_000_000  # octets : un fichier de maillons est minuscule, au-delà c'est autre chose
 LIGNES_MAX = 2000  # lignes lues au plus dans un classeur
@@ -28,7 +29,7 @@ SYNONYMES = {
     "iso": ("iso", "iso 286", "ajustement", "classe", "designation iso", "tolerance iso"),
     "es": ("es", "ecart superieur", "ecart sup", "tol+", "tol +", "+tol", "+ tol", "tolerance sup", "tolerance +"),
     "ei": ("ei", "ecart inferieur", "ecart inf", "tol-", "tol -", "-tol", "- tol", "tolerance inf", "tolerance -"),
-    "tolerance": ("pm tol", "pm tolerance", "pm", "tolerance symetrique", "tolerance +/-", "tol sym"),
+    "tolerance": ("pm tol", "pm tolerance", "pm", "tolerance symetrique", "tolerance +/-", "tol sym", "tolerance"),
     "it": ("it", "intervalle de tolerance"),
     "loi": ("loi", "distribution"),
     "materiau": ("materiau", "matiere"),
@@ -110,11 +111,14 @@ def _lignesXlsx(contenu: bytes) -> list[list]:
 def _enteteEtColonnes(lignes: list[list]) -> tuple[int, dict[str, int]]:
     """Indice de la ligne d'en-tête et colonne de chaque champ reconnu ; ErreurChaine si aucun en-tête n'est lisible."""
     for i, ligne in enumerate(lignes[:LIGNES_ENTETE]):
-        colonnes = {}
+        colonnes, rangs = {}, {}
         for j, cellule in enumerate(ligne):
-            champ = _CHAMP.get(_titre(cellule)) if not estVide(cellule) else None
-            if champ and champ not in colonnes:
-                colonnes[champ] = j
+            titre = None if estVide(cellule) else _titre(cellule)
+            champ = _CHAMP.get(titre)
+            if champ:  # deux colonnes du même champ : le premier synonyme de la liste l'emporte (« Maillon » avant « Repère »)
+                rang = SYNONYMES[champ].index(titre)
+                if champ not in colonnes or rang < rangs[champ]:
+                    colonnes[champ], rangs[champ] = j, rang
         if "cote" in colonnes or "iso" in colonnes:
             return i, colonnes
     accepte = ", ".join(
@@ -159,15 +163,32 @@ def _maillon(ligne: list, colonnes: dict[str, int], numero: int, materiaux: dict
         if sens is None:
             erreurs.append(f"Ligne {numero} : le sens « {cellule('sens')} » doit être + ou -.")
     if cote is not None and cote < 0:  # cote signée : le signe donne le sens
-        cote = -cote
         if cellule("sens") is None:
             sens = "-"
+        elif sens == "+":
+            erreurs.append(
+                f"Ligne {numero} : la cote {cote:g} est négative mais le sens est « + » : écrire la cote positive, "
+                "ou le sens « - »."
+            )
+        cote = -cote
     m["sens"] = sens or "+"
     if cote is None:
         erreurs.append(f"Ligne {numero} : la cote nominale est absente (ni colonne cote, ni cote dans l'ISO).")
     m["cote"] = cote
     es, ei = nombre("es", "l'écart supérieur"), nombre("ei", "l'écart inférieur")
-    tol, it = nombre("tolerance", "la tolérance ±"), nombre("it", "l'IT")
+    it = nombre("it", "l'IT")
+    tol, brut = None, cellule("tolerance")
+    if brut is not None:
+        try:
+            tol = _nombre(brut)  # un nombre seul : tolérance symétrique ±
+        except ValueError:  # désignation ISO ou écarts, comme le champ « Tolérance » de la page
+            try:
+                lu = lireTolerance(brut, cote)
+            except ErreurChaine as e:
+                erreurs.append(f"Ligne {numero} : {e.message}")
+            else:
+                if not iso and es is None and ei is None:  # les colonnes ISO, ES et EI passent avant
+                    iso, es, ei = lu.get("iso"), lu.get("es"), lu.get("ei")
     if iso:
         try:
             lireDesignation(iso, cote)

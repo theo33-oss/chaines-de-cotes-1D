@@ -145,3 +145,35 @@ def test_tolerance_iso_verifiee_a_la_cote():
     assert lireTolerance("H7", 40) == {"genre": "iso", "iso": "H7"}
     with pytest.raises(ErreurChaine):
         lireTolerance("H77", 40)  # qualité hors des tables
+
+
+def test_maillon_prioritaire_sur_repere():
+    r = lireMaillons("Repère;Maillon;Sens;Cote;ES;EI\nM1;Carter;+;40;0,1;0\n")
+    assert r["maillons"][0]["nom"] == "Carter"
+
+
+def test_colonne_tolerance():
+    r = lireMaillons("Maillon;Cote;Tolérance\nA;40;H7\nB;10;±0,1\nC;10;+0,1/-0,02\nD;20;20H7\nE;5;0,2\n")
+    assert not r["erreurs"]
+    m = r["maillons"]
+    assert m[0]["iso"] == "H7" and m[3]["iso"] == "H7"
+    assert (m[1]["es"], m[1]["ei"]) == (0.1, -0.1)
+    assert (m[2]["es"], m[2]["ei"]) == (0.1, -0.02)
+    assert (m[4]["es"], m[4]["ei"]) == (0.2, -0.2)
+
+
+def test_colonne_tolerance_illisible():
+    r = lireMaillons("Maillon;Cote;Tolérance\nA;40;n'importe\n")
+    assert any("n'est pas une tolérance" in e for e in r["erreurs"])
+
+
+def test_cote_negative_avec_sens_plus_signalee():
+    r = lireMaillons("Maillon;Sens;Cote;ES;EI\nA;+;-40;0,1;0\nB;-;-10;0,1;0\n")
+    assert len(r["erreurs"]) == 1 and "Ligne 2" in r["erreurs"][0] and "négative" in r["erreurs"][0]
+
+
+def test_cote_en_tete_de_tolerance():
+    assert lireTolerance("20H7", 20.0) == {"genre": "iso", "iso": "H7"}
+    for texte, cote, mot in (("20H7", 25.0, "diffère"), ("20H7", None, "Cote"), ("IT7", 20.0, "largeur")):
+        with pytest.raises(ErreurChaine, match=mot):
+            lireTolerance(texte, cote)

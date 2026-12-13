@@ -40,7 +40,7 @@ mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
 <h1>Dossier de validation : {{ titre }}</h1>
 {{ cartouche|safe }}
 <p class="meta">Généré le {{ date }} par « Chaînes de cotes 1D », application de Théo Brun (version web, Python {{ python }}). Pour obtenir un PDF : Imprimer → Enregistrer en PDF dans le navigateur.</p>
-<div class="box"><strong>Objet.</strong> Ce document rassemble la saisie, les hypothèses du modèle et la vérification des résultats : chaque grandeur importante est recalculée à la main, indépendamment du solveur, puis comparée à la valeur du solveur ; la simulation Monte-Carlo est confrontée aux formules et, pour un exemple de la bibliothèque, le solveur est comparé à l'application MATLAB de référence.</div>
+<div class="box"><strong>Objet.</strong> Ce document rassemble la saisie, les hypothèses du modèle et la vérification des résultats : chaque grandeur importante est recalculée à la main, indépendamment du solveur, puis comparée à la valeur du solveur ; la simulation Monte-Carlo est confrontée aux formules et, pour un exemple de la bibliothèque, le solveur est comparé aux valeurs enregistrées avec cet exemple.</div>
 <p><strong>Bilan automatique :</strong> {{ bilan|safe }}</p>
 <nav class="toc" id="top"><strong>Sommaire</strong><ol>
 {% for s in sections %}<li><a href="#{{ s.id }}">{{ s.titre_court }}</a></li>

@@ -42,7 +42,7 @@ def analyseInertielle(res: dict) -> dict:
     (δ_J, mm : moyenne du procédé − cible), inertieMax (mm, (Jmax − Jmin) / 6 ; nan sans deux limites), cpi (inertieMax
     / inertieJeu ; nan si indéfini) et liens, liste de dict :
     nom, sigma (mm, de la cote), ecart (mm, moyenne − cote moyenne), inertie (mm), inertieAllouee (mm,
-    I_max / (|a_i|·√n)), itInertiel (6 · inertieAllouee, mm), itPireCas (mm : IT égal pour tous au pire des cas,
+    I_max / (|a_i|·√n)), itInertiel (6 · inertieAllouee, mm), itPireCas (mm : IT à contribution égale au pire des cas,
     nan sans deux limites).
     """
     c, n = res["condition"], len(res["Nom"])

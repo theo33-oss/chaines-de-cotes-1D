@@ -88,3 +88,36 @@ def test_html_bien_forme():
     assert {"html", "head", "title", "body", "main", "h1", "h2", "table"} <= b.vues
     assert b.titre.startswith("Dossier de validation")
     assert d["html"].count("<h2 ") == 7
+
+
+def test_formule_sigma_avec_ecart_type_mesure():
+    p = chargerExemple("validation_100_40_59")
+    p["maillons"][0]["sigma_reel"] = 0.0123
+    d = dossierValidation(p)
+    c = next(c for c in d["controles"] if c["nom"] == "σ_J")
+    assert c["statut"] == "OK" and "0.0123" in c["formule"]
+
+
+def test_ppm_exact_controle():
+    p = chargerExemple("ajustements_h7_h6_n7")
+    p["maillons"][2]["loi"] = "uniforme"
+    b = calculerChaine(p, n=200000)
+    d = dossierValidation(p, b)
+    assert next(c for c in d["controles"] if c["nom"] == "ppm selon les lois")["statut"] == "OK"
+    b["ppmExact"] += 50000
+    d = dossierValidation(p, b)
+    assert next(c for c in d["controles"] if c["nom"] == "ppm selon les lois")["statut"] == "ÉCART"
+
+
+def test_section_5_ne_presente_plus_matlab_comme_reference():
+    for p in (chargerExemple("tableau_depart"), _horsBibliotheque()):
+        html = dossierValidation(p)["html"]
+        assert "5. Comparaison aux valeurs enregistrées" in html
+        assert "application MATLAB de référence" not in html and "tests du logiciel sur les exemples" not in html
+        assert "contrôlés contre l'application MATLAB" not in html
+
+
+def _horsBibliotheque():
+    p = chargerExemple("tableau_depart")
+    p["condition"]["nom"] = "Autre jeu"
+    return p

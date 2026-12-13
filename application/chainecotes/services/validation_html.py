@@ -23,7 +23,7 @@ SECTIONS = (
     ("hypotheses", "2. Hypothèses et domaine d'application"),
     ("main", "3. Contrôles refaits à la main"),
     ("montecarlo", "4. Monte-Carlo face à la formule"),
-    ("matlab", "5. Comparaison à l'application MATLAB"),
+    ("matlab", "5. Comparaison aux valeurs enregistrées"),
     ("avertissements", "6. Avertissements du calcul"),
     ("bilan", "7. Bilan"),
     ("graphiques", "8. Annexe : graphiques du calcul"),  # présente seulement si des graphiques sont fournis
@@ -41,7 +41,7 @@ HYPOTHESES = (
     "Décentrage (ajout au MATLAB, défaut 0) : la moyenne du jeu est décalée de d·σ_J vers la limite la plus "
     "proche ; Cpk, ppm et Monte-Carlo en tiennent compte, pas Cp ni le pire des cas.",
     "Dérive d'un maillon (ajout, défaut 0) : valeur conservée et contrôlée, non utilisée par ce calcul.",
-    "Données : écarts ISO 286 lus dans data/iso286.json (contrôlés contre l'application MATLAB) ; dilatation des "
+    "Données : écarts ISO 286 lus dans data/iso286.json (des valeurs publiées servent de tests) ; dilatation des "
     "matériaux dans data/materiaux.json (sources et fiabilité de chaque matériau sur la page Matériaux). Les coûts "
     "de la répartition au coût minimal sont indicatifs et n'entrent pas dans ce dossier.",
     "Mesures de l'atelier (ajout au MATLAB, défaut sans effet) : l'écart type mesuré d'une cote remplace σ_i = IT·c "

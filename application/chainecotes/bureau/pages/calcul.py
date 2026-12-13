@@ -652,15 +652,15 @@ class PageCalcul(Page):
                 "Écart à la cote moyenne (mm)": "ecart",
                 "Inertie (mm)": "inertie",
                 "IT inertiel possible (mm)": "itInertiel",
-                "IT égal au pire des cas (mm)": "itPireCas",
+                "IT à contribution égale au pire des cas (mm)": "itPireCas",
             }
             df = {"Maillon": [x["nom"] for x in r["liens"]]}
             df |= {titre: [x[k] for x in r["liens"]] for titre, k in colonnes.items()}
             z.tableau(pd.DataFrame(df), dict.fromkeys(colonnes, "%.4f"))
             z.legende(
                 "L'inertie d'une cote mêle sa dispersion et son décentrage. Pour n cotes, répartir l'inertie maxi du "
-                "jeu également autorise des IT environ √n fois plus larges que la répartition égale au pire des cas, "
-                "mais à condition que chaque cote soit produite avec cette inertie (dispersion et décentrage "
+                "jeu également autorise des IT environ √n fois plus larges que la répartition à contribution "
+                "égale au pire des cas, mais à condition que chaque cote soit produite avec cette inertie (dispersion et décentrage "
                 "compris). Ce sont des ordres de grandeur pour discuter d'une cotation, pas une cotation."
             )
         else:

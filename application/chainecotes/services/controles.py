@@ -101,8 +101,7 @@ def _controlesMaillons(M: list[dict]) -> list[dict]:
                         "avertissement",
                         m["nom"],
                         "uniteAberrante",
-                        f"{m['nom']} : la cote {_g(m['cote'])} mm est {'plus de' if rapport > 1 else 'moins de'} "
-                        f"{FACTEUR_UNITE} fois "
+                        f"{m['nom']} : la cote {_g(m['cote'])} mm est plus de {FACTEUR_UNITE} fois "
                         f"{'supérieure' if rapport > 1 else 'inférieure'} à la médiane des autres maillons : "
                         "mm confondu avec m ou µm ?",
                     )

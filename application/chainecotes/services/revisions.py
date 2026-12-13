@@ -31,10 +31,13 @@ CHAMPS_MAILLON = {
     "angle": "angle",
     "sigma_reel": "σ mesuré",
     "moyenne_reelle": "moyenne mesurée",
+    "geometrie": "tolérance géométrique",
+    "levier": "distance de levier",
+    "longueurRef": "longueur de référence",
 }
 CHAMPS_CONDITION = {"nom": "nom", "jmin": "Jmin", "jmax": "Jmax"}
 CHAMPS_REGLAGES = {"kSigma": "k", "tref": "T de référence", "modeT": "mode de température",
-                   "tservice": "T de service", "decentrage": "décentrage"}  # fmt: skip
+                   "tservice": "T de service", "decentrage": "décentrage", "tolGenerale": "tolérance générale"}  # fmt: skip
 ETAT_ACTUEL = "État actuel"
 
 

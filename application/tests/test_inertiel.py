@@ -64,3 +64,13 @@ def test_sans_deux_limites():
 def test_explications_contiennent_la_section():
     sections = explicationsCalcul(calculerChaine(chargerExemple("validation_100_40_59"), n=2000))
     assert any("Bender" in s["titre"] for s in sections)
+
+
+def test_libelle_contribution_egale():
+    from pathlib import Path
+
+    racine = Path(__file__).resolve().parents[2]
+    for fichier in ("application/chainecotes/bureau/pages/calcul.py", "docs/pont.py"):
+        texte = (racine / fichier).read_text(encoding="utf-8")
+        assert "IT à contribution égale au pire des cas (mm)" in texte
+        assert "IT égal au pire des cas" not in texte

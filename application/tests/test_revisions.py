@@ -107,3 +107,11 @@ def test_fichier_refuse_revisions_invalides(abime):
         importerProjet(json.dumps(d))
 
 
+
+
+def test_diff_champs_geometriques_et_tolerance_generale():
+    a = {"reglages": {"tolGenerale": "m"}, "maillons": [{"nom": "A", "geometrie": "planeite", "levier": 10, "longueurRef": 20}]}
+    b = {"reglages": {"tolGenerale": "f"}, "maillons": [{"nom": "A", "geometrie": "battement", "levier": 12, "longueurRef": 25}]}
+    texte = " ".join(diffProblemes(a, b))
+    for mot in ("tolérance générale m → f", "planeite → battement", "10 → 12", "20 → 25"):
+        assert mot in texte

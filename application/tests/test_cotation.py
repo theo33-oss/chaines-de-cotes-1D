@@ -120,3 +120,17 @@ def test_csv_cotation_noms_piegeux_restent_une_seule_cellule_sans_formule():
     assert donnees[1][1] == 'b"\nc'
     assert donnees[2][1].startswith("'=")  # la formule est neutralisée
     assert not any(c.startswith(("=", "@")) for ligne in lignes for c in ligne)
+
+
+def test_loi_triangulaire_nommee():
+    p = {
+        "condition": {"nom": "J", "jmin": 0.0, "jmax": 1.0},
+        "reglages": {},
+        "maillons": [
+            {"nom": "A", "sens": "+", "cote": 10.0, "es": 0.1, "ei": 0.0, "loi": "triangulaire"},
+            {"nom": "B", "sens": "-", "cote": 9.5, "es": 0.0, "ei": -0.1, "loi": "uniforme"},
+        ],
+    }
+    a, b = tableauCotation(p)
+    assert a["procede"] == "loi triangulaire (bornes ES / EI)"
+    assert b["procede"] == "loi uniforme (bornes ES / EI)"

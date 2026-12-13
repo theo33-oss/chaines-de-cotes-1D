@@ -122,3 +122,9 @@ def test_condition_sans_limite():
 def test_ne_leve_jamais(p):
     c = controlerProbleme(p)
     assert c and all(x["niveau"] in ("erreur", "avertissement", "info") and x["message"] for x in c)
+
+
+def test_message_unite_cote_tres_petite():
+    m = [_maillon("A", "+", 0.05, 0.001, 0.0), _maillon("B", "-", 40), _maillon("C", "+", 41)]
+    texte = next(x["message"] for x in controlerProbleme(_probleme(m)) if x["code"] == "uniteAberrante")
+    assert "est plus de" in texte and "fois inférieure" in texte and "moins de" not in texte

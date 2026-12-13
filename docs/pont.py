@@ -460,7 +460,7 @@ def _statistiques(bundle: dict) -> dict:
     if math.isfinite(r["inertieMax"]):
         inertiel["table"] = _table(
             ["Maillon", "σ (mm)", "Écart à la cote moyenne (mm)", "Inertie (mm)", "IT inertiel possible (mm)",
-             "IT égal au pire des cas (mm)"],
+             "IT à contribution égale au pire des cas (mm)"],
             [[x["nom"], fr(x["sigma"]), fr(x["ecart"]), fr(x["inertie"]), fr(x["itInertiel"]), fr(x["itPireCas"])]
              for x in r["liens"]],
         )

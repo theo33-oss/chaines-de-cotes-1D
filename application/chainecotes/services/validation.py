@@ -335,7 +335,12 @@ def _controlesMain(probleme: dict, bundle: dict) -> tuple[_Liste, dict | None]:
     L.ajouter("J min", rf"J_{{moy}}-\Delta = {num(h['moy'])}-{num(h['demi'])}", h["min"], lambda: res["CF_min"], "mm")
     L.ajouter("J max", rf"J_{{moy}}+\Delta = {num(h['moy'])}+{num(h['demi'])}", h["max"], lambda: res["CF_max"], "mm")
     bas = {"normale": num(2 * s["k"]), "uniforme": r"\sqrt{12}", "triangulaire": r"\sqrt{24}"}
-    termes = " + ".join(f"({num(abs(m['a']) * m['it'])}/{bas[m['loi']]})^2" for m in M)
+    termes = " + ".join(
+        f"({num(abs(m['a']) * m['it'])}/{bas[m['loi']]})^2"
+        if m["sigma_reel"] is None
+        else f"({num(abs(m['a']))}\\cdot{num(m['sigma_reel'])})^2"  # écart type mesuré
+        for m in M
+    )
     L.ajouter("σ_J", rf"\sqrt{{{termes}}}", h["sigma"], lambda: res["CF_sigma"], "mm")
     L.groupe("Capabilité (jeu supposé normal ; nan = sans objet : σ nul ou limite absente)")
     sg = num(h["sigma"])
@@ -421,6 +426,17 @@ def _controlesMonteCarlo(bundle: dict, h: dict | None, s: dict | None) -> tuple[
     if all(m["loi"] == "normale" for m in s["maillons"]):
         L.ajouter("ppm simulé", formule, h["ppm"], lambda: mc["ppm"], "ppm", tolPpm)
         return L, ""
+    if bundle.get("ppmExact") is not None:  # ppm selon la loi de chaque maillon, face à la simulation
+        exact = float(bundle["ppmExact"])
+        q = min(max(exact / 1e6, 0.0), 1.0)
+        L.ajouter(
+            "ppm selon les lois",
+            rf"|ppm_{{MC}}-ppm_{{lois}}| \le 10^6\left(4\sqrt{{p(1-p)/N}}+1/N\right),\ p={num(q)}",
+            exact,
+            lambda: mc["ppm"],
+            "ppm",
+            1e6 * (4 * math.sqrt(q * (1 - q) / n) + 1 / n),
+        )
     try:
         ecart = abs(float(mc["ppm"]) - h["ppm"])
         texte = (
@@ -446,18 +462,19 @@ def _exempleIdentique(probleme: dict) -> str | None:
 
 
 def _controlesMatlab(probleme: dict, bundle: dict) -> tuple[_Liste, str]:
-    """§5 : solveur face aux valeurs calculées par MATLAB (tests/golden/golden_exemples.json)."""
-    L = _Liste("matlab", "référence MATLAB (tests/golden/golden_exemples.json)")
+    """§5 : solveur face aux valeurs enregistrées des exemples (tests/golden/golden_exemples.json), à titre de suivi :
+    elles viennent de MATLAB, qui n'est plus une référence."""
+    L = _Liste("matlab", "valeurs enregistrées (tests/golden/golden_exemples.json)")
     ident = _exempleIdentique(probleme)
     if ident is None:
         return L, (
-            "<p>Ce problème n'est identique à aucun exemple de la bibliothèque : pas de valeur MATLAB de référence "
-            "pour lui. La concordance avec MATLAB est établie par les tests du logiciel sur les exemples.</p>"
+            "<p>Ce problème n'est identique à aucun exemple de la bibliothèque : pas de valeur enregistrée pour lui. "
+            "Ses vérifications sont le recalcul à la main (§3) et la simulation Monte-Carlo (§4).</p>"
         )
     try:
         g = next(x for x in json.loads(_GOLDEN.read_text(encoding="utf-8"))["exemples"] if x["id"] == ident)
     except Exception as err:
-        L.impossible(f"Référence MATLAB de « {ident} »", f"fichier golden illisible ({type(err).__name__} : {err})")
+        L.impossible(f"Valeurs enregistrées de « {ident} »", f"fichier golden illisible ({type(err).__name__} : {err})")
         return L, ""
     res, ver = bundle.get("res") or {}, bundle.get("verdicts") or {}
 
@@ -465,10 +482,14 @@ def _controlesMatlab(probleme: dict, bundle: dict) -> tuple[_Liste, str]:
         return _NAN if v is None else float(v)
 
     for cle in _CLES_GOLDEN:
-        L.ajouter(cle, rf"\text{{MATLAB : {cle}}}", ref(g["resultats"][cle]), lambda c=cle: res[c], "mm")
+        L.ajouter(cle, rf"\text{{enregistré : {cle}}}", ref(g["resultats"][cle]), lambda c=cle: res[c], "mm")
     for cle in ("cp", "cpk", "ppm"):
-        L.ajouter(cle, rf"\text{{MATLAB : {cle}}}", ref(g["graphiques"][cle]), lambda c=cle: ver[c])
-    return L, f"<p>Problème identique à l'exemple « {esc(ident)} » : valeurs de {esc(g.get('source', ''))}.</p>"
+        L.ajouter(cle, rf"\text{{enregistré : {cle}}}", ref(g["graphiques"][cle]), lambda c=cle: ver[c])
+    return L, (
+        f"<p>Problème identique à l'exemple « {esc(ident)} » : comparaison aux valeurs enregistrées avec lui. Elles ont "
+        "été calculées avec MATLAB, qui n'est plus la référence du logiciel : un écart signale un résultat qui a changé, "
+        "la justesse se contrôle aux §3 et §4.</p>"
+    )
 
 
 # ---------------------------------------------------------------- rendu
