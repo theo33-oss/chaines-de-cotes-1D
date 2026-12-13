@@ -192,3 +192,28 @@ def test_import_choix_annuler(fenetre, tmp_path):
     with mock.patch.object(page, "demanderChoixImage", return_value="annuler"):
         assert page.importerFichier(_image(tmp_path / "a.png")) is False
     assert state.probleme() == avant and page.vue.image is None
+
+
+@pytest.mark.parametrize("ext", ["png", "jpg"])
+def test_grande_image_reduite_comme_le_site(fenetre, tmp_path, ext):
+    page = _page(fenetre, {**PLAN, "image": None})
+    f = _image(tmp_path / f"grand.{ext}", 4001, 1001)
+    assert page.importerFichier(f, choix="garder")
+    meta = state.probleme()["plan"]["image"]
+    assert (meta["largeur"], meta["hauteur"]) == (2000, 500)  # Math.round(1001 * 2000 / 4001)
+    garde = next(planimage.dossierCache().glob(meta["empreinte"] + ".*"))
+    assert garde.suffix == "." + ext and hashlib.sha256(garde.read_bytes()).hexdigest() == meta["empreinte"]
+    # l'image réduite, dans les limites, n'est pas réencodée : même empreinte si on la redonne (au bureau comme au site)
+    assert planimage.lireImage(garde)[1]["empreinte"] == meta["empreinte"]
+    garde.unlink()
+    assert planimage.depuisFichier(f, meta).width() == 2000  # l'original redonné est reconnu
+    assert next(planimage.dossierCache().glob(meta["empreinte"] + ".*")).read_bytes()
+
+
+def test_ancienne_grande_image_en_cache_toujours_lue(tmp_path):
+    """Étude faite avant la réduction : l'empreinte est celle de l'original, en grand."""
+    f = _image(tmp_path / "vieux.png", 2500, 100)
+    emp = hashlib.sha256(f.read_bytes()).hexdigest()
+    meta = {"nom": "vieux.png", "largeur": 2500, "hauteur": 100, "empreinte": emp}
+    assert planimage.depuisFichier(f, meta).width() == 2500
+    assert planimage.retrouver(meta).width() == 2500
