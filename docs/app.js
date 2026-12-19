@@ -375,7 +375,7 @@ const App = (() => {
   // Menu ouvert depuis son bouton, en « popover » : au-dessus de tout, jamais rogné par une colonne qui défile, placé pour
   // rester à l'écran. Flèches, Début, Fin ; Échap, Tab, un choix ou un clic dehors le ferment ; le focus revient au bouton.
   function menuDeroulant(bouton, menu) {
-    const choix = () => [...menu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    const choix = () => [...menu.querySelectorAll('[role^="menuitem"]:not(:disabled)')];
     const ouvert = () => bouton.getAttribute("aria-expanded") === "true";
     const placer = () => {
       const r = bouton.getBoundingClientRect(), m = 8, large = document.documentElement.clientWidth;
@@ -417,20 +417,20 @@ const App = (() => {
       else liste[cible]?.focus({ preventScroll: true });
     });
     // en capture : le menu se ferme et rend le focus avant l'action choisie, qui peut le déplacer à son tour
-    menu.addEventListener("click", (e) => { if (e.target.closest('[role="menuitem"]')) fermer(true); }, true);
+    menu.addEventListener("click", (e) => { if (e.target.closest('[role^="menuitem"]')) fermer(true); }, true);
     document.addEventListener("click", (e) => {
       if (!ouvert() || menu.contains(e.target) || bouton.contains(e.target)) return;
       fermer(document.activeElement === document.body || menu.contains(document.activeElement));
     }, true);
     menu.addEventListener("focusout", (e) => { if (e.relatedTarget && e.relatedTarget !== bouton && !menu.contains(e.relatedTarget)) fermer(false); });
     const suivre = (e) => { // la page défile ou change de taille : le menu suit son bouton, et se ferme s'il sort de l'écran
-      if (!ouvert() || menu.contains(e.target)) return;
+      if (!ouvert() || (e.target instanceof Node && menu.contains(e.target))) return;
       const r = bouton.getBoundingClientRect();
       if (!r.height || r.bottom < 0 || r.top > innerHeight) fermer(false);
       else placer();
     };
     window.addEventListener("scroll", suivre, true);
-    window.addEventListener("resize", suivre);
+    window.addEventListener("resize", () => fermer(false)); // la mise en page change : le menu se referme
     window.addEventListener("beforeprint", () => fermer(false));
   }
 
@@ -1218,6 +1218,7 @@ const App = (() => {
 
   // Barre fixe en haut : Accueil, Étude, Mécanisme, Tolérances, Aides ; dessous, le sommaire de l'étude ou la liste des
   // pages de l'entrée (Tolérances, Aides).
+  let boutonFichier = null; // créé une fois par menu() ; majMenu() le remet dans la barre à chaque reconstruction
   function majMenu() {
     const h = haut(courante);
     for (const b of document.querySelectorAll("#menu .principal button")) b.setAttribute("aria-current", String(b.dataset.id === h));
@@ -1251,7 +1252,8 @@ const App = (() => {
         });
         return b;
       }));
-      sous.replaceChildren(calculer, modes, ...SOMMAIRE.map(([cible, titre]) => {
+      boutonFichier.disabled = !actif;
+      sous.replaceChildren(calculer, boutonFichier, modes, ...SOMMAIRE.map(([cible, titre]) => {
         const b = bouton(titre, () => {
           const page = pages.find((p) => "page-" + p.id === cible);
           if (page) afficherPage(page.id);
@@ -1305,36 +1307,41 @@ const App = (() => {
     const principal = document.createElement("div");
     principal.className = "principal";
     principal.append(...entrees.map(([id, titre, bulle]) => {
-      const b = Object.assign(document.createElement("button"), { type: "button", innerHTML: icone(id) + titre, disabled: id !== "accueil" }); // icône et titre : textes écrits ici
+      const b = Object.assign(document.createElement("button"), { type: "button", innerHTML: icone(id) + `<span class="nom">${titre}</span>`, disabled: id !== "accueil" }); // icône et titre : textes écrits ici
       b.dataset.id = id;
       b.dataset.aide = bulle;
       b.addEventListener("click", () => { afficherPage(dernieres[id] || id); window.scrollTo(0, 0); });
       return b;
     }));
+    // réglages d'affichage dans le menu « ⋯ » : taille (trois choix exclusifs), thème, puis le lien de téléchargement
+    const reglages = $("menu-reglages");
     const theme = Object.assign(document.createElement("button"), { type: "button", className: "theme" });
-    const majTheme = () => {
-      theme.innerHTML = icone("theme") + (sombre() ? "Thème clair" : "Thème sombre");
-      theme.setAttribute("aria-label", sombre() ? "Passer au thème clair" : "Passer au thème sombre");
-    };
+    theme.setAttribute("role", "menuitem");
+    theme.tabIndex = -1;
+    const majTheme = () => { theme.innerHTML = icone("theme") + (sombre() ? "Thème clair" : "Thème sombre"); };
     theme.addEventListener("click", () => poserTheme(sombre() ? "light" : "dark"));
     document.addEventListener("themechange", majTheme);
     majTheme();
-    // taille d'affichage : trois « A » de plus en plus grands (le nom de chacun est lu par un lecteur d'écran)
-    const taille = Object.assign(document.createElement("div"), { className: "taille" });
-    taille.setAttribute("role", "group");
-    taille.setAttribute("aria-label", "Taille d'affichage");
-    taille.append(...TAILLES.map(([id, nom]) => {
-      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "A" });
+    const tailles = TAILLES.map(([id, nom]) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Taille : " + nom.toLowerCase() });
+      b.setAttribute("role", "menuitemradio");
+      b.tabIndex = -1;
       b.dataset.taille = id;
-      b.dataset.aide = `Taille d'affichage : ${nom.toLowerCase()} (texte, boutons, tableaux, schéma et graphiques). Gardée dans ce navigateur.`;
-      b.setAttribute("aria-label", nom);
       b.addEventListener("click", () => poserTaille(id));
       return b;
-    }));
-    const majTaille = () => { for (const b of taille.children) b.setAttribute("aria-pressed", String(b.dataset.taille === tailleCourante())); };
+    });
+    const majTaille = () => { for (const b of tailles) b.setAttribute("aria-checked", String(b.dataset.taille === tailleCourante())); };
     document.addEventListener("affichagechange", majTaille);
     majTaille();
-    document.querySelector("body > header").append(taille, theme); // dans l'en-tête, à côté du téléchargement
+    reglages.prepend(...tailles, theme);
+    menuDeroulant($("reglages"), reglages);
+    // menu « Fichier » : ouvrir, enregistrer, partager ; ses entrées sont dans index.html, leurs actions dans js/chaine.js
+    boutonFichier = Object.assign(document.createElement("button"), { type: "button", id: "fichier-menu", className: "fichier-barre", textContent: "Fichier" });
+    boutonFichier.setAttribute("aria-haspopup", "menu");
+    boutonFichier.setAttribute("aria-expanded", "false");
+    boutonFichier.setAttribute("aria-controls", "menu-fichier");
+    boutonFichier.title = "Ouvrir une étude, l'enregistrer, copier le lien ou le texte pour une IA (Ctrl+O, Ctrl+S)";
+    menuDeroulant(boutonFichier, $("menu-fichier"));
     const sous = document.createElement("div");
     sous.className = "sous";
     sous.hidden = true;

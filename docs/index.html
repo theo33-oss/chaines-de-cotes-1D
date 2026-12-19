@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="build" content="6c78c6fe">
+<meta name="build" content="b81bd739">
 <meta name="zip" content="aab8e026">
 <meta name="pont" content="907a97f9">
 <meta name="moteur" content="23f35b60">
@@ -26,16 +26,27 @@ try { var t = localStorage.getItem("chainecotes.theme"); if (t !== "light" && t 
 // taille d'affichage posée avant l'affichage aussi : normale (rien), grande ou très grande (police de base 16, 18 ou 20 px)
 try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || z === "tres-grande") document.documentElement.dataset.taille = z; } catch (e) { /* sans mémoire : taille normale */ }
 </script>
-<link rel="stylesheet" href="style.css?v=80342737">
+<link rel="stylesheet" href="style.css?v=c7cfcf71">
 </head>
 <body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
-<header>
-  <h1 class="marque"><img src="icone.svg" alt="" width="36" height="36"><span>Chaînes de cotes <em>1D</em></span></h1>
-  <p class="intro legende">Vos cotes restent dans votre navigateur : aucune donnée saisie n'est envoyée. Seuls des programmes sont téléchargés (Pyodide, Plotly…).</p>
-  <a class="telecharger" href="https://github.com/theo33-oss/chaines-de-cotes-1D/releases/latest" data-aide="Application de bureau pour Windows : démarrage immédiat, hors ligne, dossiers PDF et Word.">Télécharger pour Windows</a>
+<header id="barre">
+  <h1 class="marque"><img src="icone.svg" alt="" width="28" height="28"><span>Chaînes de cotes <em>1D</em></span></h1>
+  <nav id="menu" aria-label="Pages" hidden></nav>
+  <button id="reglages" type="button" class="secondaire" aria-label="Réglages d'affichage" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-reglages" data-aide="Taille d'affichage, thème clair ou sombre, application pour Windows.">⋯</button>
+  <div id="menu-reglages" class="menu-deroulant" role="menu" aria-labelledby="reglages" popover="manual">
+    <a class="telecharger" role="menuitem" tabindex="-1" href="https://github.com/theo33-oss/chaines-de-cotes-1D/releases/latest">Télécharger pour Windows<small>Hors ligne, dossiers PDF et Word</small></a>
+  </div>
 </header>
-<div id="barre"><nav id="menu" aria-label="Pages" hidden></nav></div>
+
+<div id="menu-fichier" class="menu-deroulant" role="menu" aria-labelledby="fichier-menu" popover="manual">
+  <button data-aide="Repart d'une chaîne sans aucune cote ; « Annuler » rend la précédente." id="vierge" type="button" role="menuitem" tabindex="-1">Étude vierge</button>
+  <button data-aide="Reprend une étude .json, faite ici ou dans l'application de bureau (Ctrl+O)." id="ouvrir" type="button" role="menuitem" tabindex="-1">Ouvrir une étude (.json)</button>
+  <button data-aide="Télécharge l'étude dans un fichier .json, à rouvrir plus tard (Ctrl+S)." id="enregistrer" data-simple type="button" role="menuitem" tabindex="-1">Enregistrer l'étude</button>
+  <button data-aide="Garde une copie nommée de l'étude dans ce navigateur (Mes études, sur l'accueil) : à rouvrir ou à comparer avec d'autres." id="mes-etudes-enregistrer" type="button" role="menuitem" tabindex="-1">Enregistrer dans Mes études</button>
+  <button id="copier-lien" type="button" role="menuitem" tabindex="-1" data-aide="Copie un lien qui contient l'étude : la personne qui l'ouvre retrouve vos cotes. Rien n'est envoyé sur Internet, tout est dans l'adresse.">Copier le lien de l'étude</button>
+  <button id="ia-bouton" type="button" role="menuitem" tabindex="-1" disabled data-aide="Copie l'étude (données, résultats, démarche) avec une consigne : l'IA présente le problème, puis vous lui posez vos questions. Rien n'est envoyé : vous collez le texte dans Claude ou ChatGPT.">Copier pour une IA</button>
+</div>
 
 <!-- état du chargement : hors de <main>, pour que la barre colle au bas du menu (style.css) -->
 <div id="etat" class="message info" role="status">
@@ -56,10 +67,6 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
           <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Ouvrir ChatGPT</a>
         </div>
       </div>
-      <div class="ia-ligne">
-      <button id="ia-ranger" type="button" class="ia-ranger" aria-label="Ranger « Demander à une IA » sur le côté gauche" title="Ranger sur le côté">‹</button>
-      <button id="ia-bouton" type="button" class="ia-bouton" aria-expanded="false" disabled data-aide="Copie l'étude (données, résultats, démarche) avec une consigne : l'IA présente le problème, puis vous lui posez vos questions. Rien n'est envoyé : vous collez le texte dans Claude ou ChatGPT."><span class="ia-long">Demander à une IA</span><span class="ia-court" aria-hidden="true">IA</span></button>
-      </div>
     </div>
     <div id="guide" class="guide-seul">
       <h2>Nouvelle étude</h2>
@@ -73,7 +80,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
     <div id="etude">
     <div id="etude-saisie">
     <p id="etude-alerte" class="message avertissement" role="alert" hidden></p>
-    <details class="bandeau" id="b-depart" open data-etape="1"><summary><h2 id="t-depart">1. Partir d'un exemple ou d'une étude</h2><span class="resume" id="resume-depart"><span id="etude-gardee" hidden>Enregistré dans ce navigateur</span></span></summary>
+    <details class="bandeau" id="b-depart" open data-etape="1"><summary><h2 id="t-depart">1. Exemple</h2><span class="resume" id="resume-depart"><span id="etude-gardee" hidden>Enregistré dans ce navigateur</span></span></summary>
       <div class="ligne">
         <label for="exemple" class="cache">Exemple</label>
         <select id="exemple"></select>
@@ -81,11 +88,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
       </div>
       <p id="description" class="legende"></p>
       <div class="ligne boutons">
-        <button data-aide="Repart d'une chaîne sans aucune cote ; « Annuler » rend la précédente." id="vierge" type="button" class="secondaire">Étude vierge</button>
-        <button data-aide="Reprend une étude .json, faite ici ou dans l'application de bureau (Ctrl+O)." id="ouvrir" type="button" class="secondaire">Ouvrir une étude (.json)</button>
-        <button data-aide="Télécharge l'étude dans un fichier .json, à rouvrir plus tard (Ctrl+S)." id="enregistrer" data-simple type="button" class="secondaire">Enregistrer l'étude</button>
-        <button data-aide="Garde une copie nommée de l'étude dans ce navigateur (Mes études, sur l'accueil) : à rouvrir ou à comparer avec d'autres." id="mes-etudes-enregistrer" type="button" class="secondaire">Enregistrer dans Mes études</button>
-        <button id="copier-lien" type="button" class="secondaire" data-aide="Copie un lien qui contient l'étude : la personne qui l'ouvre retrouve vos cotes. Rien n'est envoyé sur Internet, tout est dans l'adresse.">Copier le lien de l'étude</button>
+        <button id="ouvrir-etude" type="button" class="lien-bouton">ou ouvrir une étude…</button>
         <input id="fichier" type="file" accept=".json,application/json" hidden>
       </div>
       <p id="message-fichier" class="message" role="status" hidden></p>
@@ -1098,11 +1101,12 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 
 <footer>
   <p class="pied-liens"><span>Chaînes de cotes 1D · version <span id="version">1.1.0</span></span> <button type="button" id="partager" class="lien-bouton" title="Partager le site et le projet (feuille de partage du téléphone ; sur ordinateur, les liens sont copiés)">Partager</button> <button type="button" id="actualiser" class="lien-bouton" title="Recharge la dernière version du site (vos études « Mes études » sont conservées)">Actualiser le site</button> <span>Théo Brun</span> <a href="https://github.com/theo33-oss/chaines-de-cotes-1D">code source</a> <a href="https://github.com/theo33-oss/chaines-de-cotes-1D/blob/main/LIMITES.md">limites connues</a> <a href="https://github.com/theo33-oss/chaines-de-cotes-1D/issues">signaler une erreur</a> <a href="https://github.com/theo33-oss/chaines-de-cotes-1D/releases/latest">télécharger pour Windows</a> <a href="https://github.com/theo33-oss/chaines-de-cotes-1D/blob/main/LICENSE">licence PolyForm Noncommercial 1.0.0</a></p>
+  <p class="legende">Vos cotes restent dans votre navigateur : aucune donnée saisie n'est envoyée. Seuls des programmes sont téléchargés (Pyodide, Plotly…).</p>
   <p class="legende">Outil pédagogique et d'aide à la cotation, fourni sans garantie. Les résultats ne remplacent ni une note de calcul certifiée ni les normes en vigueur et doivent être vérifiés avant tout usage réel. Aucun cookie, aucune mesure d'audience.</p>
 </footer>
 
 <script src="js/poignees.js?v=6ff12415"></script>
-<script src="app.js?v=fb718815"></script>
+<script src="app.js?v=5cc84a7c"></script>
 <script src="js/copie.js?v=737f9e9a"></script>
 <script src="js/jauge.js?v=c069328a"></script>
 <script src="js/accueil.js?v=e16b3800"></script>
@@ -1114,7 +1118,7 @@ try { var z = localStorage.getItem("chainecotes.taille"); if (z === "grande" || 
 <script src="js/librecalc.js?v=5647ba98"></script>
 <script src="js/libremodeles.js?v=713ea59e"></script>
 <script src="js/libre.js?v=83917d12"></script>
-<script src="js/chaine.js?v=de4830ef"></script>
+<script src="js/chaine.js?v=209ef526"></script>
 <script src="js/repartir.js?v=1d01a989"></script>
 <script src="js/comparer.js?v=7e989594"></script>
 <script src="js/mecanisme.js?v=387a1edc"></script>

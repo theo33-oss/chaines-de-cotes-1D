@@ -2036,6 +2036,7 @@
       remplacerPar(ETUDE_VIERGE, "Étude vierge : la précédente est effacée");
     });
     $("ouvrir").addEventListener("click", () => $("fichier").click());
+    $("ouvrir-etude").addEventListener("click", () => $("fichier").click());
     $("fichier").addEventListener("change", async (e) => { await ouvrirFichier(e.target.files[0]); e.target.value = ""; });
     $("enregistrer").addEventListener("click", enregistrer);
     $("annuler").addEventListener("click", () => aller(-1));
@@ -2377,31 +2378,8 @@
     // « Demander à une IA » : copie la consigne et l'étude ; rien n'est envoyé, l'utilisateur colle lui-même
     const iaBouton = $("ia-bouton"), iaPanneau = $("ia-panneau");
     iaBouton.disabled = false;
-    const iaFermer = () => { iaPanneau.hidden = true; iaBouton.setAttribute("aria-expanded", "false"); };
-    // rangé sur le bord gauche : on ne voit qu'une languette « IA » ; elle s'ouvre au survol, et un clic la remet en place pour de bon
-    const iaConteneur = $("ia-flottant");
-    const ranger = (oui, garder = true) => {
-      iaConteneur.classList.toggle("range", oui);
-      if (oui) iaFermer();
-      $("ia-ranger").hidden = oui;
-      if (garder) { try { localStorage.setItem("chainecotes.iaRange", oui ? "1" : "0"); } catch (e) { /* sans mémoire */ } }
-    };
-    // sur téléphone, en languette tant que l'utilisateur n'a rien choisi ; son choix passe toujours devant
-    const telephone = matchMedia("(max-width: 640px), (pointer: coarse) and (max-height: 500px)");
-    const rangeParDefaut = () => {
-      let choix = null;
-      try { choix = localStorage.getItem("chainecotes.iaRange"); } catch (e) { /* sans mémoire */ }
-      ranger(choix === null ? telephone.matches : choix === "1", false);
-    };
-    rangeParDefaut();
-    telephone.addEventListener("change", rangeParDefaut);
-    $("ia-ranger").addEventListener("click", () => ranger(true));
-    iaConteneur.addEventListener("mouseenter", () => iaConteneur.classList.add("survol"));
-    iaConteneur.addEventListener("mouseleave", () => iaConteneur.classList.remove("survol"));
-    iaConteneur.addEventListener("focusin", () => iaConteneur.classList.add("survol"));
-    iaConteneur.addEventListener("focusout", () => iaConteneur.classList.remove("survol"));
+    const iaFermer = () => { iaPanneau.hidden = true; };
     iaBouton.addEventListener("click", async () => {
-      if (iaConteneur.classList.contains("range")) { ranger(false); return; } // un premier clic sur la languette la remet en place
       iaBouton.disabled = true;
       // le texte se prépare après le clic (réponse du calcul) mais la copie est demandée dans le clic même
       const texte = texteDeLEtude(true, lireProbleme());
@@ -2411,7 +2389,6 @@
       App.confirmer(null, ok, "Étude copiée", erreur ? "Impossible : " + erreur : "Copie impossible",
         ok ? "Étude copiée : collez-la dans l'IA (Ctrl+V)." : (erreur ? "Impossible : " + erreur : "Copie refusée par le navigateur."));
       iaPanneau.hidden = !ok;
-      iaBouton.setAttribute("aria-expanded", String(ok));
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") iaFermer(); });
     document.addEventListener("click", (e) => { if (!$("ia-flottant").contains(e.target)) iaFermer(); });
