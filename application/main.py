@@ -7,6 +7,7 @@ Lancement : python main.py (ou 1_Ouvrir_application.bat sous Windows).
 import copy
 import os
 import sys
+import threading
 import traceback
 from pathlib import Path
 

@@ -250,6 +250,12 @@ def test_parcours_guide(fenetre, qtbot):
             qtbot.wait(20)
             attendre(qtbot)
     assert page_parcours.CLE_BUNDLE in state.v
+    # étude changée depuis le calcul : plus de dossier à préparer avec l'ancien résultat
+    assert bouton(p, "Préparer le dossier")
+    state.v[page_parcours.CLE_BUNDLE]["probleme"]["condition"]["nom"] += " (ancienne)"
+    p.corps.rafraichir()
+    qtbot.wait(20)
+    assert "Préparer le dossier" not in [b.text() for b in p.findChildren(QPushButton) if b.isVisibleTo(p)]
 
 
 def test_exemples_charge_dans_calcul(fenetre, qtbot):

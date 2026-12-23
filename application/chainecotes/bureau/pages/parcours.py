@@ -216,6 +216,8 @@ class PageParcours(Page):
 
         if bundle is None:
             z.info("Calculez d'abord à l'étape « Calcul et verdict » pour préparer le dossier.")
+        elif state.sansCartouche(bundle["probleme"]) != state.sansCartouche(state.probleme()):
+            z.info("La saisie a changé depuis le dernier calcul : recalculez à l'étape « Calcul et verdict ».")
         else:
             format_ = z.radio("Format du dossier", list(FORMATS_DOSSIER), "guide.format")
             z.bouton("Préparer le dossier", lambda: preparer(state.v["guide.format"] or format_))
