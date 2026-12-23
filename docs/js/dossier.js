@@ -182,6 +182,11 @@
     enCours = true;
     $("dos-resultat").hidden = true;
     resultat = null;
+    const refus = await App.analyser.refusTolerance();
+    if (refus) {
+      enCours = false;
+      return App.message($("dos-erreur"), "erreur", refus);
+    }
     $("dos-generer").disabled = true;
     $("dos-generer").textContent = "Dossier en cours… (quelques secondes)";
     try {

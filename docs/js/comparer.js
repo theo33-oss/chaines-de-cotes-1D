@@ -18,7 +18,7 @@
   async function scenarioB() {
     if (source() === "repartition") {
       const p = App.repartition.dernier();
-      if (!p) App.message($("cp-erreur"), "erreur", "Aucune répartition calculée : ouvrez la bloc « Optimiser », cliquez sur « Calculer », puis revenez ici.");
+      if (!p) App.message($("cp-erreur"), "erreur", "Aucune répartition calculée : ouvrez le bloc « Optimiser », cliquez sur « Calculer », puis revenez ici.");
       return p && { probleme: p, nom: "B (répartition)" };
     }
     if (source() === "exemple") return { probleme: JSON.parse(await pont.charger($("cp-exemple").value)), nom: "B (exemple)" };
@@ -32,6 +32,9 @@
     const mien = ++jeton;
     App.message($("cp-erreur"), "erreur", "");
     $("cp-resultat").hidden = true;
+    const refus = await App.analyser.refusTolerance();
+    if (mien !== jeton) return;
+    if (refus) return App.message($("cp-erreur"), "erreur", refus);
     const a = App.analyser.probleme();
     $("cp-calculer").disabled = true;
     {
@@ -119,6 +122,9 @@
     const mien = ++jetonRev;
     App.message($("cr-erreur"), "erreur", "");
     $("cr-resultat").hidden = true;
+    const refus = [$("cr-a").value, $("cr-b").value].includes(EN_COURS) ? await App.analyser.refusTolerance() : "";
+    if (mien !== jetonRev) return;
+    if (refus) return App.message($("cr-erreur"), "erreur", refus);
     const revisions = App.analyser.revisions().filter((r) => r && r.probleme);
     const lire = (v) => (v === EN_COURS ? { probleme: App.analyser.probleme(), nom: "Étude en cours" } : { probleme: revisions[Number(v)].probleme, nom: libelleRevision(revisions[Number(v)]) });
     if ($("cr-a").value === $("cr-b").value) return App.message($("cr-erreur"), "erreur", "Choisissez deux états différents pour A et B.");

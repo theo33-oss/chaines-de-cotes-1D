@@ -1638,6 +1638,21 @@
     finApparition = setTimeout(() => zone.classList.remove("apparait"), 500);
   }
 
+  // Une tolérance refusée reste affichée dans sa case alors que ES et EI gardent l'ancienne valeur : rien ne doit être calculé
+  // ni exporté d'ici là. Message de la première case refusée (chaîne active, ou toutes les lignes), "" s'il n'y en a pas.
+  function tolRefusee(toutes) {
+    const rangs = lignesTableau(), vus = toutes ? rangs.map((_, i) => i) : indicesCF(cfActive());
+    const i = vus.find((n) => rangs[n].querySelector(".m-tol.invalide, .m-iso.invalide"));
+    if (i === undefined) return "";
+    const nom = rangs[i].querySelector(".m-nom").value.trim();
+    return `Tolérance refusée, ligne ${i + 1}${nom ? ` (« ${nom} »)` : ""} : corrigez-la d'abord.`;
+  }
+  // La même, après les vérifications de saisie encore en cours.
+  async function refusTolerance(toutes) {
+    if (ecartsAttendus.size) await Promise.allSettled(ecartsAttendus);
+    return tolRefusee(toutes);
+  }
+
   async function calculer() {
     const pieces = vue.attente(); // une saisie par pièces en cours met d'abord les maillons à jour
     if (pieces) await pieces;
@@ -1645,17 +1660,15 @@
     if (ecartsAttendus.size) await Promise.allSettled(ecartsAttendus);
     const commun = lireCommun(), k = cfActive(), probleme = chaineCF(commun, k); // la saisie au moment du clic
     const lignes = indicesCF(k), autreLignes = commun.condition2 === undefined ? null : indicesCF(k === 1 ? 2 : 1);
-    // Une tolérance refusée reste affichée dans sa case : calculer avec l'ancienne donnerait un verdict trompeur.
-    const rangs = lignesTableau(), refusee = lignes.find((i) => rangs[i].querySelector(".m-tol.invalide, .m-iso.invalide"));
-    if (refusee !== undefined) {
+    const refus = tolRefusee();
+    if (refus) {
       ++jetonCalcul; // un calcul encore en cours ne doit plus s'afficher
       enCalcul = null;
       indicateur = false;
       clearTimeout(attenteIndicateur);
       majBoutonsCalcul();
       $("resultats").hidden = true;
-      const nom = rangs[refusee].querySelector(".m-nom").value.trim();
-      App.message($("erreur"), "erreur", `Tolérance refusée, ligne ${refusee + 1}${nom ? ` (« ${nom} »)` : ""} : corrigez-la avant de calculer.`);
+      App.message($("erreur"), "erreur", refus);
       return voirErreur();
     }
     const demande = k + JSON.stringify(commun);
@@ -2374,7 +2387,10 @@
     document.addEventListener("themechange", () => { if (pont) apercu(); }); // silhouettes du schéma aux couleurs du thème
     // texte de l'étude (données, résultats, démarche) : fabriqué par le calcul, pour le bloc-notes et pour une IA
     // (l'étude est lue au clic, avant la réponse du calcul)
-    const texteDeLEtude = async (ia, probleme) => {
+    const texteDeLEtude = async (ia) => {
+      const refus = await refusTolerance();
+      if (refus) throw new Error(refus);
+      const probleme = lireProbleme();
       const r = JSON.parse(await (ia ? pont.texteIA(JSON.stringify(probleme)) : pont.texteEtude(JSON.stringify(probleme))));
       if (r.erreur) throw new Error(r.erreur);
       return r.texte;
@@ -2382,7 +2398,7 @@
     $("export-txt").addEventListener("click", async () => {
       const b = $("exporter"), nom = nomFichier(); // le retour s'affiche sur le bouton du menu, refermé
       try {
-        App.telecharger(nom + ".txt", await texteDeLEtude(false, lireProbleme()), "text/plain;charset=utf-8");
+        App.telecharger(nom + ".txt", await texteDeLEtude(false), "text/plain;charset=utf-8");
         App.retour(b, true, "Enregistré", "");
       } catch (e) {
         App.confirmer(b, false, "", "Export impossible", "Export impossible : " + e.message);
@@ -2395,7 +2411,7 @@
     iaBouton.addEventListener("click", async () => {
       iaBouton.disabled = true;
       // le texte se prépare après le clic (réponse du calcul) mais la copie est demandée dans le clic même
-      const texte = texteDeLEtude(true, lireProbleme());
+      const texte = texteDeLEtude(true);
       let ok = false, erreur = "";
       try { ok = await App.copierDiffere(texte); } catch (e) { erreur = e.message; }
       iaBouton.disabled = false;
@@ -2408,6 +2424,8 @@
     // résultats et tableau de cotation : les fichiers du bureau, avec leurs modules chargés à la première utilisation
     for (const [id, genre, suffixe] of [["export-resultats", "resultats", "_resultats.csv"], ["export-cotation-xlsx", "cotation-xlsx", "_cotation.xlsx"], ["export-cotation-csv", "cotation-csv", "_cotation.csv"]]) {
       $(id).addEventListener("click", async () => {
+        const refus = await refusTolerance();
+        if (refus) return App.messageFlottant(refus, "erreur");
         const etat = $("export-excel-etat"), probleme = lireProbleme(), nom = nomFichier();
         etat.textContent = "Préparation du fichier (la première fois : quelques secondes)…";
         try {
@@ -2420,6 +2438,8 @@
       });
     }
     $("export-excel").addEventListener("click", async () => {
+      const refus = await refusTolerance();
+      if (refus) return App.messageFlottant(refus, "erreur");
       const b = $("export-excel"), etat = $("export-excel-etat");
       const probleme = lireProbleme(), nom = nomFichier(); // l'étude au moment du clic
       b.disabled = true;
@@ -2542,6 +2562,7 @@
     noms: () => lignesCF(cfActive()).map((m) => m.nom),
     tref: () => nombre($("r-tref").value) || 20,
     probleme: lireProbleme,
+    refusTolerance, // à attendre avant de calculer ou d'exporter depuis une autre page
     // cartouche et révisions de l'étude (reportés dans le fichier enregistré et dans le dossier de validation)
     cartouche: () => etude.cartouche,
     poserCartouche(c) { etude.cartouche = c && Object.keys(c).length ? c : null; },

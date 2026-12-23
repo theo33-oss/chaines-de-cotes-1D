@@ -176,6 +176,15 @@
     const mien = ++jeton;
     App.message($("rp-erreur"), "erreur", "");
     App.message($("rp-appliquee"), "succes", "");
+    const refus = await App.analyser.refusTolerance();
+    if (mien !== jeton) return;
+    if (refus) {
+      $("rp-resultat").hidden = true;
+      dernier = null;
+      $("rp-appliquer").disabled = true;
+      $("rp-calculer").disabled = false;
+      return App.message($("rp-erreur"), "erreur", refus);
+    }
     const probleme = App.analyser.probleme();
     $("rp-calculer").disabled = true;
     {

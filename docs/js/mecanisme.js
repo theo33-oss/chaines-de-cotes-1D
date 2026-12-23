@@ -146,7 +146,8 @@
       liste();
     });
     $("mc-ajout-etude").addEventListener("click", async () => {
-      const valides = [];
+      const valides = [], refus = await App.analyser.refusTolerance(true);
+      if (refus) return dire("erreur", refus);
       for (const chaine of App.analyser.chaines()) { // une chaîne par cote condition de l'étude (lue au clic)
         let r;
         try { r = JSON.parse(await pont.mecaChaine(JSON.stringify(chaine))); } catch (e) { return dire("erreur", "Erreur inattendue : " + e); }

@@ -344,7 +344,9 @@
     pont = p;
     relire();
     App.remplir($("cmp-exemple-n"), JSON.parse(await pont.exemples()).map((e) => [e.id, e.titre]));
-    $("cmp-encours").addEventListener("click", () => {
+    $("cmp-encours").addEventListener("click", async () => {
+      const refus = await App.analyser.refusTolerance(true);
+      if (refus) return dire("erreur", refus);
       const etude = App.analyser.etudeComplete();
       ajouterProbleme(etude, nomLibre(etude.condition.nom || "Étude en cours"));
     });

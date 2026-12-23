@@ -230,6 +230,7 @@ const App = (() => {
     try {
       if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
         const blob = promesseTexte.then((t) => new Blob([t], { type: "text/plain" }));
+        blob.catch(() => {}); // même erreur que la promesse, traitée plus bas
         await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
         return true;
       }
