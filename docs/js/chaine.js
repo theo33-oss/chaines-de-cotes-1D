@@ -1645,6 +1645,19 @@
     if (ecartsAttendus.size) await Promise.allSettled(ecartsAttendus);
     const commun = lireCommun(), k = cfActive(), probleme = chaineCF(commun, k); // la saisie au moment du clic
     const lignes = indicesCF(k), autreLignes = commun.condition2 === undefined ? null : indicesCF(k === 1 ? 2 : 1);
+    // Une tolérance refusée reste affichée dans sa case : calculer avec l'ancienne donnerait un verdict trompeur.
+    const rangs = lignesTableau(), refusee = lignes.find((i) => rangs[i].querySelector(".m-tol.invalide, .m-iso.invalide"));
+    if (refusee !== undefined) {
+      ++jetonCalcul; // un calcul encore en cours ne doit plus s'afficher
+      enCalcul = null;
+      indicateur = false;
+      clearTimeout(attenteIndicateur);
+      majBoutonsCalcul();
+      $("resultats").hidden = true;
+      const nom = rangs[refusee].querySelector(".m-nom").value.trim();
+      App.message($("erreur"), "erreur", `Tolérance refusée, ligne ${refusee + 1}${nom ? ` (« ${nom} »)` : ""} : corrigez-la avant de calculer.`);
+      return voirErreur();
+    }
     const demande = k + JSON.stringify(commun);
     if (enCalcul === demande) return;
     const mien = ++jetonCalcul;

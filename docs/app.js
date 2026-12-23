@@ -1856,6 +1856,7 @@ const App = (() => {
 })();
 
 // Molette sur une liste déroulante : option précédente / suivante (un seul écouteur pour tous les <select>, même créés plus tard).
+// Seule la liste qui a le focus (cliquée ou atteinte au clavier) réagit : sinon, faire défiler la page changerait une saisie.
 // Aux extrémités, la page défile normalement ; Ctrl (zoom) et les listes ouvertes gardent leur comportement natif.
 (() => {
   const PAUSE_MS = 60; // un cran = une option, même avec une molette à inertie
@@ -1864,7 +1865,7 @@ const App = (() => {
   document.addEventListener("wheel", (e) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.deltaY === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     const s = e.target instanceof Element ? e.target.closest("select") : null;
-    if (!s || s.disabled || s.multiple || s.size > 1) return;
+    if (!s || s !== document.activeElement || s.disabled || s.multiple || s.size > 1) return;
     const sens = e.deltaY > 0 ? 1 : -1;
     const options = Array.from(s.options);
     let i = s.selectedIndex + sens;
@@ -1881,6 +1882,6 @@ const App = (() => {
   // Infobulle courte, seulement si la liste n'en a pas déjà une.
   document.addEventListener("pointerover", (e) => {
     const s = e.target instanceof Element ? e.target.closest("select") : null;
-    if (s && !s.disabled && !s.multiple && !s.title && !s.dataset.aide && !s.closest("[data-aide]")) s.title = "Molette : changer la valeur";
+    if (s && !s.disabled && !s.multiple && !s.title && !s.dataset.aide && !s.closest("[data-aide]")) s.title = "Clic puis molette : changer la valeur";
   });
 })();
