@@ -1,5 +1,7 @@
 """plotly.js basic du bureau : posé dans le dossier des figures seulement s'il convient (sans Qt ni plotly)."""
 
+import pytest
+
 from chainecotes.bureau.plotlyjs import poserPlotlyBasic
 
 
@@ -16,5 +18,6 @@ def test_pose_plotly_basic(tmp_path):
 
 
 def test_fichier_livre(tmp_path):
-    """Le fichier du dépôt est accepté pour la version de plotly.js de plotly 7.1.0 (requirements.txt)."""
-    assert poserPlotlyBasic(tmp_path, "4.1.1")
+    """Le fichier du dépôt suit le plotly installé (requirements.lock) : sinon le gain serait perdu sans rien dire."""
+    offline = pytest.importorskip("plotly.offline")
+    assert poserPlotlyBasic(tmp_path, offline.get_plotlyjs_version())
