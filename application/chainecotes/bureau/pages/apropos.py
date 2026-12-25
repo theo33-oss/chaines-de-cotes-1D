@@ -21,6 +21,7 @@ class PageAPropos(Page):
             "Version en ligne, mises à jour et signalement d'erreurs : https://github.com/theo33-oss/chaines-de-cotes-1D. "
             "Licence PolyForm Noncommercial 1.0.0."
         )
+        z.texte("Graphiques : plotly.js (Plotly, Inc.), licence MIT.")
         z.sousTitre("Confidentialité")
         z.texte(
             "Tout est calculé sur cet ordinateur : aucune cote n'est envoyée sur Internet. Vos études restent dans les "

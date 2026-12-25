@@ -56,6 +56,7 @@ from PySide6.QtWidgets import (
 
 from chainecotes.bureau import state
 from chainecotes.bureau.paresseux import pd
+from chainecotes.bureau.plotlyjs import poserPlotlyBasic
 from chainecotes.core.donnees import ecrireSansPerte
 from chainecotes.core.errors import ErreurChaine
 from chainecotes.core.formules import texVersHtml
@@ -380,6 +381,9 @@ class VueFigure(QWebEngineView):
             return
         self.signature, self.prete = signature, False
         chemin = _DOSSIER_FIGURES / f"{uuid.uuid4().hex}.html"
+        from plotly.offline import get_plotlyjs_version  # plotly déjà chargé : fig en vient
+
+        poserPlotlyBasic(_DOSSIER_FIGURES, get_plotlyjs_version())  # sinon plotly écrit la version complète
         fig.write_html(chemin, include_plotlyjs="directory", full_html=True, default_width="100%",
                        default_height=f"{hauteur}px", config=_CONFIG_FIGURE)  # fmt: skip
         html = chemin.read_text(encoding="utf-8").replace("<body>", '<body style="margin:0;overflow:hidden">', 1)
