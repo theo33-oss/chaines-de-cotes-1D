@@ -13,6 +13,7 @@ import hashlib
 import io
 import re
 import shutil
+import sys
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -164,4 +165,9 @@ nouvelle = re.sub(r'(<meta name="plotly" content=")[^"]*(")', rf"\g<1>{plotly}\g
 nouvelle = re.sub(r'(<meta name="build" content=")[^"]*(")', rf"\g<1>{build}\g<2>", nouvelle)
 nouvelle = re.sub(r'(<span id="version">)[^<]*(</span>)', rf"\g<1>{version}\g<2>", nouvelle)
 ecrire_si_change(index, page, nouvelle)
+# aperçu de l'étude de départ (première visite) ; hors du build : il en porte le numéro
+sys.path.insert(0, str(appli / "tools"))
+import apercu_depart  # noqa: E402
+
+apercu_depart.mettreAJour(build)
 print(f"index.html : {len(re.findall(r'[?]v=[0-9a-f]+', nouvelle))} adresses versionnées, build {build}")

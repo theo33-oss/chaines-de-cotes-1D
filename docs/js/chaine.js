@@ -346,7 +346,11 @@
     const lignes = maillons.map((m, i) => ligneMaillon(m, i + 1));
     document.querySelector("#maillons tbody").replaceChildren(...lignes);
     marquerLiees();
-    if (pont) for (const tr of lignes) if (tr.querySelector(".m-iso").value.trim()) appliquerIso(tr); // les écarts suivent la désignation
+    if (pont) for (const tr of lignes) if (tr.querySelector(".m-iso").value.trim()) { // les écarts suivent la désignation
+      const complet = tr.querySelector(".m-es").value !== "" && tr.querySelector(".m-ei").value !== "";
+      const attente = appliquerIso(tr);
+      if (complet) confirmationsIso.add(attente);
+    }
     if (deplier) deplierColonnes(maillons);
     majMesures();
   }
@@ -898,6 +902,8 @@
     const m = /^#etude=([A-Za-z0-9_-]+)$/.exec(location.hash);
     if (!m) return;
     history.replaceState(history.state, "", location.href.split("#")[0]); // un F5 ne doit pas écraser les modifications faites ensuite
+    lienEnAttente = true;
+    effacerApercuGarde();
     try {
       const octets = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
       const p = JSON.parse(await lireLimite(new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw"))));
@@ -905,13 +911,19 @@
       if (refus) throw new Error(refus);
       const annuler = avantRemplacement();
       const gardee = garderPrecedente();
+      lienEnAttente = false;
       installer(p, (App.etudes.nettoyerRevisions(p.revisions) || []).filter((r) => !App.etudes.controlerEtude(r.probleme)));
       try { localStorage.setItem(CLE_LIEN, JSON.stringify(lireCommun())); } catch (e) { /* sans mémoire */ }
       montrerRetour();
       if (gardee) messageFichier("succes", "Étude ouverte depuis un lien. Cliquez sur Calculer.");
       else messageFichier("avertissement", "Étude ouverte depuis un lien. Stockage plein : la précédente n'est pas gardée, faites « ↶ Annuler » pour la retrouver.");
       annuler("Étude remplacée par celle du lien");
-    } catch (e) { console.warn("Lien d'étude :", e); messageFichier("erreur", "Lien illisible : il est incomplet ou abîmé. Copiez-le de nouveau en entier."); }
+    } catch (e) {
+      console.warn("Lien d'étude :", e);
+      messageFichier("erreur", "Lien illisible : il est incomplet ou abîmé. Copiez-le de nouveau en entier.");
+      lienEnAttente = false;
+      montrerApercuGarde(); // l'étude affichée reste celle d'avant
+    }
     App.afficherPage("analyser", { remplacer: true }); // l'adresse du lien devient celle de l'étude
   }
 
@@ -1327,7 +1339,87 @@
   const CLE_ECHELLE = "chainecotes.echelle";
   let echelle = true;
   try { echelle = localStorage.getItem(CLE_ECHELLE) !== "0"; } catch (e) { /* sans mémoire */ }
-  const demandeApercu = (probleme) => pont.apercu(JSON.stringify(probleme), echelle).then((t) => JSON.parse(t)).catch((e) => ({ exception: e }));
+  const demandeApercu = (probleme) => {
+    const texte = JSON.stringify(probleme), cle = cleApercu(texte);
+    return pont.apercu(texte, echelle).then((t) => { const r = JSON.parse(t); garderApercu(cle, t); return r; }).catch((e) => ({ exception: e }));
+  };
+
+  // ---------- aperçu gardé, montré tant que Python n'a pas répondu ----------
+  // Clé : édition du site, échelle et texte exact envoyé au calcul. Tout autre cas : rien n'est montré. Seuls le schéma,
+  // le verdict et les contrôles sont posés ; aucun état ni bouton qui suppose Python prêt. Le vrai aperçu le remplace.
+  const EDITION = document.querySelector('meta[name="build"]')?.content || "";
+  const CLE_APERCUS = "chainecotes.apercus"; // [[clé, réponse du calcul], …] : les deux dernières (deux cotes condition)
+  const cleApercu = (texte) => JSON.stringify([EDITION, echelle, texte]);
+  let apercuGardeMontre = false, pythonARepondu = false;
+  let entreeDepart = null; // [clé, réponse] de l'étude de départ (depart.json, fait par construire_web.py)
+  let lienEnAttente = false; // étude d'un lien pas encore installée : l'étude encore affichée n'est pas celle demandée
+  // Écarts d'une désignation ISO redemandés à l'affichage d'une étude qui les a déjà : ils ne périment pas l'aperçu gardé.
+  const confirmationsIso = new WeakSet();
+
+  function apercusGardes() {
+    try {
+      const a = JSON.parse(localStorage.getItem(CLE_APERCUS) || "[]");
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+
+  function garderApercu(cle, reponse) {
+    if (!EDITION || cle.length + reponse.length > 300000) return;
+    try { localStorage.setItem(CLE_APERCUS, JSON.stringify([...apercusGardes().filter((x) => x?.[0] !== cle), [cle, reponse]].slice(-2))); } catch (e) { /* stockage plein ou interdit */ }
+  }
+
+  // Réponses gardées pour la saisie actuelle (une par cote condition), ou null s'il en manque une ou si la saisie est en cours.
+  function reponsesGardees(c) {
+    if (lienEnAttente || tolRefusee(true) || document.querySelector("#maillons .m-tol[data-saisie]")) return null;
+    if ([...ecartsAttendus].some((p) => !confirmationsIso.has(p))) return null;
+    const memoire = [...apercusGardes(), entreeDepart];
+    const reponses = (c.condition2 === undefined ? [1] : [1, 2]).map((k) => {
+      const cle = cleApercu(JSON.stringify(chaineCF(c, k)));
+      const r = JSON.parse(memoire.find((x) => x?.[0] === cle)?.[1] ?? "null");
+      return r?.fig?.data && r.fig.layout && Array.isArray(r.controles) && (r.erreur || (r.pireCas && r.statistique)) ? r : null;
+    });
+    return reponses.every(Boolean) ? reponses : null;
+  }
+
+  function montrerApercuGarde() {
+    if (pythonARepondu || !EDITION) return;
+    try {
+      const c = lireCommun(), reponses = reponsesGardees(c);
+      if (!reponses) return effacerApercuGarde();
+      apercuGardeMontre = true;
+      titresCF(c);
+      const [r1, r2] = reponses;
+      apercuUne(r1, lignesCF(1), IDS_APERCU[0]);
+      if (r2) apercuUne(r2, lignesCF(2), IDS_APERCU[1]);
+      poserControles(r1, r2);
+    } catch (e) { // gardé abîmé : démarrage comme sans lui
+      console.warn("Aperçu gardé ignoré :", e);
+      effacerApercuGarde();
+    }
+  }
+
+  function effacerApercuGarde() {
+    if (!apercuGardeMontre) return;
+    apercuGardeMontre = false;
+    for (const ids of IDS_APERCU) {
+      App.message($(ids.verdict), "", "");
+      App.message($(ids.stat), "", "");
+      const fig = $(ids.fig);
+      fig._figure = null; // un dessin qui attend plotly.js est abandonné
+      window.Plotly?.purge(fig);
+      $(ids.legende).textContent = "";
+    }
+    $("controles").replaceChildren();
+  }
+
+  function chargerDepart() {
+    if (!EDITION || apercuGardeMontre) return;
+    fetch("depart.json?v=" + EDITION).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d || typeof d.texte !== "string" || typeof d.reponse !== "string") return;
+      entreeDepart = [JSON.stringify([d.edition, d.echelle, d.texte]), d.reponse]; // même règle de clé que les aperçus gardés
+      montrerApercuGarde();
+    }).catch(() => { /* absent, abîmé ou hors ligne : on attend Python */ });
+  }
 
   // Aperçu d'une chaîne : verdict du pire des cas, schéma (avec silhouettes si demandé). Renvoie la réponse du pont, ou null.
   function apercuUne(r, lignes, ids) {
@@ -1365,6 +1457,7 @@
     majResumes();
   }
   function lancerApercu() { // l'étude n'a pas changé (bouton « Schéma lisible ») : seul le dessin est redemandé
+    montrerApercuGarde(); // tant que Python n'a pas répondu : suit la saisie (montré ou effacé)
     if (apercuEnCours) {
       apercuARefaire = true;
       return apercuEnCours;
@@ -1376,30 +1469,46 @@
     return apercuEnCours;
   }
 
-  async function apercuCalcul() {
-    const c = lireCommun(), deux = c.condition2 !== undefined;
-    dessine = etatDessin();
+  const IDS_APERCU = [
+    { verdict: "apercu-verdict", stat: "apercu-stat", fig: "apercu-fig", legende: "apercu-legende" },
+    { verdict: "apercu-verdict2", stat: "apercu-stat2", fig: "apercu-fig2", legende: "apercu-legende2" },
+  ];
+
+  function titresCF(c) {
+    const deux = c.condition2 !== undefined;
     $("apercu-cf2").hidden = !deux;
     $("apercu-cf1-titre").hidden = !deux;
     $("apercu-cf1-titre").textContent = "CF1 : " + (c.condition.nom || "sans nom");
     if (deux) $("apercu-cf2-titre").textContent = "CF2 : " + (c.condition2.nom || "sans nom");
-    const lignes1 = lignesCF(1), lignes2 = deux ? lignesCF(2) : null;
-    const [d1, d2] = await Promise.all([demandeApercu(chaineCF(c, 1)), deux ? demandeApercu(chaineCF(c, 2)) : null]);
-    const r1 = apercuUne(d1, lignes1, { verdict: "apercu-verdict", stat: "apercu-stat", fig: "apercu-fig", legende: "apercu-legende" });
-    const r2 = deux ? apercuUne(d2, lignes2, { verdict: "apercu-verdict2", stat: "apercu-stat2", fig: "apercu-fig2", legende: "apercu-legende2" }) : null;
-    poserPoids(1, r1?.partsVariance, indicesCF(1));
-    poserPoids(2, deux ? r2?.partsVariance : null, deux ? indicesCF(2) : []);
-    const complet = !!r1 && (!deux || !!r2), limites = conditionValide();
-    maillonsValides = complet && [r1, r2].filter(Boolean).every((r) => (!r.erreur || !limites) && !r.controles.some((x) => x.niveau === "erreur" && x.maillon !== null));
-    majEtapes();
-    if (!complet) return;
+  }
+
+  function poserControles(r1, r2) {
     const avec = (r, prefixe) => r.controles.map((x) => ({ ...x, message: prefixe + x.message }));
-    $("controles").replaceChildren(...[...avec(r1, deux ? "CF1 : " : ""), ...(deux ? avec(r2, "CF2 : ") : [])].map((x) => {
+    $("controles").replaceChildren(...[...avec(r1, r2 ? "CF1 : " : ""), ...(r2 ? avec(r2, "CF2 : ") : [])].map((x) => {
       const li = document.createElement("li");
       li.className = x.niveau;
       li.textContent = ({ erreur: "Erreur : ", avertissement: "Attention : ", info: "À noter : " }[x.niveau] || "") + x.message;
       return li;
     }));
+  }
+
+  async function apercuCalcul() {
+    const c = lireCommun(), deux = c.condition2 !== undefined;
+    dessine = etatDessin();
+    titresCF(c);
+    const lignes1 = lignesCF(1), lignes2 = deux ? lignesCF(2) : null;
+    const [d1, d2] = await Promise.all([demandeApercu(chaineCF(c, 1)), deux ? demandeApercu(chaineCF(c, 2)) : null]);
+    if (d1.exception || d2?.exception) effacerApercuGarde(); // rien de gardé ne reste à côté d'une erreur
+    apercuGardeMontre = false;
+    pythonARepondu = true;
+    const r1 = apercuUne(d1, lignes1, IDS_APERCU[0]);
+    const r2 = deux ? apercuUne(d2, lignes2, IDS_APERCU[1]) : null;
+    poserPoids(1, r1?.partsVariance, indicesCF(1));
+    poserPoids(2, deux ? r2?.partsVariance : null, deux ? indicesCF(2) : []);
+    const complet = !!r1 && (!deux || !!r2), limites = conditionValide();
+    maillonsValides = complet && [r1, r2].filter(Boolean).every((r) => (!r.erreur || !limites) && !r.controles.some((x) => x.niveau === "erreur" && x.maillon !== null));
+    majEtapes();
+    if (complet) poserControles(r1, r2);
   }
 
   // ---------- résultats ----------
@@ -2478,8 +2587,10 @@
     if (gardees.thermique === true) $("thermique").checked = true;
     if (gardees.image === true) $("representation").checked = true;
     colonnesThermiques();
+    lienEnAttente = location.hash.startsWith("#etude="); // le démarrage ouvre ce lien juste après
     premier = Promise.all([listes, apercu()]);
     premier.catch(() => {}); // attendue par le démarrage, qui affiche l'erreur
+    chargerDepart();
   }
 
   // Points d'entrée pour les autres pages (exemples, assistant d'ajustement) : elles alimentent la chaîne de cette page.
