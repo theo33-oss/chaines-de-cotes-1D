@@ -165,7 +165,7 @@
           {"symbole": "E", "cercle": true, "sens": "Exigence de l'enveloppe (tolérance dimensionnelle)", "norme": "ISO 14405-1",
             "definition": "Exigence de l'enveloppe : la pièce ne doit dépasser nulle part l'enveloppe de forme parfaite, à sa dimension de maximum de matière. Cela limite sa forme en plus de sa dimension ; sans Ⓔ, dimension et forme sont indépendantes. S'écrit à la suite de la tolérance dimensionnelle, sur la cote et non dans un cadre. Sert aux ajustements arbre-alésage. Norme : ISO 14405-1.", "exemple": "cote Ø25 H7 Ⓔ"},
           {"symbole": "CF", "cercle": false, "sens": "Élément de contact (référence spécifiée)", "norme": "ISO 5459",
-            "definition": "Élément de contact : le repère est construit à partir de l'élément idéal posé en contact avec l'élément réel de référence (par exemple un plan tangent à la surface, comme une pièce posée sur un marbre). C'est le cas le plus courant. S'écrit dans le cadre, à la suite de la lettre du repère. Norme : ISO 5459."}
+            "definition": "Élément de contact : la référence est construite avec une forme idéale différente de celle de la surface, comme les deux plans d'un vé posés sur un cylindre ou une bille dans un cône. Sans CF, l'élément idéal est de même nature que la surface (un plan sur un plan). S'écrit [CF] dans le cadre, à la suite de la lettre de la référence. Norme : ISO 5459."}
         ]},
         {"nom": "Éléments concernés", "symboles": [
           {"symbole": "↔", "cercle": false, "sens": "Entre deux repères", "norme": "ISO 1101",
@@ -194,6 +194,7 @@
       ],
       "sources": ["iso-1101-tableaux"]
     },
+    "regles": {"sources": ["cetiso-livret"]},
     "familles": [
       {"id": "forme", "nom": "Forme", "description": "Défaut de l'élément par rapport à sa propre géométrie idéale."},
       {"id": "orientation", "nom": "Orientation", "description": "Direction de l'élément par rapport à une référence."},
@@ -372,6 +373,7 @@
 
     {"id": "iso-1101-tableaux", "titre": "NF EN ISO 1101 (avril 2017), tolérancement géométrique : tableaux 2 à 4 des symboles", "editeur": "AFNOR", "url": "", "consulte": "2026-12-01", "sert_a": ["geometriques"]},
     {"id": "iso-1101", "titre": "ISO 1101:2017 (fiche du catalogue)", "editeur": "ISO", "url": "https://www.iso.org/standard/66777.html", "consulte": "2026-11-30", "sert_a": ["geometriques"]},
+    {"id": "cetiso-livret", "titre": "Livret technique Cotation fonctionnelle, tolérancement ISO-GPS (version 1.20, octobre 2025)", "editeur": "Cetiso", "url": "https://cetiso.fr", "consulte": "2026-12-27", "sert_a": ["geometriques"]},
     {"id": "wikipedia-gdt", "titre": "Geometric dimensioning and tolerancing", "editeur": "Wikipédia", "url": "https://en.wikipedia.org/wiki/Geometric_dimensioning_and_tolerancing", "consulte": "2026-11-30", "sert_a": ["geometriques"]},
     {"id": "baouch", "titre": "GD&T Symbols Chart: the 14 Geometric Tolerances (ISO 1101)", "editeur": "Baouch", "url": "https://www.baouch.fr/en/blog/tolerances-geometriques-symboles-iso-1101/", "consulte": "2026-11-30", "sert_a": ["geometriques"]},
     {"id": "metronq", "titre": "Form and Position Tolerances: Symbols and Types per ISO 1101", "editeur": "Metronq", "url": "https://metronq.com/en/blog/form-and-position-tolerances", "consulte": "2026-11-30", "sert_a": ["geometriques"]},

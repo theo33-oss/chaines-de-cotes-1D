@@ -33,6 +33,7 @@
     ["Convertisseur d'angles", "tolerances rotulage convertir angle degres minutes secondes radians milliradians mrad dms minute d'angle", page("angles")],
     ["Tolérances générales ISO 2768", "tolerances generales iso 2768 22081 mk fh cartouche lineaires angles chanfrein aretes abattues planeite rectitude perpendicularite symetrie battement", page("generales")],
     ["Tolérances géométriques ISO 1101", "tolerances geometriques gps symboles cadre planeite rectitude circularite cylindricite parallelisme perpendicularite inclinaison localisation position coaxialite concentricite symetrie battement profil", page("geometriques")],
+    ["Règles de lecture d'un plan (enveloppe, références, Ⓜ, vis)", "tolerances geometriques gps enveloppe independance maximum de matiere etat virtuel references isostatisme 3-2-1 ambigu localisation groupe trous cz vis boulon jeu de passage inclusion", () => { App.afficherPage("geometriques"); requestAnimationFrame(() => { const m = $("geo-famille-regles"); m.open = true; m.scrollIntoView({ behavior: "smooth" }); }); }],
     ["Filetage (M, MF, G)", "tolerances filetage taraudage ecrou vis percage foret avant taraudage filet metrique pas gros fin gaz m3 m4 m5 m6 m8 m10 m12 m16 m20 mf g1/2 6h 6g angle helice", page("filetage")],
     ["Rugosité (Ra, Rz, classes N)", "tolerances rugosite etat de surface ra rz n1 n7 n8 usinage procede rectification tournage fraisage iso 1302 21920", page("rugosite")],
     ["Matériaux et dilatation", "materiaux dilatation alpha acier aluminium temperature courbes", page("materiaux")],

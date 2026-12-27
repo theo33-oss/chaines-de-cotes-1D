@@ -9,7 +9,7 @@ from chainecotes.core.donnees import chargerJson
 from chainecotes.core.geometrie import TYPES
 
 PARTIES = ("generales", "geometriques", "rugosite")
-DATES = {"2026-11-30", "2026-12-01"}
+DATES = {"2026-11-30", "2026-12-01", "2026-12-27"}
 
 
 @pytest.fixture(scope="module")

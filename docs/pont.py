@@ -1636,6 +1636,7 @@ def _appuis() -> dict[str, list[str]]:
         noter(r["sources"], f"règle de {noms[r['caracteristique']]} (partie 2)")
     noter(geo["sources"], "symboles, zones de tolérance et cadre de tolérance")
     noter(geo["modificateurs"]["sources"], "dessin des symboles (tableau 2) et symboles complémentaires (tableaux 3 et 4)")
+    noter(geo["regles"]["sources"], "règles utiles à la chaîne de cotes (textes et dessins refaits)")
     for p in rug["parametres"]:
         noter(p["sources"], f"définition de {p['id']}")
     noter(rug["classes_sources"], "classes N")

@@ -85,6 +85,8 @@
     + '<rect class="zone" x="256" y="' + (y - 6) + '" width="28" height="12"/>' + ligne("limite", 256, y - 6, 284, y - 6) + ligne("limite", 256, y + 6, 284, y + 6)
     + texte(292, y + 4, "zone", "", "start");
 
+  Object.assign(App.traits, { trace, onde, bande, exacte, datum }); // repris par les fiches « Règles » (js/reglesgeo.js)
+
   // ---------- un dessin par symbole ----------
   // t : largeur de la zone, refs : lettres du cadre (valeurs de l'exemple affiché).
 

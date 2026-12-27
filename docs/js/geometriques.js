@@ -225,6 +225,7 @@
     forme: ["planeite", "circularite", "cylindricite"],
     orientation: ["parallelisme", "perpendicularite", "inclinaison"],
     position: ["localisation", "coaxialite", "symetrie"],
+    regles: [],
   };
 
   for (const b of $("geo-acces").querySelectorAll("button")) {
