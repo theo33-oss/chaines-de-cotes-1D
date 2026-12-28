@@ -149,6 +149,9 @@ Projet de **Théo Brun**, portage en Python de son application MATLAB de chaîne
 de MecaStruct RdM Pro ; coefficients de dilatation sourcés (NIST, Eurocodes, fiches de fabricants).
 Du même auteur : [MecaStruct RdM Pro](https://github.com/theo33-oss/MecaStruct), la résistance des matériaux et les
 éléments de machines (site et application de bureau).
+
+Application réalisée par Théo Brun à l'aide de Claude, l'assistant IA d'Anthropic.
+
 Licence [PolyForm Noncommercial 1.0.0](LICENSE) : usage non commercial autorisé ; usage commercial sur autorisation
 écrite préalable de l'auteur.
 
@@ -161,4 +164,5 @@ and thermal expansion, with ISO 286 tolerances. It gives a plain-language verdic
 first and builds a validation report that redoes the calculation by hand. Calculations run locally, in your browser
 (Pyodide) or in a Windows desktop app; no dimension is sent to a server.
 **Educational tool, provided without warranty: always check the results.** Interface and docs are in French.
+Made by Théo Brun with the help of Claude, Anthropic's AI assistant.
 Licence: PolyForm Noncommercial 1.0.0.
